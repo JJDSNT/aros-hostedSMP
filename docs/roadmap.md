@@ -1,0 +1,40 @@
+# Incremental roadmap
+
+Goal: real concurrent ordinary Exec task execution in Linux hosted without a
+second kernel or breaking the conventional build. Initial target Linux
+x86_64, two guest vCPUs; wider scope only after review. H0 is partially
+researched; all implementation gates pending.
+
+| Gate | Deliverable | Acceptance evidence |
+|---|---|---|
+| H0 | Pinned single-CPU baseline, dependency/source audit, opt-in build proposal, host feasibility experiments | Reproducible normal hosted build/boot and existing tests; compare native SMP reference; demonstrate host primitive behavior (not AROS SMP); record host/kernel/glibc/compiler and blockers. |
+| H1 | Secondary host thread lifecycle and CPU-local state | Online CPU count and number correct, CPU-local slots independent, startup failure rollback, teardown; primary-only mode unaffected; no unrestricted scheduling yet. |
+| H2 | Real atomics, CPU masks, affinity, IPI adapter and safe IRQ routes | Directed call/ack/drain, coalescing, masked pending IRQ, wake from idle, cancellation/exhaustion, host-only thread exclusion; memory ordering tests. |
+| H3 | SMP scheduler integration and context handoff | Two CPU-bound guest tasks physically overlap on separate host CPUs; affinity, preemption on each vCPU, register/stack/exception integrity, no duplicate task execution, Wait/Signal/RemTask races. Restrict initial workload; migration separately qualified before enablement. |
+| H4 | Hostcall/TLS/errno boundary and time/IRQ correctness | Guest task switching plus host operations, callback routing, errno independence, global time rates and per-vCPU accounting; no deadlock when host calls block or task is preempted. Audit direct bypasses; allow only qualified workload classes. |
+| H5 | Hosted services and drivers | Audit/fix allocator, loader, CRT, host I/O, timer, disk/filesystem, graphics/input and network as relevant; boot/shutdown under normal hosted workload with controlled affinity expansion and regressions. |
+| H6 | Integrated SMP qualification | Applicable upstream SMP suite plus hosted-specific race tests, repeated boots and 1/2/4 CPU variants where available, load/stress and single-CPU controls; record limitations, no unverified target claims. |
+| H7 | Independent consumer exercises and upstream delivery | Optional AROSTCP, inference, agents and Flow validation with pinned revisions; submit reviewed focused upstream-ready patches after each applicable accepted gate; H7 is not a mandatory dependency for their roadmaps. |
+
+The boundaries are review gates, not calendar commitments. H2–H4 safety
+prerequisites may be needed earlier for a minimal runnable path: never
+defer correctness just to fit a stage. Prefer small reversible changes and
+reuse existing contracts. No blanket assertion of SMP-safe services based
+on success of H3.
+
+## H0 next actions
+
+1. Coordinate with upstream maintainers and compare the pinned baseline to
+   current master; inspect relevant in-flight SMP work.
+2. Resolve shared aros-sdk active pair and workspace ownership; reproduce
+   ordinary hosted single-CPU boot/test and native SMP reference when possible.
+3. Map the scheduler/IRQ/CPU-local interfaces and all direct bypasses, produce
+   a source-file responsibility map and review design alternatives.
+4. Run host-only micro-probes for vCPU lifecycle, directed signals,
+   per-thread signal stacks/context, TLS and timer/errno accounting. Record
+   pass/fail, commands, negative controls and limitations.
+5. Bring forward a minimal H1/H2 proposal for owner review. No upstream PR
+   until it is complete and independently justified.
+
+No implementation, performance estimate, compatibility guarantee or delivery
+date is claimed. Gate updates belong in AI_context/current_state.md.

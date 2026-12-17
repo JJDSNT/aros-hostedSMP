@@ -1,0 +1,9 @@
+# Generated local build and experiment products; preserve tracked evidence.
+build/
+out/
+*.o
+*.d
+*.a
+*.so
+core
+core.*
