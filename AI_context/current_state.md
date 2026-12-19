@@ -52,4 +52,6 @@ research and development staging repository for Linux hosted SMP.
   is stored in this project. [H2 host IPI probe](evidence/H2/host-ipi.md)
   drained both request bits in 200/200 coalesced wakes, rejected 200/200
   dropped-bit controls, and verified rejection of sends after endpoint
-  closure. Guest transport and in-flight shutdown races remain open.
+  closure while an admitted send was still in flight. The shared AROS queue
+  needs admission before publication, rather than just at the raise hook.
+  Guest transport and guest shutdown validation remain open.
