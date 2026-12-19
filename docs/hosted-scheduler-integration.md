@@ -72,14 +72,15 @@ state are ready. A host pthread that has no current task can still run
 the H2 callback, but cannot safely enter an allocator or semaphore that
 may block on behalf of the current task.
 
-Use a separate, opt-in hosted SMP build configuration for the Exec SMP
-layout and API contracts. In addition to kernel and Exec, the first
-guest image must overlay the modules it actually boots that compile
-different SMP call paths, including task.resource, timer.device,
-dos.library and intuition.library where used. Public structures with
-existing platform SMP padding still need a size and offset check against
-the normal hosted SDK. Favor this component inventory over a blanket
-rebuild of unrelated modules.
+The [opt-in build](../AI_context/evidence/H3/guest-exec-smp-build.md)
+generates the Exec SMP layout and boots CPU 0 with the shared x86
+scheduler. The host supplies the shared native task-state transition
+and handles park and retire paths in its signal-based syscall.
+The public layout probe compares selected sizes and offsets against
+the normal build. For two-CPU qualification, overlay the boot modules
+that compile different SMP paths, including task.resource, timer.device,
+dos.library and intuition.library where used. Use this component
+inventory to scope the build.
 
 ## Publish a task only after context is safe
 

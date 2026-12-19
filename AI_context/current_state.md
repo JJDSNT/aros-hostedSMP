@@ -116,3 +116,7 @@ research and development staging repository for Linux hosted SMP.
   single-CPU entry to the common call queue. Hosted SMP forwarding can
   use a dense CPU number without a 256-entry stack mask. The startup
   guest checks queued cancellation while retaining a second request.
+- [Opt-in Exec SMP build](evidence/H3/guest-exec-smp-build.md) boots
+  Linux x86_64 with `__AROSEXEC_SMP__`, the shared x86 scheduler and
+  native x86 task-state transitions. The build runs on CPU 0 and
+  explicitly refuses H2 activation until secondary admission is ready.
