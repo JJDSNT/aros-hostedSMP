@@ -160,6 +160,7 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H3] Exec dispatch uses the host thread CPU clock' "$run/serial.log"
     grep -Fx '[H3] x86 spinlock atomics verified across both CPUs' "$run/serial.log"
     grep -Fx '[H3] secondary entered its Exec bootstrap outside the IPI handler' "$run/serial.log"
+    grep -Fx '[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0' "$run/serial.log"
     grep -Fx '[H3] secondary called CPU 0 from its Exec bootstrap stack' "$run/serial.log"
     grep -Fx '[H3] bootstrap handoff preserved the bidirectional IPI endpoint' "$run/serial.log"
     grep -Fx '[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved' "$run/serial.log"

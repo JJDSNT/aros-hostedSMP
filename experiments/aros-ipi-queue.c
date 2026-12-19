@@ -9,6 +9,9 @@
 #include <string.h>
 
 #include <kernel_ipicall.h>
+#ifdef TEST_SHARED_CPU_MASK
+#include <kernel_cpumask.h>
+#endif
 #include "host-ipi-admission.h"
 
 enum test_mode { STEADY, CLOSE_INFLIGHT, CLOSE_FULL };
@@ -145,6 +148,15 @@ static void *receive(void *arg)
 
 int main(int argc, char **argv)
 {
+#ifdef TEST_SHARED_CPU_MASK
+    ULONG boundary[2] = { 0 };
+    assert(krnCPUMaskWords(0) == 0 && krnCPUMaskWords(32) == 1 &&
+           krnCPUMaskWords(33) == 2);
+    krnCPUMaskSetBit(boundary, 31);
+    krnCPUMaskSetBit(boundary, 32);
+    assert(krnCPUMaskTestBit(boundary, 31) && krnCPUMaskTestBit(boundary, 32));
+    assert(!krnCPUMaskTestBit(boundary, 0) && !krnCPUMaskTestBit(boundary, 33));
+#endif
     if (argc == 2 && strcmp(argv[1], "--inflight") == 0)
         mode = CLOSE_INFLIGHT;
     else if (argc == 2 && strcmp(argv[1], "--full") == 0)

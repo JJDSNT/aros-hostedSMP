@@ -1,0 +1,285 @@
+--- /dev/null
++++ b/rom/kernel/kernel_cpumask.h
+@@ -0,0 +1,26 @@
++#ifndef KERNEL_CPUMASK_H
++#define KERNEL_CPUMASK_H
++
++/*
++    Copyright (C) 2026, The AROS Development Team. All rights reserved.
++*/
++
++#include <exec/types.h>
++
++/* CPU masks are arrays of 32-bit words. Callers own bounds and sentinels. */
++static inline ULONG krnCPUMaskWords(ULONG cpus)
++{
++    return cpus / 32 + (cpus % 32 != 0);
++}
++
++static inline void krnCPUMaskSetBit(ULONG *mask, ULONG cpu)
++{
++    mask[cpu / 32] |= (ULONG)1 << (cpu % 32);
++}
++
++static inline BOOL krnCPUMaskTestBit(const ULONG *mask, ULONG cpu)
++{
++    return (mask[cpu / 32] & ((ULONG)1 << (cpu % 32))) != 0;
++}
++
++#endif
+--- a/arch/all-pc/kernel/apic.c
++++ b/arch/all-pc/kernel/apic.c
+@@ -9,6 +9,7 @@
+ #include "kernel_debug.h"
+ #include "kernel_intern.h"
+ #include "apic.h"
++#include <kernel_cpumask.h>
+ 
+ #define D(x)
+ 
+@@ -137,56 +138,13 @@
+ 
+ void core_APIC_GetMask(struct APICData *data, apicid_t cpuNo, cpumask_t *mask)
+ {
+-    ULONG *apicMask;
+-    int idlong, idbit;
+-
+-    D(bug("[APIC] %s()\n", __func__));
+-
+-    if ((IPTR)mask != TASKAFFINITY_ANY)
+-    {
+-        idlong = cpuNo >> 5;
+-        idbit = cpuNo - (idlong << 5);
+-
+-        D(bug("[APIC] %s: mask @ 0x%p\n", __func__, mask));
+-        D(bug("[APIC] %s: %d -> %d:%d\n", __func__, cpuNo, idlong, idbit));
+-
+-        if ((apicMask = (ULONG *)mask) != NULL)
+-            apicMask[idlong] |= (1 << idbit);
+-    }
+-
+-    return;
++    if (mask && (IPTR)mask != TASKAFFINITY_ANY)
++        krnCPUMaskSetBit((ULONG *)mask, cpuNo);
+ }
+ 
+ BOOL core_APIC_CPUInMask(apicid_t cpuNo, cpumask_t *mask)
+ {
+-    ULONG *apicMask;
+-    int idlong, idbit;
+-
+-    D(bug("[APIC] %s()\n", __func__));
+-
+-    /*
+-     * A NULL mask is invalid and selects no CPU. (It used to mean "CPU 0
+-     * only"; exec now never stores one - see InitETask, PrepareContext
+-     * and cpu_PrepareExec - and TASKAFFINITY_BOOT is turned into a real
+-     * CPU 0 mask where it is accepted.)
+-     */
+-    if (mask == NULL)
+-        return FALSE;
+-
+-    if ((IPTR)mask == TASKAFFINITY_ANY)
+-    {
+-        // TODO: make sure it is a valid cpu number in the range of available cpus.
+-        return TRUE;
+-    }
+-
+-    idlong = cpuNo / 32;
+-    idbit = cpuNo - (idlong * 32);
+-
+-    D(bug("[APIC] %s: %d -> %d:%d\n", __func__, cpuNo, idlong, idbit));
+-    D(bug("[APIC] %s: mask @ 0x%p\n", __func__, mask));
+-
+-    if (((apicMask = (ULONG *)mask) != NULL) && (apicMask[idlong] & (1 << idbit)))
+-        return TRUE;
+-
+-    return FALSE;
++    /* TASKAFFINITY_BOOT is converted to a real CPU 0 mask by Exec. */
++    return mask && ((IPTR)mask == TASKAFFINITY_ANY ||
++                    krnCPUMaskTestBit((const ULONG *)mask, cpuNo));
+ }
+--- a/arch/all-pc/kernel/alloccpumask.c
++++ b/arch/all-pc/kernel/alloccpumask.c
+@@ -11,6 +11,7 @@
+ 
+ #include "kernel_base.h"
+ #include "kernel_intern.h"
++#include <kernel_cpumask.h>
+ 
+ AROS_LH0(void *, KrnAllocCPUMask,
+         struct KernelBase *, KernelBase, 42, Kernel)
+@@ -20,18 +21,13 @@
+     void *mask = NULL;
+     struct PlatformData *pdata = KernelBase->kb_PlatformData;
+     struct APICData *apicData;
+-    int count;
+ 
+     if ((pdata) && (pdata->kb_APIC))
+     {
+         apicData  = pdata->kb_APIC;
+ 
+-        count = apicData->apic_count / 32;
+-
+-        if ((count * 32) < apicData->apic_count)
+-            count += 1;
+-
+-        mask = AllocMem(count * sizeof(ULONG), MEMF_CLEAR | MEMF_PUBLIC);
++        mask = AllocMem(krnCPUMaskWords(apicData->apic_count) * sizeof(ULONG),
++                        MEMF_CLEAR | MEMF_PUBLIC);
+     }
+ 
+     return mask;
+--- a/rom/kernel/kernel_ipicall.c
++++ b/rom/kernel/kernel_ipicall.c
+@@ -13,6 +13,7 @@
+ #include <kernel_base.h>
+ #include <kernel_debug.h>
+ #include <kernel_ipicall.h>
++#include <kernel_cpumask.h>
+ 
+ #if defined(KRN_IPICALL)
+ 
+@@ -276,7 +277,7 @@
+         struct KrnIPICall *call;
+         ULONG state;
+ 
+-        if (!(mask[cpu / 32] & (1UL << (cpu % 32))))
++        if (!krnCPUMaskTestBit(mask, cpu))
+             continue;
+         if (!(target = krnIPIData(cpu)))
+             continue;
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -224,6 +224,7 @@
+ #include <aros/types/spinlock_s.h>
+ #include <kernel_x86_spinlock.inc>
+ #include <kernel_x86_bootstrap.inc>
++#include <kernel_cpumask.h>
+ 
+ static const struct HostedIPI *hosted_ipi;
+ static ULONG hosted_boot_polling;
+@@ -417,6 +418,8 @@
+ struct HostedExecCheck
+ {
+     struct Task *task;
++    const ULONG *affinity;
++    ULONG cpuCount;
+     BOOL direct;
+     BOOL live;
+     BOOL observed;
+@@ -512,7 +515,9 @@
+ 
+     struct Task *task = check->task;
+     struct ETask *et = task->tc_UnionETask.tc_ETask;
+-    if (krnIPIPortThisCPU() != 1 || !(task->tc_Flags & TF_ETASK) || !et ||
++    ULONG cpu = krnIPIPortThisCPU();
++    if (cpu >= check->cpuCount || !krnCPUMaskTestBit(check->affinity, cpu) ||
++        !(task->tc_Flags & TF_ETASK) || !et ||
+         !et->et_RegFrame || !et->et_UniqueID ||
+         et->et_TaskMsgPort.mp_SigTask != task || task->tc_State != TS_READY)
+         return;
+@@ -542,7 +547,8 @@
+     AROS_USERFUNC_EXIT
+ }
+ 
+-static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL live)
++static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL live,
++                                   ULONG capacity)
+ {
+     struct KernelBase *KernelBase = getKernelBase();
+     struct Task *task = krn_CreateBootstrapTask(1, KernelBase, SysBase);
+@@ -567,13 +573,25 @@
+     task->tc_SPUpper = (UBYTE *)task->tc_SPLower + stack->ml_ME[0].me_Length;
+     task->tc_SPReg = (APTR)((IPTR)task->tc_SPUpper & ~(IPTR)(AROS_STACKALIGN - 1));
+ 
+-    struct HostedExecCheck check = { .task = task, .direct = run != NULL, .live = live };
++    const ULONG words = krnCPUMaskWords(capacity);
++    ULONG *affinity = AllocMem((IPTR)words * sizeof(*affinity), MEMF_PUBLIC | MEMF_CLEAR);
++    if (!affinity)
++    {
++        krn_DisposeBootstrapTask(task, KernelBase, SysBase);
++        return FALSE;
++    }
++
++    struct HostedExecCheck check = {
++        .task = task, .affinity = affinity, .cpuCount = capacity,
++        .direct = run != NULL, .live = live
++    };
+     const struct TagItem tags[] = {
+         { TASKTAG_ARG1, (IPTR)&check },
+         { TAG_DONE, 0 }
+     };
+     if (!PrepareContext(task, hosted_bootstrap_entry, krn_HostedReturnBootstrap, tags, SysBase))
+     {
++        FreeMem(affinity, (IPTR)words * sizeof(*affinity));
+         krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+         return FALSE;
+     }
+@@ -584,9 +602,20 @@
+         .IDNestCnt = IDNESTCOUNT_GET,
+         .TDNestCnt = TDNESTCOUNT_GET
+     };
++    /* Ask CPU 1 to enter a CPU 0-only bootstrap as a negative control. */
++    BOOL rejected = TRUE;
++    if (run)
++    {
++        krnCPUMaskSetBit(affinity, 0);
++        rejected = run(hosted_run_bootstrap, &check) && !check.observed;
++        AROS_HOST_BARRIER
++        affinity[0] = 0;
++    }
++
++    krnCPUMaskSetBit(affinity, 1);
++    BOOL boot_excluded = !krnCPUMaskTestBit(affinity, 0);
+     struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_check_exec_slots };
+     IPTR arg = (IPTR)&check;
+-    ULONG mask = 2;
+ 
+     BOOL ran;
+     if (run)
+@@ -595,15 +624,17 @@
+         AROS_HOST_BARRIER
+     }
+     else
+-        ran = krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) == 1;
+-
+-    BOOL verified = ran && check.observed && boot.ThisTask == GET_THIS_TASK &&
++        ran = krnIPICall(&hook, affinity, words, FALSE, 1, &arg) == 1;
++
++    BOOL verified = rejected && boot_excluded && ran && check.observed && boot.ThisTask == GET_THIS_TASK &&
+         boot.IDNestCnt == IDNESTCOUNT_GET && boot.TDNestCnt == TDNESTCOUNT_GET &&
+         boot.Quantum == SCHEDQUANTUM_GET && boot.Elapsed == SCHEDELAPSED_GET &&
+         boot.SysFlags == SysBase->SysFlags;
++    FreeMem(affinity, (IPTR)words * sizeof(*affinity));
+     krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+     if (verified)
+     {
++        nbug("[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0\n");
+         if (run)
+             nbug("[H3] secondary entered its Exec bootstrap outside the IPI handler\n");
+         if (live)
+@@ -639,12 +670,12 @@
+         hosted_ipi->finish_secondary;
+     BOOL live = HostIFace->Version >= HOSTINTERFACE_LIVE_HANDOFF_VERSION &&
+         hosted_ipi->run_secondary;
+-    BOOL slots_ok = !hosted_exec_slots || direct || hosted_exec_slots_test(NULL, FALSE);
++    BOOL slots_ok = !hosted_exec_slots || direct || hosted_exec_slots_test(NULL, FALSE, capacity);
+     BOOL first_roundtrip = sent == 1 && observed[0] == 1 && observed[1] == 0;
+     BOOL retained = TRUE;
+     if (live && first_roundtrip && locks_ok)
+     {
+-        retained = hosted_exec_slots_test(hosted_ipi->run_secondary, TRUE);
++        retained = hosted_exec_slots_test(hosted_ipi->run_secondary, TRUE, capacity);
+         if (retained)
+         {
+             observed[0] = observed[1] = (ULONG)-1;
+@@ -668,7 +699,7 @@
+     if (krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) != 0)
+         return FALSE;
+     nbug("[H2] shared IPI queue: synchronous call rejected after close\n");
+-    return live || !direct || hosted_exec_slots_test(hosted_ipi->finish_secondary, FALSE);
++    return live || !direct || hosted_exec_slots_test(hosted_ipi->finish_secondary, FALSE, capacity);
+ }
+ #endif
+ 

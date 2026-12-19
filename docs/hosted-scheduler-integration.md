@@ -50,8 +50,11 @@ CPU 1 enters this stack directly from its host thread with the IPI
 transport active. Its entry checks supervisor depth zero, calls CPU 0
 from the task stack, and returns through the x86 task exit stub. The
 kernel verifies a second IPI round trip before closing the diagnostic.
-Scheduler startup still needs to pin the bootstrap task to CPU 1 and
-keep it online while the shared scheduler owns Exec tasks.
+The transfer checks a CPU 1-only guest affinity mask through the same
+bitmap operations used by the PC target and by the shared IPI queue.
+The same transfer rejects a CPU 0-only mask on CPU 1 before installing
+a current task. Scheduler startup still needs to put the mask in the SMP
+ETask and keep the CPU online while the shared scheduler owns Exec tasks.
 
 The secondary host thread is pinned before readiness is published.
 It maps guest index 1 to the second eligible Linux CPU, with the sole

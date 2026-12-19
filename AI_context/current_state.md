@@ -93,3 +93,9 @@ research and development staging repository for Linux hosted SMP.
   CPU in ascending order, or the sole eligible CPU in the one-CPU
   diagnostic. This is host placement. Exec task affinity and online
   scheduler ownership remain pending.
+- [Bootstrap guest CPU mask](evidence/H3/guest-task-affinity.md) applies
+  the same bitmap operations as native x86 and the shared IPI queue.
+  The hosted handoff rejects a CPU 0-only bootstrap on CPU 1, then enters
+  the bootstrap with a CPU 1-only mask. The mask currently belongs to the
+  handoff descriptor. Publishing it in the Exec SMP ETask and admitting
+  the CPU to the scheduler remain pending.
