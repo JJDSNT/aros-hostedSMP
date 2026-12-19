@@ -99,3 +99,7 @@ research and development staging repository for Linux hosted SMP.
   the bootstrap with a CPU 1-only mask. The mask currently belongs to the
   handoff descriptor. Publishing it in the Exec SMP ETask and admitting
   the CPU to the scheduler remain pending.
+- [Kernel mask API](evidence/H3/guest-kernel-affinity.md) supplies the
+  hosted bootstrap mask through the same kernel calls used by Exec SMP.
+  The numbered CPU domain exists only during bootstrap validation and
+  closes before the uniprocessor guest starts ordinary tasks.

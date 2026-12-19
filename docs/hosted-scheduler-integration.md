@@ -53,8 +53,12 @@ kernel verifies a second IPI round trip before closing the diagnostic.
 The transfer checks a CPU 1-only guest affinity mask through the same
 bitmap operations used by the PC target and by the shared IPI queue.
 The same transfer rejects a CPU 0-only mask on CPU 1 before installing
-a current task. Scheduler startup still needs to put the mask in the SMP
-ETask and keep the CPU online while the shared scheduler owns Exec tasks.
+a current task. Hosted uses `KrnAllocCPUMask`, `KrnClearCPUMask`,
+`KrnGetCPUMask`, `KrnCPUInMask` and `KrnFreeCPUMask` for this transfer.
+The boot diagnostic supplies a fixed mask capacity until all its masks
+are released. Scheduler startup still needs to retain that capacity,
+put the mask in the SMP ETask and keep the CPU online while the shared
+scheduler owns Exec tasks.
 
 The secondary host thread is pinned before readiness is published.
 It maps guest index 1 to the second eligible Linux CPU, with the sole

@@ -30,6 +30,15 @@ int main(int argc, char **argv)
     printf("count=%u cpu=%u expected=%u\n", count, cpu, expected);
     if (count != expected || cpu != 0)
         return RETURN_FAIL;
+    if (expected == 1) {
+        void *mask = KrnAllocCPUMask();
+        if (mask) {
+            KrnFreeCPUMask(mask);
+            puts("FAIL: CPU affinity allocation is active after startup");
+            return RETURN_FAIL;
+        }
+        puts("PASS: CPU affinity allocation is disabled after startup");
+    }
 
     ProcessorBase = OpenResource((CONST_STRPTR)"processor.resource");
     if (!ProcessorBase)

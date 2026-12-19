@@ -161,6 +161,7 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H3] x86 spinlock atomics verified across both CPUs' "$run/serial.log"
     grep -Fx '[H3] secondary entered its Exec bootstrap outside the IPI handler' "$run/serial.log"
     grep -Fx '[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0' "$run/serial.log"
+    grep -Fx '[H3] kernel CPU-mask API passed bootstrap and selector checks' "$run/serial.log"
     grep -Fx '[H3] secondary called CPU 0 from its Exec bootstrap stack' "$run/serial.log"
     grep -Fx '[H3] bootstrap handoff preserved the bidirectional IPI endpoint' "$run/serial.log"
     grep -Fx '[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved' "$run/serial.log"
@@ -177,6 +178,7 @@ elif grep -Eq '\[H[12]\]' "$run/serial.log"; then
     exit 1
 fi
 grep -Fx 'count=1 cpu=0 expected=1' "$out/positive.log"
+grep -Fx 'PASS: CPU affinity allocation is disabled after startup' "$out/positive.log"
 grep -E '^processor.resource count=1, cpu 0 load=[0-9]+$' "$out/positive.log"
 grep -Fx 'PASS: guest CPU query and DOS Delay' "$out/positive.log"
 grep -Fx accepted "$out/positive-status.log"
