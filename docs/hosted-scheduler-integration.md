@@ -26,12 +26,12 @@ shared uniprocessor branch with real Exec tasks on CPU 0. The ordinary
 hosted boot still selects its existing scheduler. Hosted preserves its
 signal-based idle entry when the ready queue is empty.
 
-The [guest H3 tests](../AI_context/evidence/H3/guest-shared-scheduler.md)
-also exercise `FindTask(NULL)`, `Disable`/`Enable` and
-`Forbid`/`Permit` against CPU 1's task and nesting slots from a
-controlled IPI hook. This leaves the boot CPU fields intact. The temporary
-task used by the hook is never published to an Exec list. Native PC
-runtime qualification and secondary Exec dispatch are still pending.
+The [guest bootstrap task test](../AI_context/evidence/H3/guest-bootstrap-task.md)
+uses CPU 1's task and nesting slots from a controlled IPI hook. CPU 0
+prepares the task with the same allocator and ETask setup as native PC.
+The hook checks `FindTask(NULL)`, `Disable`/`Enable` and `Forbid`/`Permit`.
+CPU 1 clears its slot before CPU 0 frees the task. CPU 0's scheduler fields
+are checked across the callback.
 
 Keep the scheduler's ordered Running → Ready → Wait → Spinning locking.
 Use the common spinlock body and the existing x86 atomic steps. Implement
@@ -43,9 +43,10 @@ and nonmigrating kernel entry, with host FS TLS left intact.
 
 ## Enter Exec with a valid task
 
-Build each secondary bootstrap task on the boot CPU, following
-`arch/all-pc/kernel/smp_exec.c`: reserve its stack and context, initialize
-the ETask and restrict its affinity before allowing it to call Exec.
+The shared task constructor already allocates the TCB and register frame
+and initializes the ETask on the boot CPU. To enter the hosted SMP
+scheduler, attach a runnable context and guest stack and restrict the
+task's affinity before handing it to the secondary.
 Publish the secondary CPU mask only when its bootstrap task and kernel
 state are ready. A host pthread that has no current task can still run
 the H2 callback, but cannot safely enter an allocator or semaphore that

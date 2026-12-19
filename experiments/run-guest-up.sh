@@ -157,7 +157,7 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H3] Exec syscall uses the boot CPU alternate stack' "$run/serial.log"
     grep -Fx '[H3] Exec dispatch uses the host thread CPU clock' "$run/serial.log"
     grep -Fx '[H3] x86 spinlock atomics verified across both CPUs' "$run/serial.log"
-    grep -Fx '[H3] secondary Exec slots verified; boot CPU state preserved' "$run/serial.log"
+    grep -Fx '[H3] secondary bootstrap task verified; boot CPU state preserved' "$run/serial.log"
     grep -Fx '[H3] shared x86 scheduler dispatched an Exec task on CPU 0' "$run/serial.log"
     if [[ $h2 == signal ]]; then
         grep -Fx '[H2] directed IPIs ran on both alternate stacks' "$run/serial.log"

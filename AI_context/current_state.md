@@ -76,6 +76,9 @@ research and development staging repository for Linux hosted SMP.
 - [Shared scheduler integration](evidence/H3/guest-shared-scheduler.md)
   exercises the common x86 scheduler with real Exec tasks on CPU 0.
   The secondary IPI check uses the standard Exec task and nesting calls
-  with private state, while CPU 0 retains its legacy fields. The remaining
-  scheduling boundary is admission of a real secondary Exec bootstrap
-  task and enabling the shared SMP ownership path.
+  with private state, while CPU 0 retains its legacy fields.
+- [Secondary bootstrap task](evidence/H3/guest-bootstrap-task.md) uses
+  the native x86 constructor to prepare an Exec task and ETask before
+  installing it in CPU 1's private current-task slot for an IPI callback.
+  Hosted still needs a runnable bootstrap context, affinity and admission
+  into the shared SMP scheduler ownership path.
