@@ -5,20 +5,27 @@ kernel=""
 bootstrap=""
 h1=""
 h2=""
+renderer=""
+scene=""
 while [[ $# -gt 0 ]]; do
     case "$1:${2-}" in
         --kernel:?*) kernel=$(realpath -e -- "$2") ;;
         --bootstrap:?*) bootstrap=$(realpath -e -- "$2") ;;
         --h1:park|--h1:fail-startup) h1=$2 ;;
         --h2:queue|--h2:signal) h2=$2 ;;
+        --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
+        --scene:?*) scene=$(realpath -e -- "$2") ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--h1 park|fail-startup | --h2 queue|signal]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--h1 park|fail-startup | --h2 queue|signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
     shift 2
 done
 if [[ -n $h1 && -n $h2 ]]; then
+    exit 2
+fi
+if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
     exit 2
 fi
 
@@ -48,6 +55,9 @@ if [[ -n $bootstrap ]]; then
     printf 'bootstrap_override=%s\n' "$bootstrap" >> "$run/manifest"
     sha256sum "$bootstrap" >> "$run/manifest"
 fi
+if [[ -n $renderer ]]; then
+    sha256sum "$renderer" "$scene" >> "$run/manifest"
+fi
 
 "$pair/bin/x86_64-aros-gcc" -std=gnu11 -O2 -Wall -Wextra -Werror \
     "$project/experiments/guest-up.c" -o "$run/h0-up"
@@ -57,13 +67,15 @@ mkdir "$run/"{upper,work,guest}
 # Overlayfs creates a private work subdirectory with mode 000.
 trap 'chmod u+rwx "$run/work/work" 2>/dev/null || true' EXIT
 
-unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" <<'NAMESPACE'
+unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" <<'NAMESPACE'
 pair=$1
 run=$2
 kernel=$3
 bootstrap=$4
 h1=$5
 h2=$6
+renderer=$7
+scene=$8
 mount -t overlay overlay \
     -o "lowerdir=$pair/guest,upperdir=$run/upper,workdir=$run/work" "$run/guest"
 printf 'storage=overlayfs\n' >> "$run/manifest"
@@ -76,6 +88,11 @@ if [[ -n $bootstrap ]]; then
 fi
 cp "$run/"{h0-up,h3-context} C/
 mkdir out
+if [[ -n $renderer ]]; then
+    cp "$renderer" C/c-ray
+    cp "$scene" out/render-scene.json
+    mkdir out/render-one out/render-two
+fi
 cat > S/User-Startup <<'STARTUP'
 Run >NIL: Execute S:h0-up
 STARTUP
@@ -94,6 +111,20 @@ C:h3-context >SYS:out/context.log
 If NOT WARN
     Echo >SYS:out/context-status.log accepted
 EndIf
+STARTUP
+if [[ -n $renderer ]]; then
+    cat >> S/h0-up <<'STARTUP'
+C:c-ray SYS:out/render-scene.json -j 1 -s 16 -d 128x128 -t 32x32 -c 0 -o SYS:out/render-one/sphere.png >SYS:out/render-one.log
+If NOT WARN
+    Echo >SYS:out/render-one-status.log accepted
+EndIf
+C:c-ray SYS:out/render-scene.json -j 2 -s 16 -d 128x128 -t 32x32 -c 0 -o SYS:out/render-two/sphere.png >SYS:out/render-two.log
+If NOT WARN
+    Echo >SYS:out/render-two-status.log accepted
+EndIf
+STARTUP
+fi
+cat >> S/h0-up <<'STARTUP'
 Shutdown
 STARTUP
 status=0
@@ -134,9 +165,57 @@ elif grep -Eq '\[H[12]\]' "$run/serial.log"; then
     exit 1
 fi
 grep -Fx 'count=1 cpu=0 expected=1' "$out/positive.log"
+grep -E '^processor.resource count=1, cpu 0 load=[0-9]+$' "$out/positive.log"
 grep -Fx 'PASS: guest CPU query and DOS Delay' "$out/positive.log"
 grep -Fx accepted "$out/positive-status.log"
 grep -Fx 'count=1 cpu=0 expected=2' "$out/negative.log"
 grep -Fx rejected "$out/negative-status.log"
 grep -Fx 'Exec preemption, XMM15 and errno: worker A=1 worker B=1' "$out/context.log"
 grep -Fx accepted "$out/context-status.log"
+if [[ -n $renderer ]]; then
+    for variant in render-one render-two; do
+        grep -Fx accepted "$out/$variant-status.log"
+        sha256sum "$out/$variant/sphere.png"
+    done
+    python3 - "$out" <<'PY'
+from pathlib import Path
+import re
+import struct
+import sys
+import zlib
+
+out = Path(sys.argv[1])
+frames = []
+for count, variant in enumerate(("render-one", "render-two"), start=1):
+    log = re.sub(rb"\x1b\[[0-9;]*m", b"", (out / f"{variant}.log").read_bytes())
+    if not re.search(rb"Rendering with " + str(count).encode() + rb" local threads?\.", log):
+        sys.exit(f"C-Ray did not report {count} local worker(s)")
+
+    png = (out / variant / "sphere.png").read_bytes()
+    if png[:8] != b"\x89PNG\r\n\x1a\n":
+        sys.exit(f"{variant}: missing PNG signature")
+
+    offset = 8
+    idat = []
+    dimensions = None
+    ended = False
+    while offset + 12 <= len(png):
+        size, kind = struct.unpack_from(">I4s", png, offset)
+        data = png[offset + 8 : offset + 8 + size]
+        offset += size + 12
+        if kind == b"IHDR":
+            dimensions = struct.unpack_from(">II", data)
+        elif kind == b"IDAT":
+            idat.append(data)
+        elif kind == b"IEND":
+            ended = True
+            break
+    if dimensions != (128, 128) or not idat or not ended:
+        sys.exit(f"{variant}: incomplete or unexpected image")
+    frames.append(zlib.decompress(b"".join(idat)))
+
+if frames[0] != frames[1]:
+    sys.exit("C-Ray worker counts produced different PNG image data")
+print("C-Ray: one and two local workers produced matching 128x128 PNG image data")
+PY
+fi

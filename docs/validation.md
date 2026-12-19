@@ -54,3 +54,31 @@ Store reproducible compact logs and manifests under AI_context/evidence/
 by gate and run. Large binaries/images stay in managed workspaces with
 identities and regeneration instructions. Record acceptance separately from
 execution; only owner-accepted scope may be marked accepted.
+
+## Per-CPU monitor and rendering workload
+
+- **SysMon.** Select the per-CPU processor graph in `SYS:System/SysMon`.
+  Compare the graph count and `processor.resource`'s
+  `GCIT_NumberOfProcessors` with the online Exec CPU count and the boot
+  affinity snapshot. Move a pinned compute task among the online CPUs,
+  then run one task on each. Each corresponding graph must show load
+  rising during work and falling after it ends. Record the graphs, the
+  raw `GetCoreInfo(..., GCIT_ProcessorLoad)` samples and host thread
+  CPU time from the same interval.
+- **C-Ray.** Build [the Contrib port](https://github.com/aros-development-team/contrib/tree/918b13c7488849e71a8d9a8abd5e0e46bb9d521d/gfx/c-ray)
+  for AROS x86_64 and render the same scene with `-j 1` and `-j 2`.
+  The port links AROS pthreads. Confirm the reported number of local
+  workers and observe them as Exec tasks. Compare output pixels, elapsed
+  time and per-CPU execution across the ordinary and SMP guests. Repeat
+  a longer run with SysMon active. Run locally without network workers.
+  This Contrib revision's CPU-detection fallback returns one on AROS
+  and limits the explicit `-j` override to two. Use scheduler workloads
+  for full-allocation scaling until the renderer can discover the
+  larger guest CPU count.
+
+The generic hosted processor load query currently returns zero. The
+SysMon utilization check therefore depends on guest per-vCPU accounting.
+Expose it through indexed `KrnGetCPUAttr(KATTR_CPULoad, cpu)`, following
+the PC processor implementation. Indexed queries cover CPU IDs beyond
+the 32 slots in the legacy system-attribute range.
+The independent overlap measurement remains part of SMP acceptance.

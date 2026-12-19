@@ -66,3 +66,7 @@ research and development staging repository for Linux hosted SMP.
   reported 8, 1 and 2 in the guest with the corresponding Linux masks.
   The one-per-CPU Exec startup policy remains to be connected to the
   discovered mask.
+- 2026-12-19: [C-Ray and SysMon data-source baseline](evidence/H6/c-ray-sysmon-baseline.md)
+  passed on the reference and experimental guests with one Exec CPU.
+  C-Ray rendered with one and two local pthread workers. The processor
+  resource reported the correct count; hosted per-CPU load is pending.
