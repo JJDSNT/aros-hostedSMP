@@ -52,6 +52,12 @@ from the task stack, and returns through the x86 task exit stub. The
 kernel verifies a second IPI round trip before closing the diagnostic.
 Scheduler startup still needs to pin the bootstrap task to CPU 1 and
 keep it online while the shared scheduler owns Exec tasks.
+
+The secondary host thread is pinned before readiness is published.
+It maps guest index 1 to the second eligible Linux CPU, with the sole
+eligible CPU used for the single-CPU diagnostic. Host thread placement
+and Exec task affinity are separate contracts. CPU 0 retains the
+launcher's original Linux affinity.
 Publish the secondary CPU mask only when its bootstrap task and kernel
 state are ready. A host pthread that has no current task can still run
 the H2 callback, but cannot safely enter an allocator or semaphore that

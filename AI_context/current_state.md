@@ -88,3 +88,8 @@ research and development staging repository for Linux hosted SMP.
   admission open, calls CPU 0 from the bootstrap stack, and verifies a
   reciprocal call after the task returns. Hosted still needs affinity
   and the shared SMP scheduler ownership path.
+- [Secondary Linux placement](evidence/H3/guest-secondary-affinity.md)
+  binds the experimental CPU 1 host thread to the second eligible Linux
+  CPU in ascending order, or the sole eligible CPU in the one-CPU
+  diagnostic. This is host placement. Exec task affinity and online
+  scheduler ownership remain pending.

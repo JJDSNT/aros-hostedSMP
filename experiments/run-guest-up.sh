@@ -146,6 +146,8 @@ fi
 
 grep -Fx 0 "$run/exit-status"
 if [[ -n $h2 ]]; then
+    expected_host_cpu=$(python3 -c 'import os; cpus = sorted(os.sched_getaffinity(0)); print(cpus[min(1, len(cpus) - 1)])')
+    grep -Fx "[SMP] secondary guest CPU 1 pinned to Linux CPU $expected_host_cpu" "$run/serial.log"
     topology=$(grep -E '^\[SMP\] available host logical CPUs=[1-9][0-9]*$' "$run/serial.log")
     printf '%s\n' "$topology"
     eligible=${topology##*=}
