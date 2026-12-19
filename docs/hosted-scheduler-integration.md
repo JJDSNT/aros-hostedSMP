@@ -98,3 +98,10 @@ one CPU and keep the existing global guest timer on the boot CPU. Only
 then place one eligible compute task on each CPU and verify overlap.
 Keep native services and calls into the host on their current owner
 until their locking and thread-local behavior have been audited.
+
+When a task belongs to another CPU, hosted SMP Exec sends the forwarded
+signal to that dense CPU number through the shared IPI queue. The direct
+queue entry avoids allocation and a fixed-size stack mask. Task cleanup
+uses the common cancellation path for queued calls referencing the task.
+The startup diagnostic checks this queue contract before admitting
+ordinary tasks to a secondary CPU.

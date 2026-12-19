@@ -17,7 +17,11 @@
 enum test_mode { STEADY, CLOSE_INFLIGHT, CLOSE_FULL };
 
 #ifdef KRN_IPICALL_DYNAMIC
+#ifdef TEST_SINGLE_CPU_IPI
+#define TARGET_CPU 256U
+#else
 #define TARGET_CPU 32U
+#endif
 static int fail_allocation;
 
 void *AllocMem(IPTR bytes, ULONG flags)
@@ -29,9 +33,11 @@ void *AllocMem(IPTR bytes, ULONG flags)
 #define TARGET_CPU 1U
 #endif
 
+#ifndef TEST_SINGLE_CPU_IPI
 static const ULONG target_mask[TARGET_CPU / 32 + 1] = {
     [TARGET_CPU / 32] = 1U << (TARGET_CPU % 32)
 };
+#endif
 static _Thread_local ULONG current_cpu, interrupt_depth;
 static _Thread_local int test_sender;
 static pthread_t target;
@@ -121,7 +127,11 @@ static ULONG call_target(BOOL async)
 {
     struct Hook hook = { .h_Entry = count_hook };
     IPTR arg = 42;
+#ifdef TEST_SINGLE_CPU_IPI
+    return krnIPICallCPU(&hook, TARGET_CPU, async, 1, &arg);
+#else
     return krnIPICall(&hook, target_mask, TARGET_CPU / 32 + 1, async, 1, &arg);
+#endif
 }
 
 static void *call_sync(void *arg)
@@ -186,9 +196,13 @@ int main(int argc, char **argv)
     assert(krnIPICallInit(TARGET_CPU + 1));
     assert(!krnIPICallInit(TARGET_CPU));
     struct Hook hook = { .h_Entry = count_hook };
-    const ULONG out_of_range[] = { 0, 2 };
     IPTR arg = 42;
+#ifdef TEST_SINGLE_CPU_IPI
+    assert(krnIPICallCPU(&hook, TARGET_CPU + 1, TRUE, 1, &arg) == 0);
+#else
+    const ULONG out_of_range[] = { 0, 2 };
     assert(krnIPICall(&hook, out_of_range, 2, TRUE, 1, &arg) == 0);
+#endif
 #else
     krnIPICallInit(TARGET_CPU + 1);
 #endif

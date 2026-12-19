@@ -47,6 +47,8 @@ sort "$run/scenarios.log" | uniq -c
     "$project/patches/aros/0016-size-hosted-ipi-queues-at-boot.patch")
 (cd "$run" && git apply --whitespace=error --include='rom/kernel/*' \
     "$project/patches/aros/0023-share-x86-mask-bits-for-bootstrap-affinity.patch")
+(cd "$run" && git apply --whitespace=error --include='rom/kernel/kernel_ipicall.*' \
+    "$project/patches/aros/0027-route-hosted-exec-ipis-by-cpu-number.patch")
 build -DKRN_IPICALL_ADMISSION
 timeout 5s "$run/ipi-queue"
 build -DKRN_IPICALL_DYNAMIC -DKRN_IPICALL_ADMISSION -DTEST_SHARED_CPU_MASK
@@ -57,3 +59,12 @@ for ((i=0; i<100; i++)); do
 done > "$run/dynamic-scenarios.log"
 printf 'Dynamic capacity (target CPU 32):\n'
 sort "$run/dynamic-scenarios.log" | uniq -c
+
+build -DKRN_IPICALL_DYNAMIC -DKRN_IPICALL_ADMISSION -DTEST_SINGLE_CPU_IPI
+for ((i=0; i<100; i++)); do
+    timeout 5s "$run/ipi-queue"
+    timeout 5s "$run/ipi-queue" --inflight
+    timeout 5s "$run/ipi-queue" --full
+done > "$run/directed-scenarios.log"
+printf 'Direct CPU number (target CPU 256):\n'
+sort "$run/directed-scenarios.log" | uniq -c

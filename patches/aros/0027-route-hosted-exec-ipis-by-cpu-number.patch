@@ -1,0 +1,230 @@
+--- a/rom/kernel/kernel_ipicall.c
++++ b/rom/kernel/kernel_ipicall.c
+@@ -262,22 +262,22 @@
+     }
+ }
+ 
+-ULONG krnIPICall(struct Hook *hook, const ULONG *mask, ULONG words, BOOL async, ULONG nargs, IPTR *args)
++static ULONG krnIPICallRange(struct Hook *hook, const ULONG *mask, ULONG first, ULONG limit,
++                              BOOL async, ULONG nargs, IPTR *args)
+ {
+     ULONG done = 0;
+     ULONG cpu, i, sent = 0;
+-    ULONG capacity = krnIPICapacity();
+-
+-    if (!hook || !mask || (nargs > IPI_CALL_HOOK_MAX_ARGS))
++
++    if (!hook || nargs > IPI_CALL_HOOK_MAX_ARGS || (nargs && !args))
+         return 0;
+ 
+-    for (cpu = 0; (cpu / 32 < words) && (cpu < capacity); cpu++)
++    for (cpu = first; cpu < limit; cpu++)
+     {
+         struct KrnIPICPU *target;
+         struct KrnIPICall *call;
+         ULONG state;
+ 
+-        if (!krnCPUMaskTestBit(mask, cpu))
++        if (mask && !krnCPUMaskTestBit(mask, cpu))
+             continue;
+         if (!(target = krnIPIData(cpu)))
+             continue;
+@@ -318,6 +318,24 @@
+     }
+ 
+     return sent;
++}
++
++ULONG krnIPICall(struct Hook *hook, const ULONG *mask, ULONG words, BOOL async, ULONG nargs, IPTR *args)
++{
++    ULONG capacity = krnIPICapacity();
++
++    if (!mask)
++        return 0;
++    if (words < krnCPUMaskWords(capacity))
++        capacity = words * 32;
++    return krnIPICallRange(hook, mask, 0, capacity, async, nargs, args);
++}
++
++ULONG krnIPICallCPU(struct Hook *hook, ULONG cpu, BOOL async, ULONG nargs, IPTR *args)
++{
++    if (cpu >= krnIPICapacity())
++        return 0;
++    return krnIPICallRange(hook, NULL, cpu, cpu + 1, async, nargs, args);
+ }
+ 
+ /* Give an entry back to the pool it is from. Interrupts are off. */
+--- a/rom/kernel/kernel_ipicall.h
++++ b/rom/kernel/kernel_ipicall.h
+@@ -88,6 +88,9 @@
+  */
+ ULONG krnIPICall(struct Hook *hook, const ULONG *mask, ULONG words, BOOL async, ULONG nargs, IPTR *args);
+ 
++/* The same request to one dense CPU number, without a caller-owned mask. */
++ULONG krnIPICallCPU(struct Hook *hook, ULONG cpu, BOOL async, ULONG nargs, IPTR *args);
++
+ /* Run the calls queued for the calling CPU. Interrupts are off. For its IPI handler. */
+ void krnIPICallDrain(void);
+ 
+--- a/rom/exec/signal.c
++++ b/rom/exec/signal.c
+@@ -19,7 +19,11 @@
+ #include <utility/hooks.h>
+ 
+ #include "etask.h"
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_ipicall.h>
++#else
+ #include "kernel_ipi.h"
++#endif
+ 
+ /*
+  * A task belongs to one CPU at a time, and its state is changed on that
+@@ -60,12 +64,14 @@
+ {
+     struct KernelBase *KernelBase = __kernelBase;
+     struct IntETask *iet = IntETask(task->tc_UnionETask.tc_ETask);
+-    struct Hook h;
++    struct Hook h = { .h_Entry = signal_hook };
+     IPTR args[3];
++#ifndef AROS_LINUX_HOSTED_IPI
+     // We cannot use KrnAllocCPUMask() since this function uses AllocMem
+     // And we cannot use AllocMem from interrupts (where Signal() is allowed)...
+     ULONG mask[8] = { 0, 0, 0, 0, 0, 0, 0, 0 }; // CPU mask large enough for 256 CPUs...
+     void *cpu_mask = &mask;
++#endif
+     int targetcpu = 0;
+ 
+     args[0] = (IPTR)SysBase;
+@@ -98,9 +104,12 @@
+ 
+     D(bug("[Exec] %s: Signaling CPU%03d using IPI...\n", __func__, targetcpu));
+ 
+-    h.h_Entry = signal_hook;
++#ifdef AROS_LINUX_HOSTED_IPI
++    krnIPICallCPU(&h, targetcpu, TRUE, 3, args);
++#else
+     KrnGetCPUMask(targetcpu, cpu_mask);
+     core_DoCallIPI(&h, cpu_mask, 1, 3, args, (void *)KernelBase);
++#endif
+ 
+     return TRUE;
+ }
+@@ -111,7 +120,11 @@
+  */
+ void Exec_CancelSignalIPIs(struct Task *task, struct ExecBase *SysBase)
+ {
++#ifdef AROS_LINUX_HOSTED_IPI
++    krnIPICallCancel((APTR)signal_hook, (IPTR)task);
++#else
+     core_CancelCallIPIs((APTR)signal_hook, (IPTR)task);
++#endif
+ }
+ #endif
+ 
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -347,7 +347,6 @@
+     AROS_USERFUNC_INIT
+ 
+     struct Hook reply = { .h_Entry = (HOOKFUNC)hosted_ipi_check };
+-    ULONG mask = 1;
+     ULONG *observed = (ULONG *)call->ih_Args[0];
+     IPTR arg = (IPTR)&observed[1];
+ 
+@@ -356,11 +355,77 @@
+     struct KernelBase *KernelBase = getKernelBase();
+     if (!hosted_cpu_local || KrnIsSuper() == 1)
+         observed[0] = krnIPIPortThisCPU();
+-    if (krnIPICall(&reply, &mask, 1, FALSE, 1, &arg) != 1)
++    if (krnIPICallCPU(&reply, 0, FALSE, 1, &arg) != 1)
+         observed[1] = (ULONG)-1;
+     return 0;
+ 
+     AROS_USERFUNC_EXIT
++}
++
++struct HostedCancelCheck
++{
++    ULONG cancelled;
++    ULONG delivered;
++    BOOL queued;
++};
++
++AROS_UFH3(IPTR, hosted_cancel_count,
++    AROS_UFHA(struct IPIHook *, call, A0),
++    AROS_UFHA(APTR, object, A2),
++    AROS_UFHA(APTR, message, A1))
++{
++    AROS_USERFUNC_INIT
++
++    ULONG *count = (ULONG *)call->ih_Args[1];
++    (void)object;
++    (void)message;
++    (*count)++;
++    return 0;
++
++    AROS_USERFUNC_EXIT
++}
++
++AROS_UFH3(IPTR, hosted_cancel_queue,
++    AROS_UFHA(struct IPIHook *, call, A0),
++    AROS_UFHA(APTR, object, A2),
++    AROS_UFHA(APTR, message, A1))
++{
++    AROS_USERFUNC_INIT
++
++    struct HostedCancelCheck *check = (struct HostedCancelCheck *)call->ih_Args[0];
++    struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_cancel_count };
++    ULONG cpu = krnIPIPortThisCPU();
++    IPTR args[] = { 0, (IPTR)&check->cancelled };
++
++    (void)object;
++    (void)message;
++    check->queued = krnIPICallCPU(&hook, cpu, TRUE, 2, args) == 1;
++    args[1] = (IPTR)&check->delivered;
++    check->queued = (krnIPICallCPU(&hook, cpu, TRUE, 2, args) == 1) && check->queued;
++    /* Both hooks are still queued while this CPU finishes the current IPI. */
++    krnIPICallCancel((APTR)hosted_cancel_count, (IPTR)&check->cancelled);
++    return 0;
++
++    AROS_USERFUNC_EXIT
++}
++
++static BOOL hosted_cancel_test(void)
++{
++    struct HostedCancelCheck check = { 0 };
++    struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_cancel_queue };
++    struct Hook fence = { .h_Entry = (HOOKFUNC)hosted_ipi_check };
++    IPTR arg = (IPTR)&check;
++    ULONG observed = (ULONG)-1;
++
++    BOOL queued = krnIPICallCPU(&hook, 1, FALSE, 1, &arg) == 1;
++    arg = (IPTR)&observed;
++    /* A later synchronous call waits for earlier entries on this CPU. */
++    if (krnIPICallCPU(&fence, 1, FALSE, 1, &arg) != 1 ||
++        !queued || !check.queued || observed != 1 ||
++        check.cancelled != 0 || check.delivered != 1)
++        return FALSE;
++    nbug("[H3] directed IPI cancellation dropped only the matching request\n");
++    return TRUE;
+ }
+ 
+ BOOL core_HostedSpinIsSuper(void)
+@@ -719,6 +784,7 @@
+     __atomic_store_n(&hosted_boot_polling, 1, __ATOMIC_RELEASE);
+     ULONG sent = krnIPICall(&hook, &mask, 1, FALSE, 1, &arg);
+     BOOL locks_ok = sent == 1 && hosted_spin_test();
++    BOOL cancellation_ok = locks_ok && hosted_cancel_test();
+     BOOL direct = HostIFace->Version >= HOSTINTERFACE_HANDOFF_VERSION &&
+         hosted_ipi->finish_secondary;
+     BOOL live = HostIFace->Version >= HOSTINTERFACE_LIVE_HANDOFF_VERSION &&
+@@ -742,7 +808,7 @@
+     BOOL offline_ok = capacity <= 2 ||
+         krnIPICall(&hook, &parked_mask, 1, FALSE, 1, &arg) == 0;
+     __atomic_store_n(&hosted_boot_polling, 0, __ATOMIC_RELEASE);
+-    if (!first_roundtrip || !locks_ok || !slots_ok || !offline_ok || !retained)
++    if (!first_roundtrip || !locks_ok || !cancellation_ok || !slots_ok || !offline_ok || !retained)
+         return FALSE;
+     nbug("[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0\n");
+     if (hosted_cpu_local)

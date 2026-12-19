@@ -112,3 +112,7 @@ research and development staging repository for Linux hosted SMP.
   standard kernel spinlock functions with x86 atomics during bootstrap.
   The guest exercises cross-CPU contention and confirms that a write
   lock taken from the secondary Exec stack records the bootstrap task.
+- [Direct Exec IPIs](evidence/H3/guest-directed-exec-ipi.md) add a
+  single-CPU entry to the common call queue. Hosted SMP forwarding can
+  use a dense CPU number without a 256-entry stack mask. The startup
+  guest checks queued cancellation while retaining a second request.
