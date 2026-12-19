@@ -8,14 +8,43 @@ research and development staging repository for Linux hosted SMP.
 - Leading hypothesis: host pthread per AROS virtual CPU, upstream SMP task
   semantics, opt-in experimental Linux x86_64 variant. Architecture and
   host primitive selection remain provisional.
-- No AROS build, host PoC, code patch, guest SMP test, benchmark or upstream
+- No guest SMP scheduling test, benchmark or upstream
   discussion/acceptance has occurred in this project.
-- H0 remains open; H1–H7 are pending. Normal hosted mode and native upstream
+- H0 research items remain open. H1's guest lifecycle tests passed on Linux
+  hosted x86_64. H2–H7 are pending. Normal hosted mode and native upstream
   ports must remain unaffected.
-- Next: [ISSUE-0001](issues/ISSUE-0001.md), compare current upstream, pin
-  environment, build existing single-CPU baseline, source map and host-only
-  experiments before proposing H1/H2 changes.
+- [ISSUE-0001](issues/ISSUE-0001.md) tracks the remaining H0 audits and
+  host experiments. H2 needs directed delivery and shutdown ownership
+  before the secondary can handle guest interrupts.
 - [Risk register and architecture](../docs/architecture.md) /
   [roadmap](../docs/roadmap.md) / [validation](../docs/validation.md).
-- Shared SDK environment policy applies; no workspaces, images or current
-  toolchain pairs changed by this documentation-only initialization.
+- 2026-12-18: [Host signal probe](evidence/H0/host-signal.md) passed 100/100
+  runs and rejected deliberate misrouting. The probe covers directed delivery
+  of a pending signal, sigsuspend, alternate stacks and thread-local errno
+  on this Linux host. Context, timing and lifecycle probes remain open.
+  Active hosted pair:
+  `2026-12-12-37ec9a91d0-image`.
+- 2026-12-18: [Single-CPU guest baseline](evidence/H0/guest-up.md) booted
+  and shut down four times from the active pair. An SDK-built guest
+  application verified CPU count 1, CPU number 0 and return from DOS
+  Delay. The two-CPU expectation was rejected in each run. The unchanged
+  hosted kernel was also built and linked incrementally at `4bdb4827f9`
+  and passed the same checks with the reference modules and userland.
+- [Hosted scheduler boundary map](../docs/source-audit.md#hosted-scheduler-boundaries)
+  records the routes to audit before secondary scheduling. Kernel-only work
+  uses the reference guest with a kernel overlay.
+- [Host CPU accounting](evidence/H0/host-cpu-clock.md) passed 30/30
+  thread-clock tests and rejected 30/30 process-clock controls. Per-thread
+  accounting is the candidate for vCPU execution time. Quantum delivery
+  and global tick rate remain open.
+- [Host worker lifecycle](evidence/H0/host-worker-lifecycle.md) passed
+  100 normal cycles and 100 injected failures before online publication.
+  The parked worker disabled and freed its alternate stack in both cases.
+  Late-signal safety and AROS integration are pending.
+- The host signal probe verifies nested handler placement in 100 runs and
+  rejects 100 wrong-target and 100 blocked-nested controls.
+- [H1 guest lifecycle](evidence/H1/guest-lifecycle.md) passed on AROS
+  `codex/hosted-smp-h1` at `31f27d7fdbcd4e7fd3bf705848e33c49a9db5456`.
+  Three parked boots shut down cleanly and three injected failures exited
+  before guest startup. The regular path passed with both bootstrap
+  revisions. Owner acceptance and upstream review remain separate.

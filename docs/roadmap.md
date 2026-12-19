@@ -3,12 +3,13 @@
 Goal: real concurrent ordinary Exec task execution in Linux hosted without a
 second kernel or breaking the conventional build. Initial target Linux
 x86_64, two guest vCPUs; wider scope only after review. H0 is partially
-researched; all implementation gates pending.
+researched. H1's guest lifecycle checks passed on Linux hosted x86_64;
+the owner controls gate acceptance. H2–H7 are pending.
 
 | Gate | Deliverable | Acceptance evidence |
 |---|---|---|
 | H0 | Pinned single-CPU baseline, dependency/source audit, opt-in build proposal, host feasibility experiments | Reproducible normal hosted build/boot and existing tests; compare native SMP reference; demonstrate host primitive behavior (not AROS SMP); record host/kernel/glibc/compiler and blockers. |
-| H1 | Secondary host thread lifecycle and CPU-local state | Online CPU count and number correct, CPU-local slots independent, startup failure rollback, teardown; primary-only mode unaffected; no unrestricted scheduling yet. |
+| H1 | Secondary host thread lifecycle and CPU-local state | Logical IDs and local state verified, startup failure rollback and teardown pass. Keep scheduler-visible CPU count at one while the secondary only parks. Verify the ordinary mode. |
 | H2 | Real atomics, CPU masks, affinity, IPI adapter and safe IRQ routes | Directed call/ack/drain, coalescing, masked pending IRQ, wake from idle, cancellation/exhaustion, host-only thread exclusion; memory ordering tests. |
 | H3 | SMP scheduler integration and context handoff | Two CPU-bound guest tasks physically overlap on separate host CPUs; affinity, preemption on each vCPU, register/stack/exception integrity, no duplicate task execution, Wait/Signal/RemTask races. Restrict initial workload; migration separately qualified before enablement. |
 | H4 | Hostcall/TLS/errno boundary and time/IRQ correctness | Guest task switching plus host operations, callback routing, errno independence, global time rates and per-vCPU accounting; no deadlock when host calls block or task is preempted. Audit direct bypasses; allow only qualified workload classes. |

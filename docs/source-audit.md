@@ -49,3 +49,26 @@ bypass HostLib_Lock. Review current scheduler hooks and failure semantics before
 proposing code. Inspect 1/2-core baseline builds and upstream history at H0;
 this audit does not establish that all native SMP facilities are correct on
 hosted targets.
+
+## Hosted scheduler boundaries
+
+Read-only trace at local AROS revision `4bdb4827f9d4103be334f62381a2b6b618a5a711`
+for Linux hosted x86_64. Paths below are relative to the upstream tree.
+
+| Path | Current behavior and implementation boundary |
+|---|---|
+| `arch/all-unix/exec/exec_platform.h` | `GET_THIS_TASK`, nesting accessors and dispatch flags address the shared ExecBase. Route these through a hosted CPU-local block before a second thread can enter Exec. The PC contract also has local park and eviction flags, used by the SMP task ownership path. |
+| `arch/all-unix/kernel/kernel_unix.h`, `issuper.c`, `sti.c`, `kernel.c` | Supervisor nesting is shared. Besides the increment/decrement macros, `KrnIsSuper`, interrupt enable and the outermost IRQ return read the field directly. Convert those readers together. |
+| `arch/all-unix/kernel/kernel.c`, `cause.c`, `kernel_intr.c` | `unix_SysCall` raises SIGUSR1 on the current host thread and `KrnCause` raises SIGUSR2. Keep these synchronous paths distinct from directed IPIs. `core_SysCall` infers the operation from task state. Review it with the SMP park and eviction paths before changing scheduler ownership. `core_ExitInterrupt` directly reads shared `SFF_AttnSwitch` and `SFF_SoftInt`. |
+| `arch/all-unix/kernel/kernel_cpu.c` and `kernel_intern.h` | `cpu_Switch` saves registers, errno and guest SP before calling `core_Switch`; `cpu_DispatchContext` restores registers, errno and signal mask. Idle uses `sigsuspend`. The errno pointer cached by `core_Start` belongs to the boot host thread. Both accounting calls use the process CPU clock. The backend needs per-thread errno and accounting, and an explicit stack lifetime boundary before publishing the outgoing task. |
+| `arch/all-unix/kernel/cpu_x86_64.c` | `LinuxProbeFPState` temporarily replaces the process-wide SIGUSR1 disposition. Perform that probe before secondary threads can enter the guest. Verify floating-point and SIMD context round trips through the actual signal-frame path before concurrent dispatch. |
+| `rom/kernel/kernel_scheduler.c`, `arch/all-pc/kernel/kernel_scheduler.c`, `rom/exec/wait.c` | The generic hosted scheduler is the UP path. The PC SMP scheduler acquires list locks in Running, Ready, Wait, Spinning order for state/list transitions. SMP Wait posts a per-CPU park request. Share the ownership and lock rules before routing hosted `core_Switch` and `core_Dispatch` to any SMP implementation. |
+| `arch/all-unix/timer/timer_init.c`, `arch/all-unix/hidd/unixio/unixio_class.c` | Timer uses process-directed ITIMER_REAL; UnixIO uses PID-based F_SETOWN. Treat these as device/global delivery paths with one designated owner. A secondary quantum source needs separate routing and must leave the global tick rate intact. |
+
+For H1, propose a secondary pthread that initializes its local block and
+alternate signal stack, then parks without dispatching guest tasks. Keep
+guest signal handling on the boot thread for this step. Test startup
+rollback, local state, and teardown before installing directed IPI delivery
+in H2. Before H3, check the signal-frame lifetime across task publication
+and trace direct host-call bypasses beyond the timer and UnixIO paths
+listed above.

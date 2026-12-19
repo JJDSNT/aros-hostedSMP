@@ -11,11 +11,20 @@ runtime or a second Exec implementation.
 
 ## Status
 
-**Research / planning (2026-12-17).** Initial static comparison is recorded
+**H1 guest lifecycle tested (2026-12-18).** Initial static comparison is recorded
 against upstream AROS master
 [`ac8f8469ba0c2a46f152dbffe4469bc22430d8a3`](https://github.com/aros-development-team/AROS/commit/ac8f8469ba0c2a46f152dbffe4469bc22430d8a3).
-No SMP hosted code, build, runtime test, performance result or upstream
-acceptance has been demonstrated yet.
+Concurrent Exec scheduling, performance results and upstream acceptance
+remain pending.
+
+The first [H0 Linux host probe](AI_context/evidence/H0/host-signal.md)
+verified directed signals and per-thread alternate signal stacks.
+The [single-CPU guest baseline](AI_context/evidence/H0/guest-up.md)
+passed four boots of the qualified SDK image and one boot with an
+incrementally rebuilt kernel.
+The [H1 guest lifecycle test](AI_context/evidence/H1/guest-lifecycle.md)
+started, parked and joined a secondary Linux thread inside the hosted
+guest while Exec remained single-CPU.
 
 Initial target: Linux hosted x86_64; experimental two-vCPU operation.
 Preserve ordinary single-CPU builds. Expand only after evidence.
@@ -39,6 +48,7 @@ Preserve ordinary single-CPU builds. Expand only after evidence.
 - [Research baselines and source audit](docs/source-audit.md)
 - [Candidate architecture and open decisions](docs/architecture.md)
 - [Incremental roadmap H0–H7](docs/roadmap.md)
+- [H1 parked-secondary proposal](docs/h1-proposal.md)
 - [Validation and acceptance plan](docs/validation.md)
 - [Upstream contribution strategy](docs/upstream.md)
 - [Operational tracker and current state](AI_context/current_state.md)
@@ -52,7 +62,7 @@ Do not vendor or fork the entire operating system into this planning repository.
 Future patches should be proposed in focused upstream-compatible changes after
 technical review and reproducible qualification.
 
-This repository currently contains original project documentation only. No
+This repository contains original project documentation and experiments. No
 standalone software license is selected yet; upstream-bound code must follow
 AROS licensing and contribution rules, and any external code must retain its
 applicable terms. See [upstream strategy](docs/upstream.md).
