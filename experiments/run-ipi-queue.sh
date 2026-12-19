@@ -41,3 +41,17 @@ for ((i=0; i<100; i++)); do
     timeout 5s "$run/ipi-queue" --full
 done > "$run/scenarios.log"
 sort "$run/scenarios.log" | uniq -c
+
+# Apply the shared queue hunks without requiring hosted kernel sources in this harness.
+(cd "$run" && git apply --whitespace=error --include='rom/kernel/*' \
+    "$project/patches/aros/0016-size-hosted-ipi-queues-at-boot.patch")
+build -DKRN_IPICALL_ADMISSION
+timeout 5s "$run/ipi-queue"
+build -DKRN_IPICALL_DYNAMIC -DKRN_IPICALL_ADMISSION
+for ((i=0; i<100; i++)); do
+    timeout 5s "$run/ipi-queue"
+    timeout 5s "$run/ipi-queue" --inflight
+    timeout 5s "$run/ipi-queue" --full
+done > "$run/dynamic-scenarios.log"
+printf 'Dynamic capacity (target CPU 32):\n'
+sort "$run/dynamic-scenarios.log" | uniq -c

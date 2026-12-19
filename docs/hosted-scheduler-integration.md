@@ -10,6 +10,9 @@ sparse Linux affinity masks.
 
 The experimental kernel now uses the upstream IPI queue to call across
 the two host threads. This path still runs restricted kernel hooks.
+The shared queue table is sized from the Linux affinity count at
+boot, with a minimum of two entries for the current transport diagnostic.
+Transport admission is independent of storage capacity.
 The boot thread retains guest scheduling until the Exec platform path
 below is in place.
 

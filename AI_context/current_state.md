@@ -66,6 +66,9 @@ research and development staging repository for Linux hosted SMP.
   reported 8, 1 and 2 in the guest with the corresponding Linux masks.
   The one-per-CPU Exec startup policy remains to be connected to the
   discovered mask.
+- [Hosted IPI capacity](evidence/H3/ipi-capacity.md) takes its queue
+  capacity from the discovered count. The shared queue harness also
+  exercises CPU 32, allocation failure, and out-of-range destinations.
 - 2026-12-19: [C-Ray and SysMon data-source baseline](evidence/H6/c-ray-sysmon-baseline.md)
   passed on the reference and experimental guests with one Exec CPU.
   C-Ray rendered with one and two local pthread workers. The processor

@@ -146,7 +146,11 @@ fi
 
 grep -Fx 0 "$run/exit-status"
 if [[ -n $h2 ]]; then
-    grep -E '^\[SMP\] available host logical CPUs=[1-9][0-9]*$' "$run/serial.log"
+    topology=$(grep -E '^\[SMP\] available host logical CPUs=[1-9][0-9]*$' "$run/serial.log")
+    printf '%s\n' "$topology"
+    eligible=${topology##*=}
+    capacity=$((eligible < 2 ? 2 : eligible))
+    grep -Fx "[H2] shared IPI queue capacity=$capacity" "$run/serial.log"
     grep -Fx '[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0' "$run/serial.log"
     grep -Fx '[H2] shared IPI queue: synchronous call rejected after close' "$run/serial.log"
     grep -Fx '[H3] kernel supervisor depth verified on both CPUs' "$run/serial.log"

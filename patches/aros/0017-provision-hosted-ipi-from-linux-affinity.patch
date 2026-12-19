@@ -1,0 +1,95 @@
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -10,6 +10,7 @@
+ #define HOSTINTERFACE_STACK_VERSION 10
+ #define HOSTINTERFACE_CONTEXT_VERSION 11
+ #define HOSTINTERFACE_EXEC_STATE_VERSION 12
++#define HOSTINTERFACE_TOPOLOGY_VERSION 13
+ 
+ struct HostedExecState;
+ 
+@@ -30,6 +31,7 @@
+     int (*on_boot_stack)(const void *address);
+     int *(*context_errno)(void);
+     struct HostedExecState *(*exec_state)(void);
++    unsigned int (*eligible_cpus)(void);
+ };
+ 
+ struct HostInterface
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -61,7 +61,7 @@
+ {
+     AROS_ARCHITECTURE,
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_EXEC_STATE_VERSION,
++    HOSTINTERFACE_TOPOLOGY_VERSION,
+ #else
+     HOSTINTERFACE_VERSION,
+ #endif
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -508,6 +508,13 @@
+     return start_worker();
+ }
+ 
++static unsigned int eligible_cpus;
++
++static unsigned int h2_eligible_cpus(void)
++{
++    return eligible_cpus;
++}
++
+ static int h2_start(void (*drain)(void))
+ {
+     const char *mode = getenv("AROS_HOSTED_H2");
+@@ -522,7 +529,8 @@
+         fputs("[SMP] cannot determine Linux CPU affinity\n", stderr);
+         return -1;
+     }
+-    fprintf(stderr, "[SMP] available host logical CPUs=%u\n", affinity.count);
++    eligible_cpus = affinity.count;
++    fprintf(stderr, "[SMP] available host logical CPUs=%u\n", eligible_cpus);
+     host_cpu_affinity_release(&affinity);
+     if (directed && !install_ipi_signal())
+         return -1;
+@@ -593,5 +601,6 @@
+     .on_boot_stack = on_boot_stack,
+     .context_errno = h2_context_errno,
+     .exec_state = h2_exec_state,
++    .eligible_cpus = h2_eligible_cpus,
+ };
+ #endif
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -491,14 +491,27 @@
+     ULONG observed[2] = { (ULONG)-1, (ULONG)-1 };
+     IPTR arg = (IPTR)observed;
+ 
+-    if (!krnIPICallInit(2))
+-        return FALSE;
++    ULONG capacity = 2;
++    if (HostIFace->Version >= HOSTINTERFACE_TOPOLOGY_VERSION && hosted_ipi->eligible_cpus)
++    {
++        ULONG eligible = hosted_ipi->eligible_cpus();
++        AROS_HOST_BARRIER
++        /* H2 also runs with a single eligible host CPU as a control. */
++        if (eligible > capacity)
++            capacity = eligible;
++    }
++    if (!krnIPICallInit(capacity))
++        return FALSE;
++    nbug("[H2] shared IPI queue capacity=%u\n", capacity);
+     __atomic_store_n(&hosted_boot_polling, 1, __ATOMIC_RELEASE);
+     ULONG sent = krnIPICall(&hook, &mask, 1, FALSE, 1, &arg);
+     BOOL locks_ok = sent == 1 && hosted_spin_test();
+     BOOL slots_ok = !hosted_exec_slots || hosted_exec_slots_test();
++    ULONG parked_mask = 4;
++    BOOL offline_ok = capacity <= 2 ||
++        krnIPICall(&hook, &parked_mask, 1, FALSE, 1, &arg) == 0;
+     __atomic_store_n(&hosted_boot_polling, 0, __ATOMIC_RELEASE);
+-    if (sent != 1 || observed[0] != 1 || observed[1] != 0 || !locks_ok || !slots_ok)
++    if (sent != 1 || observed[0] != 1 || observed[1] != 0 || !locks_ok || !slots_ok || !offline_ok)
+         return FALSE;
+     nbug("[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0\n");
+     if (hosted_cpu_local)

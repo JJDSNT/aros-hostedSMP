@@ -5,6 +5,7 @@
 #include <semaphore.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <kernel_ipicall.h>
@@ -12,7 +13,22 @@
 
 enum test_mode { STEADY, CLOSE_INFLIGHT, CLOSE_FULL };
 
-static const ULONG cpu1_mask = 2;
+#ifdef KRN_IPICALL_DYNAMIC
+#define TARGET_CPU 32U
+static int fail_allocation;
+
+void *AllocMem(IPTR bytes, ULONG flags)
+{
+    assert(flags == (MEMF_PUBLIC | MEMF_CLEAR));
+    return fail_allocation ? NULL : calloc(1, bytes);
+}
+#else
+#define TARGET_CPU 1U
+#endif
+
+static const ULONG target_mask[TARGET_CPU / 32 + 1] = {
+    [TARGET_CPU / 32] = 1U << (TARGET_CPU % 32)
+};
 static _Thread_local ULONG current_cpu, interrupt_depth;
 static _Thread_local int test_sender;
 static pthread_t target;
@@ -37,7 +53,7 @@ ULONG krnIPIPortThisCPU(void)
 
 void krnIPIPortRaise(ULONG cpu, ULONG bits)
 {
-    assert(cpu == 1 && bits == KRN_IPIF_CALL);
+    assert(cpu == TARGET_CPU && bits == KRN_IPIF_CALL);
     atomic_fetch_add_explicit(&wakes, 1, memory_order_relaxed);
     assert(pthread_kill(target, SIGUSR1) == 0);
 }
@@ -71,7 +87,7 @@ void krnTestPause(void)
 #ifdef KRN_IPICALL_ADMISSION
 BOOL krnIPIPortAcquireTarget(ULONG cpu)
 {
-    assert(cpu == 1);
+    assert(cpu == TARGET_CPU);
     int admitted = ipi_admit(&senders);
     if (admitted && test_sender && mode == CLOSE_INFLIGHT) {
         assert(sem_post(&reached) == 0);
@@ -82,7 +98,7 @@ BOOL krnIPIPortAcquireTarget(ULONG cpu)
 
 void krnIPIPortReleaseTarget(ULONG cpu)
 {
-    assert(cpu == 1);
+    assert(cpu == TARGET_CPU);
     ipi_release(&senders);
     if (mode == CLOSE_FULL && test_sender) {
         test_sender = 0;
@@ -94,7 +110,7 @@ void krnIPIPortReleaseTarget(ULONG cpu)
 static void count_hook(struct Hook *hook)
 {
     const struct IPIHook *call = (const struct IPIHook *)hook;
-    assert(current_cpu == 1 && interrupt_depth > 0 && call->ih_Args[0] == 42);
+    assert(current_cpu == TARGET_CPU && interrupt_depth > 0 && call->ih_Args[0] == 42);
     atomic_fetch_add_explicit(&hook_count, 1, memory_order_relaxed);
 }
 
@@ -102,7 +118,7 @@ static ULONG call_target(BOOL async)
 {
     struct Hook hook = { .h_Entry = count_hook };
     IPTR arg = 42;
-    return krnIPICall(&hook, &cpu1_mask, 1, async, 1, &arg);
+    return krnIPICall(&hook, target_mask, TARGET_CPU / 32 + 1, async, 1, &arg);
 }
 
 static void *call_sync(void *arg)
@@ -117,7 +133,7 @@ static void *receive(void *arg)
 {
     const sigset_t *mask = arg;
     int sig;
-    current_cpu = 1;
+    current_cpu = TARGET_CPU;
     wait_for(&drain);
     assert(sigwait(mask, &sig) == 0 && sig == SIGUSR1);
     ULONG flags = krnIPIPortIntrDisable();
@@ -148,7 +164,22 @@ int main(int argc, char **argv)
     assert(sem_init(&drain, 0, 0) == 0);
     assert(sem_init(&reached, 0, 0) == 0);
     assert(sem_init(&resume, 0, 0) == 0);
-    krnIPICallInit(2);
+#ifdef KRN_IPICALL_DYNAMIC
+    assert(!krnIPICallInit(0));
+    fail_allocation = 1;
+    assert(!krnIPICallInit(TARGET_CPU + 1));
+    assert(call_target(TRUE) == 0);
+    fail_allocation = 0;
+    assert(krnIPICallInit(TARGET_CPU + 1));
+    assert(krnIPICallInit(TARGET_CPU + 1));
+    assert(!krnIPICallInit(TARGET_CPU));
+    struct Hook hook = { .h_Entry = count_hook };
+    const ULONG out_of_range[] = { 0, 2 };
+    IPTR arg = 42;
+    assert(krnIPICall(&hook, out_of_range, 2, TRUE, 1, &arg) == 0);
+#else
+    krnIPICallInit(TARGET_CPU + 1);
+#endif
     assert(pthread_create(&target, NULL, receive, &mask) == 0);
 
     unsigned int expected_hooks = 1;
@@ -169,7 +200,7 @@ int main(int argc, char **argv)
         }
         while (!ipi_quiescent(&senders))
             sched_yield();
-        krnIPIPost(1, 2U);
+        krnIPIPost(TARGET_CPU, 2U);
     }
 
     assert(sem_post(&drain) == 0);

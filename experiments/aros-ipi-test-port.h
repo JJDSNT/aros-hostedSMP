@@ -20,8 +20,14 @@ struct Hook {
 
 #define CALLHOOKPKT(hook, object, message) ((hook)->h_Entry(hook))
 #define KRN_IPICALL
+#ifdef KRN_IPICALL_DYNAMIC
+#define MEMF_PUBLIC 1
+#define MEMF_CLEAR 2
+void *AllocMem(IPTR bytes, ULONG flags);
+#else
 #define KRN_IPICALL_STATIC
 #define KRN_IPICALL_MAXCPUS 2
+#endif
 #define KRN_IPIF_CALL 1U
 #define krnIPIPortPause() krnTestPause()
 
