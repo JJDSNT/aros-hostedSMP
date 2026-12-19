@@ -103,3 +103,8 @@ research and development staging repository for Linux hosted SMP.
   hosted bootstrap mask through the same kernel calls used by Exec SMP.
   The numbered CPU domain exists only during bootstrap validation and
   closes before the uniprocessor guest starts ordinary tasks.
+- [ETask affinity ownership](evidence/H3/guest-etask-affinity.md)
+  stores the bootstrap mask in its private ETask and releases it
+  through Exec cleanup. The handoff checks the mask before installing
+  the task and again from its Exec stack. The CPU still needs admission
+  to the shared SMP scheduler and a persistent online lifetime.

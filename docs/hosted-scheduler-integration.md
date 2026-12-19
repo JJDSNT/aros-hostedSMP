@@ -56,9 +56,10 @@ The same transfer rejects a CPU 0-only mask on CPU 1 before installing
 a current task. Hosted uses `KrnAllocCPUMask`, `KrnClearCPUMask`,
 `KrnGetCPUMask`, `KrnCPUInMask` and `KrnFreeCPUMask` for this transfer.
 The boot diagnostic supplies a fixed mask capacity until all its masks
-are released. Scheduler startup still needs to retain that capacity,
-put the mask in the SMP ETask and keep the CPU online while the shared
-scheduler owns Exec tasks.
+are released. The task's private ETask owns the mask and releases it
+through the usual Exec cleanup. Scheduler startup still needs to retain
+the capacity and keep the CPU online while the shared scheduler owns
+Exec tasks.
 
 The secondary host thread is pinned before readiness is published.
 It maps guest index 1 to the second eligible Linux CPU, with the sole

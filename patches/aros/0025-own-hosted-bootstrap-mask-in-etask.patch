@@ -1,0 +1,150 @@
+--- a/rom/exec/etask.h
++++ b/rom/exec/etask.h
+@@ -91,6 +91,10 @@
+ #ifdef DEBUG_ETASK
+     STRPTR              iet_Me;
+ #endif
++#if defined(AROS_LINUX_HOSTED_IPI) && !defined(__AROSEXEC_SMP__)
++    /* Keep existing uniprocessor offsets while preparing hosted SMP. */
++    void                *iet_CpuAffinity;
++#endif
+ };
+ 
+ #define GetIntETask(task)   ((struct IntETask *)GetETask(task))
+--- a/rom/exec/exec_util.h
++++ b/rom/exec/exec_util.h
+@@ -104,6 +104,10 @@
+ BOOL PrepareContext(struct Task *task, APTR entryPoint, APTR fallBack,
+                     const struct TagItem *tagList, struct ExecBase *SysBase);
+ 
++#ifdef AROS_LINUX_HOSTED_IPI
++void *Exec_GetTaskCPUMask(struct Task *task);
++void *Exec_AllocTaskCPUMask(struct Task *task, struct ExecBase *SysBase);
++#endif
+ BOOL Exec_InitETask(struct Task *task, struct Task *parent, struct ExecBase *SysBase);
+ void Exec_CleanupETask(struct Task *task, struct ExecBase *SysBase);
+ void Exec_ExpungeETask(struct ETask *et, struct ExecBase *SysBase);
+--- a/rom/exec/exec_util.c
++++ b/rom/exec/exec_util.c
+@@ -253,6 +253,25 @@
+     return TRUE;
+ }
+ 
++#ifdef AROS_LINUX_HOSTED_IPI
++void *Exec_GetTaskCPUMask(struct Task *task)
++{
++    struct IntETask *iet = GetIntETask(task);
++    return iet ? iet->iet_CpuAffinity : NULL;
++}
++
++/* The caller owns the unpublished bootstrap task. */
++void *Exec_AllocTaskCPUMask(struct Task *task, struct ExecBase *SysBase)
++{
++    struct IntETask *iet = GetIntETask(task);
++    if (!iet)
++        return NULL;
++    if (!iet->iet_CpuAffinity)
++        iet->iet_CpuAffinity = KrnAllocCPUMask();
++    return iet->iet_CpuAffinity;
++}
++#endif
++
+ void
+ Exec_CleanupETask(struct Task *task, struct ExecBase *SysBase)
+ {
+@@ -297,13 +316,8 @@
+         FreeMem(saved, sizeof(*saved));
+     }
+ 
+-#if defined(__AROSEXEC_SMP__)
+-    /*
+-     * EXECF_CPUAffinity says whether the scheduler honours the masks, not
+-     * who owns them: TASKTAG_AFFINITY and SetTaskAffinity() give a task a
+-     * mask while the flag is still clear, and it stays clear when SMP
+-     * bring-up fails. The field is NULL unless one of them stored into it.
+-     */
++#if defined(__AROSEXEC_SMP__) || defined(AROS_LINUX_HOSTED_IPI)
++    /* The ETask owns its mask independently of scheduler activation. */
+     if (IntETask(et)->iet_CpuAffinity &&
+         ((IPTR)IntETask(et)->iet_CpuAffinity != TASKAFFINITY_ANY))
+         KrnFreeCPUMask(IntETask(et)->iet_CpuAffinity);
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -424,12 +424,13 @@
+ struct HostedExecCheck
+ {
+     struct Task *task;
+-    const ULONG *affinity;
+     BOOL direct;
+     BOOL live;
+     BOOL observed;
+ };
+ 
++extern void *Exec_GetTaskCPUMask(struct Task *task);
++extern void *Exec_AllocTaskCPUMask(struct Task *task, struct ExecBase *SysBase);
+ extern BOOL PrepareContext(struct Task *, APTR, APTR,
+     const struct TagItem *, struct ExecBase *);
+ extern void krn_HostedEnterBootstrap(IPTR sp, IPTR pc, IPTR arg);
+@@ -471,7 +472,8 @@
+ 
+     asm volatile("movq %%rsp,%0" : "=r"(sp));
+     if (sp < (IPTR)task->tc_SPLower || sp >= (IPTR)task->tc_SPUpper ||
+-        KrnIsSuper() != (check->direct ? 0 : 1) || FindTask(NULL) != task)
++        KrnIsSuper() != (check->direct ? 0 : 1) || FindTask(NULL) != task ||
++        !KrnCPUInMask(krnIPIPortThisCPU(), Exec_GetTaskCPUMask(task)))
+         return;
+ 
+     if (check->live)
+@@ -519,11 +521,10 @@
+         return;
+ 
+     struct Task *task = check->task;
+-    struct ETask *et = task->tc_UnionETask.tc_ETask;
++    struct ETask *et = GetETask(task);
+     ULONG cpu = krnIPIPortThisCPU();
+     struct KernelBase *KernelBase = getKernelBase();
+-    if (!KrnCPUInMask(cpu, (void *)check->affinity) ||
+-        !(task->tc_Flags & TF_ETASK) || !et ||
++    if (!et || !KrnCPUInMask(cpu, Exec_GetTaskCPUMask(task)) ||
+         !et->et_RegFrame || !et->et_UniqueID ||
+         et->et_TaskMsgPort.mp_SigTask != task || task->tc_State != TS_READY)
+         return;
+@@ -580,15 +581,16 @@
+     task->tc_SPReg = (APTR)((IPTR)task->tc_SPUpper & ~(IPTR)(AROS_STACKALIGN - 1));
+ 
+     const ULONG words = krnCPUMaskWords(capacity);
+-    void *affinity = KrnAllocCPUMask();
++    void *affinity = Exec_AllocTaskCPUMask(task, SysBase);
+     if (!affinity)
+     {
+         krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+         return FALSE;
+     }
+ 
++    KrnClearCPUMask(affinity);
+     struct HostedExecCheck check = {
+-        .task = task, .affinity = affinity,
++        .task = task,
+         .direct = run != NULL, .live = live
+     };
+     const struct TagItem tags[] = {
+@@ -597,7 +599,6 @@
+     };
+     if (!PrepareContext(task, hosted_bootstrap_entry, krn_HostedReturnBootstrap, tags, SysBase))
+     {
+-        KrnFreeCPUMask(affinity);
+         krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+         return FALSE;
+     }
+@@ -643,10 +644,10 @@
+         boot.IDNestCnt == IDNESTCOUNT_GET && boot.TDNestCnt == TDNESTCOUNT_GET &&
+         boot.Quantum == SCHEDQUANTUM_GET && boot.Elapsed == SCHEDELAPSED_GET &&
+         boot.SysFlags == SysBase->SysFlags;
+-    KrnFreeCPUMask(affinity);
+     krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+     if (verified)
+     {
++        nbug("[H3] secondary bootstrap used its ETask-owned CPU mask\n");
+         nbug("[H3] kernel CPU-mask API passed bootstrap and selector checks\n");
+         nbug("[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0\n");
+         if (run)
