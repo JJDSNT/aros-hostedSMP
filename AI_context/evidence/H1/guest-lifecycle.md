@@ -10,6 +10,11 @@ Host: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39,
 host GCC 13.3.0, pair GCC 10.5.0, allowed CPUs 0–7, cgroup
 `cpu.max` of `max 100000`. Workers have no CPU pinning.
 
+The [H1 source patch](../../../patches/aros/0001-linux-hosted-parked-secondary.patch)
+is stored here for independent reproduction. Apply it with `git am` on
+a task branch from the recorded AROS base revision, using a registered,
+owned worktree. The patch applies cleanly to that base.
+
 The bootstrap owns thread creation and teardown using its native Linux C
 runtime. The kernel calls an optional, versioned bootstrap hook after
 `LinuxProbeFPState`. The original bootstrap interface remains a valid

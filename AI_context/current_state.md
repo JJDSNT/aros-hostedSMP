@@ -48,3 +48,8 @@ research and development staging repository for Linux hosted SMP.
   Three parked boots shut down cleanly and three injected failures exited
   before guest startup. The regular path passed with both bootstrap
   revisions. Owner acceptance and upstream review remain separate.
+- The [H1 source patch](../patches/aros/0001-linux-hosted-parked-secondary.patch)
+  is stored in this project. [H2 host IPI probe](evidence/H2/host-ipi.md)
+  drained both request bits in 200/200 coalesced wakes, rejected 200/200
+  dropped-bit controls, and verified rejection of sends after endpoint
+  closure. Guest transport and in-flight shutdown races remain open.

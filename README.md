@@ -25,6 +25,9 @@ incrementally rebuilt kernel.
 The [H1 guest lifecycle test](AI_context/evidence/H1/guest-lifecycle.md)
 started, parked and joined a secondary Linux thread inside the hosted
 guest while Exec remained single-CPU.
+The [H1 AROS patch](patches/aros/0001-linux-hosted-parked-secondary.patch)
+is kept in this repository. The [H2 host probe](AI_context/evidence/H2/host-ipi.md)
+verified that one coalesced wake can preserve two independently posted requests.
 
 Initial target: Linux hosted x86_64; experimental two-vCPU operation.
 Preserve ordinary single-CPU builds. Expand only after evidence.
