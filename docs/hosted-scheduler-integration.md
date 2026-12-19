@@ -43,10 +43,12 @@ and nonmigrating kernel entry, with host FS TLS left intact.
 
 ## Enter Exec with a valid task
 
-The shared task constructor already allocates the TCB and register frame
-and initializes the ETask on the boot CPU. To enter the hosted SMP
-scheduler, attach a runnable context and guest stack and restrict the
-task's affinity before handing it to the secondary.
+The shared task constructor allocates the TCB and register frame and
+initializes the ETask on the boot CPU. The hosted diagnostic attaches an
+Exec-owned stack and initializes the frame through x86 `PrepareContext`.
+CPU 1 enters this stack from its IPI handler and returns through the x86
+task exit stub. Scheduler startup still needs to pin the task to CPU 1
+and hand it off outside the interrupt callback.
 Publish the secondary CPU mask only when its bootstrap task and kernel
 state are ready. A host pthread that has no current task can still run
 the H2 callback, but cannot safely enter an allocator or semaphore that

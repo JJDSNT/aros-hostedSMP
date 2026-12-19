@@ -1,0 +1,191 @@
+--- a/arch/x86_64-all/exec/preparecontext.c
++++ b/arch/x86_64-all/exec/preparecontext.c
+@@ -34,10 +34,15 @@
+        bug("[%s] Task @ 0x%p has missaligned SP 0x%p (%02x)\n", __func__, task, sp, (IPTR)sp & (AROS_STACKALIGN - 1));
+     }
+ 
+-    ctx = KrnCreateContext();
+-    task->tc_UnionETask.tc_ETask->et_RegFrame = ctx;
++    /* A CPU bootstrap task can already own a fresh context. */
++    ctx = task->tc_UnionETask.tc_ETask->et_RegFrame;
+     if (!ctx)
+-        return FALSE;
++    {
++        ctx = KrnCreateContext();
++        if (!ctx)
++            return FALSE;
++        task->tc_UnionETask.tc_ETask->et_RegFrame = ctx;
++    }
+ 
+     while ((t = LibNextTagItem(&tstate)))
+     {
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -220,6 +220,7 @@
+  */
+ #ifdef AROS_LINUX_HOSTED_IPI
+ #include <asm/cpu.h>
++#include <utility/tagitem.h>
+ #include <aros/types/spinlock_s.h>
+ #include <kernel_x86_spinlock.inc>
+ #include <kernel_x86_bootstrap.inc>
+@@ -420,30 +421,48 @@
+     BOOL observed;
+ };
+ 
+-AROS_UFH3(IPTR, hosted_check_exec_slots,
+-    AROS_UFHA(struct IPIHook *, call, A0),
+-    AROS_UFHA(APTR, object, A2),
+-    AROS_UFHA(APTR, message, A1))
+-{
+-    AROS_USERFUNC_INIT
+-
+-    struct HostedExecCheck *check = (struct HostedExecCheck *)call->ih_Args[0];
+-
+-    (void)object;
+-    (void)message;
+-    if (GET_THIS_TASK || IDNESTCOUNT_GET != -1 || TDNESTCOUNT_GET != -1 ||
+-        FLAG_SCHEDSWITCH_ISSET || FLAG_SCHEDQUANTUM_ISSET)
+-        return 0;
+-
++extern BOOL PrepareContext(struct Task *, APTR, APTR,
++    const struct TagItem *, struct ExecBase *);
++extern void krn_HostedEnterBootstrap(IPTR sp, IPTR pc, IPTR arg);
++extern void krn_HostedReturnBootstrap(void);
++
++/*
++ * Enter the initial task frame and return through TaskExitStub. R12 holds
++ * the interrupted stack pointer across the C entry and its exit stub.
++ * The IPI remains masked throughout, including on the task's stack.
++ */
++asm(
++    ".text\n"
++    ".hidden krn_HostedEnterBootstrap\n"
++    ".type krn_HostedEnterBootstrap,@function\n"
++    "krn_HostedEnterBootstrap:\n"
++    "pushq %rbp\n"
++    "pushq %r12\n"
++    "movq %rsp,%r12\n"
++    "xorq %rbp,%rbp\n"
++    "movq %rdi,%rsp\n"
++    "movq %rdx,%rdi\n"
++    "jmp *%rsi\n"
++    ".size krn_HostedEnterBootstrap,.-krn_HostedEnterBootstrap\n"
++    ".hidden krn_HostedReturnBootstrap\n"
++    ".type krn_HostedReturnBootstrap,@function\n"
++    "krn_HostedReturnBootstrap:\n"
++    "movq %r12,%rsp\n"
++    "popq %r12\n"
++    "popq %rbp\n"
++    "ret\n"
++    ".size krn_HostedReturnBootstrap,.-krn_HostedReturnBootstrap\n"
++);
++
++static void hosted_bootstrap_entry(struct HostedExecCheck *check)
++{
+     struct Task *task = check->task;
+-    struct ETask *et = task->tc_UnionETask.tc_ETask;
+-    if (krnIPIPortThisCPU() != 1 || !(task->tc_Flags & TF_ETASK) || !et ||
+-        !et->et_RegFrame || !et->et_UniqueID ||
+-        et->et_TaskMsgPort.mp_SigTask != task || task->tc_State != TS_READY)
+-        return 0;
+-
+-    task->tc_State = TS_RUN;
+-    SET_THIS_TASK(task);
++    IPTR sp;
++
++    asm volatile("movq %%rsp,%0" : "=r"(sp));
++    if (sp < (IPTR)task->tc_SPLower || sp >= (IPTR)task->tc_SPUpper)
++        return;
++
+     Disable();
+     Forbid();
+     SCHEDQUANTUM_SET(7);
+@@ -462,6 +481,34 @@
+     FLAG_SCHEDQUANTUM_CLEAR;
+     Permit();
+     Enable();
++}
++
++AROS_UFH3(IPTR, hosted_check_exec_slots,
++    AROS_UFHA(struct IPIHook *, call, A0),
++    AROS_UFHA(APTR, object, A2),
++    AROS_UFHA(APTR, message, A1))
++{
++    AROS_USERFUNC_INIT
++
++    struct HostedExecCheck *check = (struct HostedExecCheck *)call->ih_Args[0];
++
++    (void)object;
++    (void)message;
++    if (GET_THIS_TASK || IDNESTCOUNT_GET != -1 || TDNESTCOUNT_GET != -1 ||
++        FLAG_SCHEDSWITCH_ISSET || FLAG_SCHEDQUANTUM_ISSET)
++        return 0;
++
++    struct Task *task = check->task;
++    struct ETask *et = task->tc_UnionETask.tc_ETask;
++    if (krnIPIPortThisCPU() != 1 || !(task->tc_Flags & TF_ETASK) || !et ||
++        !et->et_RegFrame || !et->et_UniqueID ||
++        et->et_TaskMsgPort.mp_SigTask != task || task->tc_State != TS_READY)
++        return 0;
++
++    task->tc_State = TS_RUN;
++    SET_THIS_TASK(task);
++    struct AROSCPUContext *ctx = et->et_RegFrame;
++    krn_HostedEnterBootstrap(ctx->regs.rsp, ctx->regs.rip, ctx->regs.rdi);
+     SET_THIS_TASK(NULL);
+     task->tc_State = TS_READY;
+     check->observed = check->observed && FindTask(NULL) == NULL &&
+@@ -477,6 +524,35 @@
+     struct Task *task = krn_CreateBootstrapTask(1, KernelBase, SysBase);
+     if (!task)
+         return FALSE;
++
++    struct MemList stackRequest = {
++        .ml_NumEntries = 1,
++        .ml_ME = {{ .me_Reqs = MEMF_PUBLIC | MEMF_CLEAR,
++                    .me_Length = AROS_STACKSIZE }}
++    };
++    ULONG memFlags;
++    struct MemList *stack = NewAllocEntry(&stackRequest, &memFlags);
++    if (!stack)
++    {
++        krn_DisposeBootstrapTask(task, KernelBase, SysBase);
++        return FALSE;
++    }
++
++    AddTail(&task->tc_MemEntry, &stack->ml_Node);
++    task->tc_SPLower = stack->ml_ME[0].me_Addr;
++    task->tc_SPUpper = (UBYTE *)task->tc_SPLower + stack->ml_ME[0].me_Length;
++    task->tc_SPReg = (APTR)((IPTR)task->tc_SPUpper & ~(IPTR)(AROS_STACKALIGN - 1));
++
++    struct HostedExecCheck check = { .task = task };
++    const struct TagItem tags[] = {
++        { TASKTAG_ARG1, (IPTR)&check },
++        { TAG_DONE, 0 }
++    };
++    if (!PrepareContext(task, hosted_bootstrap_entry, krn_HostedReturnBootstrap, tags, SysBase))
++    {
++        krn_DisposeBootstrapTask(task, KernelBase, SysBase);
++        return FALSE;
++    }
+ 
+     const struct HostedExecState boot = {
+         .ThisTask = GET_THIS_TASK, .Quantum = SCHEDQUANTUM_GET,
+@@ -484,7 +560,6 @@
+         .IDNestCnt = IDNESTCOUNT_GET,
+         .TDNestCnt = TDNESTCOUNT_GET
+     };
+-    struct HostedExecCheck check = { .task = task };
+     struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_check_exec_slots };
+     IPTR arg = (IPTR)&check;
+     ULONG mask = 2;
+@@ -496,7 +571,7 @@
+         boot.SysFlags == SysBase->SysFlags;
+     krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+     if (verified)
+-        nbug("[H3] secondary bootstrap task verified; boot CPU state preserved\n");
++        nbug("[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved\n");
+     return verified;
+ }
+ 

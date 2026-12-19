@@ -80,5 +80,7 @@ research and development staging repository for Linux hosted SMP.
 - [Secondary bootstrap task](evidence/H3/guest-bootstrap-task.md) uses
   the native x86 constructor to prepare an Exec task and ETask before
   installing it in CPU 1's private current-task slot for an IPI callback.
-  Hosted still needs a runnable bootstrap context, affinity and admission
-  into the shared SMP scheduler ownership path.
+  [Bootstrap context entry](evidence/H3/guest-bootstrap-context.md)
+  runs the diagnostic on the task's Exec stack using the normal x86
+  initial frame and exit stub. Hosted still needs affinity and admission
+  into the shared SMP scheduler ownership path outside the IPI callback.
