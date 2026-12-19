@@ -77,7 +77,9 @@ generates the Exec SMP layout and boots CPU 0 with the shared x86
 scheduler. The host supplies the shared native task-state transition
 and handles park and retire paths in its signal-based syscall.
 The public layout probe compares selected sizes and offsets against
-the normal build. For two-CPU qualification, overlay the boot modules
+the normal build. The opt-in build keeps the CPU mask domain active and
+enables the scheduler's ETask affinity checks on CPU 0. For two-CPU
+qualification, overlay the boot modules
 that compile different SMP paths, including task.resource, timer.device,
 dos.library and intuition.library where used. Use this component
 inventory to scope the build.

@@ -120,3 +120,7 @@ research and development staging repository for Linux hosted SMP.
   Linux x86_64 with `__AROSEXEC_SMP__`, the shared x86 scheduler and
   native x86 task-state transitions. The build runs on CPU 0 and
   explicitly refuses H2 activation until secondary admission is ready.
+- [Persistent scheduler affinity](evidence/H3/guest-exec-smp-affinity.md)
+  enables the real Exec affinity policy on the opt-in build's CPU 0
+  using the native x86 boot-mask initialization. Mask allocation and
+  `task.resource` affinity remain usable after startup.

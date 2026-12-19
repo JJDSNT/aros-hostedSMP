@@ -7,7 +7,13 @@ h1=""
 h2=""
 renderer=""
 scene=""
+smp=""
 while [[ $# -gt 0 ]]; do
+    if [[ $1 == --exec-smp-one ]]; then
+        smp=1
+        shift
+        continue
+    fi
     case "$1:${2-}" in
         --kernel:?*) kernel=$(realpath -e -- "$2") ;;
         --bootstrap:?*) bootstrap=$(realpath -e -- "$2") ;;
@@ -16,13 +22,13 @@ while [[ $# -gt 0 ]]; do
         --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
         --scene:?*) scene=$(realpath -e -- "$2") ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--h1 park|fail-startup | --h2 queue|signal] [--c-ray PATH --scene PATH]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one | --h1 park|fail-startup | --h2 queue|signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
     shift 2
 done
-if [[ -n $h1 && -n $h2 ]]; then
+if [[ -n $h1 && -n $h2 || -n $smp && -n $h1$h2 ]]; then
     exit 2
 fi
 if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
@@ -42,6 +48,7 @@ printf 'Run directory: %s\n' "$run"
 printf 'pair=%s\nguest_lower=%s/guest\n' "$pair" "$pair" > "$run/manifest"
 printf 'h1=%s\n' "${h1:-off}" >> "$run/manifest"
 printf 'h2=%s\n' "${h2:-off}" >> "$run/manifest"
+printf 'exec_smp_one=%s\n' "${smp:-off}" >> "$run/manifest"
 uname -srmo >> "$run/manifest"
 getconf GNU_LIBC_VERSION >> "$run/manifest"
 "$pair/bin/x86_64-aros-gcc" -dumpfullversion >> "$run/manifest"
@@ -67,7 +74,7 @@ mkdir "$run/"{upper,work,guest}
 # Overlayfs creates a private work subdirectory with mode 000.
 trap 'chmod u+rwx "$run/work/work" 2>/dev/null || true' EXIT
 
-unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" <<'NAMESPACE'
+unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" <<'NAMESPACE'
 pair=$1
 run=$2
 kernel=$3
@@ -76,6 +83,7 @@ h1=$5
 h2=$6
 renderer=$7
 scene=$8
+smp=$9
 mount -t overlay overlay \
     -o "lowerdir=$pair/guest,upperdir=$run/upper,workdir=$run/work" "$run/guest"
 printf 'storage=overlayfs\n' >> "$run/manifest"
@@ -99,7 +107,9 @@ STARTUP
 cat > S/h0-up <<'STARTUP'
 FailAt 21
 Version >SYS:out/version.log
-C:h0-up >SYS:out/positive.log
+STARTUP
+printf 'C:h0-up%s >SYS:out/positive.log\n' "${smp:+ expect-smp-one}" >> S/h0-up
+cat >> S/h0-up <<'STARTUP'
 If NOT WARN
     Echo >SYS:out/positive-status.log accepted
 EndIf
@@ -182,8 +192,13 @@ elif grep -Eq '\[H[12]\]' "$run/serial.log"; then
     exit 1
 fi
 grep -Fx 'count=1 cpu=0 expected=1' "$out/positive.log"
-grep -Fx 'PASS: CPU affinity allocation is disabled after startup' "$out/positive.log"
-grep -Fx 'PASS: spinlock operations remain inert after startup' "$out/positive.log"
+if [[ -n $smp ]]; then
+    grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
+    grep -Fx 'PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs' "$out/positive.log"
+else
+    grep -Fx 'PASS: CPU affinity allocation is disabled after startup' "$out/positive.log"
+    grep -Fx 'PASS: spinlock operations remain inert after startup' "$out/positive.log"
+fi
 grep -E '^processor.resource count=1, cpu 0 load=[0-9]+$' "$out/positive.log"
 grep -Fx 'PASS: guest CPU query and DOS Delay' "$out/positive.log"
 grep -Fx accepted "$out/positive-status.log"

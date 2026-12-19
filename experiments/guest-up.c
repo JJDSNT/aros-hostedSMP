@@ -4,6 +4,7 @@
 #include <proto/exec.h>
 #include <proto/kernel.h>
 #include <proto/processor.h>
+#include <proto/task.h>
 #include <resources/processor.h>
 
 #include <stdio.h>
@@ -11,13 +12,40 @@
 
 APTR KernelBase;
 APTR ProcessorBase;
+APTR TaskResBase;
+
+static BOOL check_scheduler_affinity(void)
+{
+    TaskResBase = OpenResource((CONST_STRPTR)"task.resource");
+    if (!TaskResBase)
+        return FALSE;
+
+    void *mask = KrnAllocCPUMask();
+    if (!mask)
+        return FALSE;
+
+    BOOL rejected_empty = !SetTaskAffinity(NULL, mask);
+    KrnGetCPUMask(1, mask);
+    BOOL rejected_offline = !KrnCPUInMask(1, mask) && !SetTaskAffinity(NULL, mask);
+    KrnGetCPUMask(0, mask);
+    BOOL accepted = KrnCPUInMask(0, mask) &&
+        !KrnCPUInMask(0, (void *)TASKAFFINITY_ALL_BUT_SELF) &&
+        SetTaskAffinity(NULL, mask);
+    KrnFreeCPUMask(mask);
+    if (!rejected_empty || !rejected_offline || !accepted)
+        return FALSE;
+
+    Delay(1); /* The task keeps its own mask across the wait and wakeup. */
+    return SetTaskAffinity(NULL, (void *)TASKAFFINITY_ANY);
+}
 
 int main(int argc, char **argv)
 {
     unsigned int expected = 1;
+    BOOL smp = argc == 2 && strcmp(argv[1], "expect-smp-one") == 0;
     if (argc == 2 && strcmp(argv[1], "expect-two") == 0)
         expected = 2;
-    else if (argc != 1)
+    else if (argc != 1 && !smp)
         return RETURN_FAIL;
 
     KernelBase = OpenResource((CONST_STRPTR)"kernel.resource");
@@ -31,7 +59,11 @@ int main(int argc, char **argv)
     printf("count=%u cpu=%u expected=%u\n", count, cpu, expected);
     if (count != expected || cpu != 0)
         return RETURN_FAIL;
-    if (expected == 1) {
+    if (smp) {
+        if (!check_scheduler_affinity())
+            return RETURN_FAIL;
+        puts("PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs");
+    } else if (expected == 1) {
         void *mask = KrnAllocCPUMask();
         if (mask) {
             KrnFreeCPUMask(mask);

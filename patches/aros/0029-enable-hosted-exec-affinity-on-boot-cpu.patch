@@ -1,0 +1,203 @@
+--- /dev/null
++++ b/rom/exec/exec_x86_affinity.inc
+@@ -0,0 +1,68 @@
++/*
++    Copyright (C) 2017-2026, The AROS Development Team. All rights reserved.
++*/
++
++/* Pin a task that predates CPU affinity to the boot CPU */
++static BOOL Exec_X86AssignBootMask(struct Task *task, struct ExecBase *SysBase)
++{
++    struct IntETask *iet;
++    void *aff;
++
++    if (!task || !(task->tc_Flags & TF_ETASK) || !task->tc_UnionETask.tc_ETask)
++        return TRUE;
++
++    iet = IntETask(task->tc_UnionETask.tc_ETask);
++    if (iet->iet_CpuAffinity)
++        return TRUE;
++
++    if (!(aff = KrnAllocCPUMask()))
++    {
++        bug("[Kernel:SMP] no memory for task affinity masks - staying on one CPU\n");
++        return FALSE;
++    }
++    KrnGetCPUMask(0, aff);
++    iet->iet_CpuAffinity = aff;
++
++    return TRUE;
++}
++
++static BOOL Exec_X86PrepareAffinity(struct ExecBase *SysBase)
++{
++    struct Task *currentTask;
++    void *SystemCPUMask;
++
++    /*
++     * Setup the available CPU Mask in ExecBase,
++     * and mark the boot CPU as available
++    */
++    SystemCPUMask = KrnAllocCPUMask();
++    if (!SystemCPUMask)
++        return FALSE;
++    KrnGetCPUMask(0, SystemCPUMask);
++
++    /*
++     * make sure all current tasks have affinity masks. A NULL mask is
++     * invalid, so affinity is only switched on once every one has one.
++     */
++    if (!Exec_X86AssignBootMask(FindTask(NULL), SysBase))
++        goto fail;
++
++    ForeachNode(&SysBase->TaskReady, currentTask)
++    {
++        if (!Exec_X86AssignBootMask(currentTask, SysBase))
++            goto fail;
++    }
++    ForeachNode(&SysBase->TaskWait, currentTask)
++    {
++        if (!Exec_X86AssignBootMask(currentTask, SysBase))
++            goto fail;
++    }
++
++    PrivExecBase(SysBase)->CPUMask = SystemCPUMask;
++    PrivExecBase(SysBase)->IntFlags |= EXECF_CPUAffinity;
++    return TRUE;
++
++fail:
++    KrnFreeCPUMask(SystemCPUMask);
++    return FALSE;
++}
+--- a/arch/all-pc/kernel/smp_exec.c
++++ b/arch/all-pc/kernel/smp_exec.c
+@@ -21,63 +21,11 @@
+ #include "etask.h"
+ 
+ 
+-/* Pin a task that predates CPU affinity to the boot CPU */
+-static BOOL cpu_AssignBootMask(struct Task *task)
+-{
+-    struct IntETask *iet;
+-    void *aff;
+-
+-    if (!task || !(task->tc_Flags & TF_ETASK) || !task->tc_UnionETask.tc_ETask)
+-        return TRUE;
+-
+-    iet = IntETask(task->tc_UnionETask.tc_ETask);
+-    if (iet->iet_CpuAffinity)
+-        return TRUE;
+-
+-    if (!(aff = KrnAllocCPUMask()))
+-    {
+-        bug("[Kernel:SMP] no memory for task affinity masks - staying on one CPU\n");
+-        return FALSE;
+-    }
+-    KrnGetCPUMask(0, aff);
+-    iet->iet_CpuAffinity = aff;
+-
+-    return TRUE;
+-}
++#include "exec_x86_affinity.inc"
+ 
+ void cpu_PrepareExec(struct ExecBase *SysBase)
+ {
+-    struct Task *currentTask;
+-    void *SystemCPUMask;
+-    
+-    /*
+-     * Setup the available CPU Mask in ExecBase,
+-     * and mark the boot CPU as available
+-    */
+-    SystemCPUMask = KrnAllocCPUMask();
+-    KrnGetCPUMask(0, SystemCPUMask);
+-
+-    PrivExecBase(SysBase)->CPUMask = SystemCPUMask;
+-
+-    /*
+-     * make sure all current tasks have affinity masks. A NULL mask is
+-     * invalid, so affinity is only switched on once every one has one.
+-     */
+-    if (!cpu_AssignBootMask(FindTask(NULL)))
+-        return;
+-
+-    ForeachNode(&SysBase->TaskReady, currentTask)
+-    {
+-        if (!cpu_AssignBootMask(currentTask))
+-            return;
+-    }
+-    ForeachNode(&SysBase->TaskWait, currentTask)
+-    {
+-        if (!cpu_AssignBootMask(currentTask))
+-            return;
+-    }
+-
+-    PrivExecBase(SysBase)->IntFlags |= EXECF_CPUAffinity;
++    Exec_X86PrepareAffinity(SysBase);
+ }
+ 
+ /* Runs on the core itself: the control registers are per core */
+--- a/rom/exec/exec_util.c
++++ b/rom/exec/exec_util.c
+@@ -21,6 +21,12 @@
+ 
+ #if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
+ #include "exec_x86_resched.inc"
++#include "exec_x86_affinity.inc"
++
++BOOL Exec_HostedPrepareAffinity(struct ExecBase *SysBase)
++{
++    return Exec_X86PrepareAffinity(SysBase);
++}
+ 
+ void Exec_HostedRescheduleTask(struct Task *task, ULONG state, struct ExecBase *SysBase)
+ {
+--- a/arch/all-linux/kernel/kernel_spinlock.h
++++ b/arch/all-linux/kernel/kernel_spinlock.h
+@@ -12,7 +12,7 @@
+ #include <kernel_cpumask.h>
+ 
+ #define KRN_SPINLOCK_ATOMICS
+-#define krnSpinEnabled() (core_HostedAffinityCapacity() != 0)
++#define krnSpinEnabled() (core_HostedAffinityCapacity() > 1)
+ #define krnSpinIsSuper() core_HostedSpinIsSuper()
+ #define krnSpinThisTask() core_HostedSpinThisTask()
+ 
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -270,7 +270,7 @@
+ 
+ ULONG krnIPIPortThisCPU(void)
+ {
+-    return hosted_ipi->cpu();
++    return hosted_ipi ? hosted_ipi->cpu() : 0;
+ }
+ 
+ BOOL krnIPIPortAcquireTarget(ULONG cpu)
+@@ -826,6 +826,10 @@
+ }
+ #endif
+ 
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++extern BOOL Exec_HostedPrepareAffinity(struct ExecBase *SysBase);
++#endif
++
+ int core_Start(void *libc)
+ {
+     struct KernelBase *KernelBase = getKernelBase();
+@@ -1019,6 +1023,15 @@
+         }
+     }
+ #endif
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    __atomic_store_n(&hosted_affinity_capacity, 1, __ATOMIC_RELEASE);
++    if (!Exec_HostedPrepareAffinity(SysBase))
++    {
++        nbug("[SMP] could not initialize boot CPU affinity\n");
++        return FALSE;
++    }
++    nbug("[SMP] Exec scheduler affinity active on one online CPU\n");
++#endif
+     return TRUE;
+ }
+ 
