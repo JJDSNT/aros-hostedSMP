@@ -108,3 +108,7 @@ queue entry avoids allocation and a fixed-size stack mask. Task cleanup
 uses the common cancellation path for queued calls referencing the task.
 The startup diagnostic checks this queue contract before admitting
 ordinary tasks to a secondary CPU.
+The hosted `KrnScheduleCPU()` entry likewise posts a remote request
+through the shared IPI bits. The receiver records it in its private
+switch flag. Scheduler admission must consume that flag using the
+interrupted guest context.

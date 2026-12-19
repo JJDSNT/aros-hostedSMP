@@ -166,6 +166,7 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0' "$run/serial.log"
     grep -Fx '[H2] shared IPI queue: synchronous call rejected after close' "$run/serial.log"
     grep -Fx '[H3] directed IPI cancellation dropped only the matching request' "$run/serial.log"
+    grep -Fx '[H3] reschedule IPI marked only the selected secondary CPU' "$run/serial.log"
     grep -Fx '[H3] kernel supervisor depth verified on both CPUs' "$run/serial.log"
     grep -Fx '[H3] Exec syscall uses the boot CPU alternate stack' "$run/serial.log"
     grep -Fx '[H3] Exec dispatch uses the host thread CPU clock' "$run/serial.log"

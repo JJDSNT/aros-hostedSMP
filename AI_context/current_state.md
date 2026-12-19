@@ -124,3 +124,7 @@ research and development staging repository for Linux hosted SMP.
   enables the real Exec affinity policy on the opt-in build's CPU 0
   using the native x86 boot-mask initialization. Mask allocation and
   `task.resource` affinity remain usable after startup.
+- [Remote reschedule IPI](evidence/H3/guest-remote-reschedule.md) routes
+  `KrnScheduleCPU()` to the selected secondary and sets its private
+  switch flag. H2 checks routing and CPU 0 isolation. Actual secondary
+  preemption still needs to consume the flag with a scheduler context.
