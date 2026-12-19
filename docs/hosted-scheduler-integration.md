@@ -34,7 +34,8 @@ CPU 1 clears its slot before CPU 0 frees the task. CPU 0's scheduler fields
 are checked across the callback.
 
 Keep the scheduler's ordered Running → Ready → Wait → Spinning locking.
-Use the common spinlock body and the existing x86 atomic steps. Implement
+The hosted bootstrap exercises the common spinlock body and existing x86
+atomic steps through the kernel entry points. Implement
 per-CPU current-task, nest-count, quantum and park/evict operations for
 the hosted configuration. A CPU-local operation that is reachable from
 a migratable context needs a single GS-relative read or update, as PC

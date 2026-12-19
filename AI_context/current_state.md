@@ -108,3 +108,7 @@ research and development staging repository for Linux hosted SMP.
   through Exec cleanup. The handoff checks the mask before installing
   the task and again from its Exec stack. The CPU still needs admission
   to the shared SMP scheduler and a persistent online lifetime.
+- [Hosted spinlock API](evidence/H3/guest-spinlock-api.md) runs the
+  standard kernel spinlock functions with x86 atomics during bootstrap.
+  The guest exercises cross-CPU contention and confirms that a write
+  lock taken from the secondary Exec stack records the bootstrap task.

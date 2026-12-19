@@ -1,4 +1,5 @@
 #include <dos/dos.h>
+#include <aros/types/spinlock_s.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <proto/kernel.h>
@@ -38,6 +39,16 @@ int main(int argc, char **argv)
             return RETURN_FAIL;
         }
         puts("PASS: CPU affinity allocation is disabled after startup");
+        spinlock_t lock;
+        KrnSpinInit(&lock);
+        BOOL inert = KrnSpinTryLock(&lock, SPINLOCK_MODE_WRITE) == &lock &&
+            !KrnSpinIsLocked(&lock);
+        KrnSpinUnLock(&lock);
+        if (!inert) {
+            puts("FAIL: spinlocks are active in the one-CPU guest");
+            return RETURN_FAIL;
+        }
+        puts("PASS: spinlock operations remain inert after startup");
     }
 
     ProcessorBase = OpenResource((CONST_STRPTR)"processor.resource");
