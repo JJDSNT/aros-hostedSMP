@@ -128,3 +128,7 @@ research and development staging repository for Linux hosted SMP.
   `KrnScheduleCPU()` to the selected secondary and sets its private
   switch flag. H2 checks routing and CPU 0 isolation. Actual secondary
   preemption still needs to consume the flag with a scheduler context.
+- [Scheduler signal stack](evidence/H3/guest-scheduler-signal-stack.md)
+  gives the opt-in boot CPU a guarded private stack for signal-driven
+  context switches before tasks can be published to another CPU. The
+  checkpoint still admits only CPU 0 to the scheduler.

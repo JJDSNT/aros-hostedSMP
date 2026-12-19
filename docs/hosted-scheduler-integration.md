@@ -112,3 +112,16 @@ The hosted `KrnScheduleCPU()` entry likewise posts a remote request
 through the shared IPI bits. The receiver records it in its private
 switch flag. Scheduler admission must consume that flag using the
 interrupted guest context.
+
+The opt-in build uses a guarded CPU-local signal stack for the boot CPU
+even when the H2 transport is disabled. This keeps the Linux signal frame
+off the task stack during scheduler publication. The updated bootstrap is
+required for this variant. The ordinary path still uses the optional H2
+stack setup. See the [guest switch check](../AI_context/evidence/H3/guest-scheduler-signal-stack.md).
+
+The Linux signal IPI trampoline currently discards the interrupted
+`ucontext_t` and restores the interrupted thread's errno after draining
+the queue. The scheduler return needs both the context and ownership of
+the final errno value. Only the outermost signal return on an admitted
+CPU can consume the switch request. Startup polling and pipe drains
+have no interrupted task frame and leave the request pending.
