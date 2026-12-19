@@ -1,0 +1,168 @@
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -8,2 +8,3 @@
+ #define HOSTINTERFACE_H2_VERSION 8
++#define HOSTINTERFACE_LOCAL_VERSION 9
+
+@@ -20,2 +21,4 @@
+     void (*close)(void);
++    unsigned int *(*supervisor)(void);
++    void (*on_exit)(void (*deactivate)(void));
+ };
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -63,3 +63,3 @@
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_H2_VERSION,
++    HOSTINTERFACE_LOCAL_VERSION,
+ #else
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -60,2 +60,3 @@
+ static int boot_gs_active;
++static void (*deactivate_boot_cpu)(void);
+ static _Thread_local unsigned int mask_depth;
+@@ -80,2 +81,7 @@
+     return local_cpu()->number;
++}
++
++static unsigned int *h2_supervisor(void)
++{
++    return &local_cpu()->supervisor_depth;
+ }
+@@ -244,4 +250,13 @@
+     int stopped = stop_worker();
+-    if (boot_gs_active && syscall(SYS_arch_prctl, ARCH_SET_GS, boot_gs) != 0)
+-        stopped = 0;
++    if (boot_gs_active)
++    {
++        sigset_t all;
++        sigfillset(&all);
++        if (worker.mask(SIG_BLOCK, &all, NULL) != 0)
++            _Exit(EXIT_FAILURE);
++        if (deactivate_boot_cpu)
++            deactivate_boot_cpu();
++        if (syscall(SYS_arch_prctl, ARCH_SET_GS, boot_gs) != 0)
++            stopped = 0;
++    }
+     if (!stopped)
+@@ -351,2 +366,7 @@
+     return 1;
++}
++
++static void h2_on_exit(void (*deactivate)(void))
++{
++    deactivate_boot_cpu = deactivate;
+ }
+@@ -363,2 +383,4 @@
+     .close = h2_close,
++    .supervisor = h2_supervisor,
++    .on_exit = h2_on_exit,
+ };
+--- a/arch/all-unix/kernel/kernel_unix.h
++++ b/arch/all-unix/kernel/kernel_unix.h
+@@ -19,6 +19,15 @@
+
++#ifdef AROS_LINUX_HOSTED_IPI
++extern unsigned int hosted_cpu_local;
++unsigned int *core_LocalSupervisor(void);
++#define SUPERVISOR_COUNT(base) (*(__atomic_load_n(&hosted_cpu_local, __ATOMIC_ACQUIRE) ? \
++    core_LocalSupervisor() : &UKB(base)->SupervisorCount))
++#else
++#define SUPERVISOR_COUNT(base) (UKB(base)->SupervisorCount)
++#endif
++
+ #ifdef AROS_NO_ATOMIC_OPERATIONS
+
+-#define SUPERVISOR_ENTER UKB(KernelBase)->SupervisorCount++
+-#define SUPERVISOR_LEAVE UKB(KernelBase)->SupervisorCount--
++#define SUPERVISOR_ENTER SUPERVISOR_COUNT(KernelBase)++
++#define SUPERVISOR_LEAVE SUPERVISOR_COUNT(KernelBase)--
+
+@@ -26,4 +35,4 @@
+
+-#define SUPERVISOR_ENTER AROS_ATOMIC_INC(UKB(KernelBase)->SupervisorCount)
+-#define SUPERVISOR_LEAVE AROS_ATOMIC_DEC(UKB(KernelBase)->SupervisorCount)
++#define SUPERVISOR_ENTER AROS_ATOMIC_INC(SUPERVISOR_COUNT(KernelBase))
++#define SUPERVISOR_LEAVE AROS_ATOMIC_DEC(SUPERVISOR_COUNT(KernelBase))
+
+--- a/arch/all-unix/kernel/issuper.c
++++ b/arch/all-unix/kernel/issuper.c
+@@ -14,3 +14,3 @@
+
+-    return UKB(KernelBase)->SupervisorCount;
++    return SUPERVISOR_COUNT(KernelBase);
+
+--- a/arch/all-unix/kernel/sti.c
++++ b/arch/all-unix/kernel/sti.c
+@@ -17,3 +17,3 @@
+
+-    if (!UKB(KernelBase)->SupervisorCount)
++    if (!SUPERVISOR_COUNT(KernelBase))
+     {
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -14,2 +14,3 @@
+ #include <proto/hostlib.h>
++#include <proto/kernel.h>
+
+@@ -159,3 +160,3 @@
+
+-    if (UKB(KernelBase)->SupervisorCount == 1)
++    if (SUPERVISOR_COUNT(KernelBase) == 1)
+         core_ExitInterrupt(sc);
+@@ -222,2 +223,15 @@
+ static ULONG hosted_boot_polling;
++unsigned int hosted_cpu_local;
++
++unsigned int *core_LocalSupervisor(void)
++{
++    return hosted_ipi->supervisor();
++}
++
++static void hosted_stop_local_cpu(void)
++{
++    struct KernelBase *KernelBase = getKernelBase();
++    UKB(KernelBase)->SupervisorCount = *core_LocalSupervisor();
++    __atomic_store_n(&hosted_cpu_local, 0, __ATOMIC_RELEASE);
++}
+ static void hosted_ipi_drain(void);
+@@ -265,4 +279,7 @@
+ {
++    struct KernelBase *KernelBase = getKernelBase();
+     ULONG flags = krnIPIPortIntrDisable();
++    SUPERVISOR_ENTER;
+     hosted_ipi_drain();
++    SUPERVISOR_LEAVE;
+     krnIPIPortIntrRestore(flags);
+@@ -285,4 +302,6 @@
+     (void)message;
++    struct KernelBase *KernelBase = getKernelBase();
+     ULONG *observed = (ULONG *)call->ih_Args[0];
+-    *observed = krnIPIPortThisCPU();
++    if (!hosted_cpu_local || KrnIsSuper() == 1)
++        *observed = krnIPIPortThisCPU();
+     return 0;
+@@ -306,3 +325,5 @@
+     (void)message;
+-    observed[0] = krnIPIPortThisCPU();
++    struct KernelBase *KernelBase = getKernelBase();
++    if (!hosted_cpu_local || KrnIsSuper() == 1)
++        observed[0] = krnIPIPortThisCPU();
+     if (krnIPICall(&reply, &mask, 1, FALSE, 1, &arg) != 1)
+@@ -328,2 +349,4 @@
+     nbug("[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0\n");
++    if (hosted_cpu_local)
++        nbug("[H3] kernel supervisor depth verified on both CPUs\n");
+
+@@ -475,2 +498,10 @@
+         {
++            if (h2 > 0 && HostIFace->Version >= HOSTINTERFACE_LOCAL_VERSION &&
++                hosted_ipi->supervisor && hosted_ipi->on_exit)
++            {
++                hosted_ipi->on_exit(hosted_stop_local_cpu);
++                AROS_HOST_BARRIER
++                *core_LocalSupervisor() = UKB(KernelBase)->SupervisorCount;
++                __atomic_store_n(&hosted_cpu_local, 1, __ATOMIC_RELEASE);
++            }
+             if (h2 > 0 && hosted_ipi_test())

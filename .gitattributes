@@ -1,0 +1,2 @@
+# The AROS diffs retain unified-diff context and are checked when applied.
+patches/aros/**/*.patch -whitespace

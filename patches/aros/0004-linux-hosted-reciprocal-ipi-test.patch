@@ -1,0 +1,86 @@
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -64,3 +64,3 @@
+ {
+-    if (cpu != 1)
++    if (cpu > 1)
+         return 0;
+@@ -85,3 +85,6 @@
+ {
+-    (void)cpu;
++    /* CPU 0 serves the reciprocal call while its synchronous caller waits. */
++    if (cpu == 0)
++        return;
++
+     char byte = 0;
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -221,2 +221,4 @@
+ static const struct HostedIPI *hosted_ipi;
++static ULONG hosted_boot_polling;
++static void hosted_ipi_drain(void);
+
+@@ -229,3 +231,5 @@
+ {
+-    return hosted_ipi && hosted_ipi->acquire(cpu);
++    return hosted_ipi &&
++        (cpu != 0 || __atomic_load_n(&hosted_boot_polling, __ATOMIC_ACQUIRE)) &&
++        hosted_ipi->acquire(cpu);
+ }
+@@ -255,4 +259,4 @@
+ {
+-    /* Only the secondary IPI service is available in this experiment. */
+-    return FALSE;
++    return krnIPIPortThisCPU() == 0 &&
++        __atomic_load_n(&hosted_boot_polling, __ATOMIC_ACQUIRE);
+ }
+@@ -261,2 +265,5 @@
+ {
++    ULONG flags = krnIPIPortIntrDisable();
++    hosted_ipi_drain();
++    krnIPIPortIntrRestore(flags);
+ }
+@@ -285,13 +292,38 @@
+
++AROS_UFH3(IPTR, hosted_ipi_roundtrip,
++    AROS_UFHA(struct IPIHook *, call, A0),
++    AROS_UFHA(APTR, object, A2),
++    AROS_UFHA(APTR, message, A1))
++{
++    AROS_USERFUNC_INIT
++
++    struct Hook reply = { .h_Entry = (HOOKFUNC)hosted_ipi_check };
++    ULONG mask = 1;
++    ULONG *observed = (ULONG *)call->ih_Args[0];
++    IPTR arg = (IPTR)&observed[1];
++
++    (void)object;
++    (void)message;
++    observed[0] = krnIPIPortThisCPU();
++    if (krnIPICall(&reply, &mask, 1, FALSE, 1, &arg) != 1)
++        observed[1] = (ULONG)-1;
++    return 0;
++
++    AROS_USERFUNC_EXIT
++}
++
+ static BOOL hosted_ipi_test(void)
+ {
+-    struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_ipi_check };
++    struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_ipi_roundtrip };
+     ULONG mask = 2;
+-    ULONG observed = 0;
+-    IPTR arg = (IPTR)&observed;
++    ULONG observed[2] = { (ULONG)-1, (ULONG)-1 };
++    IPTR arg = (IPTR)observed;
+
+     krnIPICallInit(2);
+-    if (krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) != 1 || observed != 1)
++    __atomic_store_n(&hosted_boot_polling, 1, __ATOMIC_RELEASE);
++    ULONG sent = krnIPICall(&hook, &mask, 1, FALSE, 1, &arg);
++    __atomic_store_n(&hosted_boot_polling, 0, __ATOMIC_RELEASE);
++    if (sent != 1 || observed[0] != 1 || observed[1] != 0)
+         return FALSE;
+-    nbug("[H2] shared IPI queue: synchronous hook executed on cpu=1\n");
++    nbug("[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0\n");
+

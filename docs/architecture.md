@@ -31,6 +31,11 @@ Allocate, register and initialize CPU-local state and signal stacks before
 publishing online; boot failure, partial startup and shutdown must reclaim
 resources, never send IPIs to dead workers. Keep early boot on vCPU 0.
 CPU count reflects online AROS CPUs, not all CPUs reported by Linux.
+The target online count is determined at each boot from the logical CPU IDs
+in the Linux process affinity mask. Keep the host IDs separate from dense
+guest IDs. A cgroup CPU-time quota limits throughput independently of
+the mask. Resource failures or representational limits must be reported
+explicitly. The first two-vCPU test is an intermediate milestone.
 Keep SysBase/KernelBase shared where appropriate; current task, nesting,
 scheduler flags, host errno pointer and accounting are local. Compare GS
 access with protected TLS alternatives, avoid stale CPU-local pointers
@@ -87,7 +92,7 @@ paths. No assumption of hard memory isolation in one shared process.
 | IRQ routing | Directed signal + common pending bits | Dedicated host event dispatcher, platform timer APIs; delivery, signal conflicts, missed wakeups, boundedness. |
 | Host calls | Restricted/pinned regions first | Broker or owner dispatch for unsafe classes; prove no deadlock and valid host TLS. |
 | Build | Separate optional SMP variant | Proposed target option only; confirm accepted syntax and build-system integration. |
-| CPU topology | Two vCPUs then 1/2/4 | No hotplug or general topology until justified; no public ABI freeze. |
+| CPU topology | Discover the eligible Linux CPUs on every boot and bring one vCPU online per eligible CPU | Validate two vCPUs first, then varying host sizes and sparse affinity masks. Initial scope excludes CPU hotplug. |
 
 Open until source audit and experiments approve specific implementations.
 No broad changes to other targets, new public kernel interfaces or mandatory

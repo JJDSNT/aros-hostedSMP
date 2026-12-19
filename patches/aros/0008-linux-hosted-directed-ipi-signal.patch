@@ -1,0 +1,174 @@
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -34,2 +34,3 @@
+     int *host_errno;
++    stack_t alternate;
+ };
+@@ -41,2 +42,3 @@
+     unsigned int supervisor_depth;
++    pid_t tid;
+ };
+@@ -53,2 +55,3 @@
+     int started;
++    pid_t tid;
+ };
+@@ -62,2 +65,7 @@
+ static void (*deactivate_boot_cpu)(void);
++static int ipi_signal;
++static pid_t ipi_process;
++static struct sigaction previous_ipi_action;
++static _Thread_local int ipi_worker;
++static atomic_uint ipi_signal_served;
+ static _Thread_local unsigned int mask_depth;
+@@ -81,3 +89,3 @@
+     const char *mode = getenv("AROS_HOSTED_H2");
+-    if (!mode || strcmp(mode, "queue") != 0)
++    if (!mode || (strcmp(mode, "queue") != 0 && strcmp(mode, "signal") != 0))
+         return 0;
+@@ -134,2 +142,57 @@
+
++static void drain_on_worker(void)
++{
++    struct H1CPU *local = local_cpu();
++    int saved_errno = *local->host_errno;
++
++    local->supervisor_depth++;
++    ipi_drain();
++    local->supervisor_depth--;
++    *local->host_errno = saved_errno;
++}
++
++static void h2_signal(int signo, siginfo_t *info, void *context)
++{
++    char marker;
++    (void)context;
++    if (!ipi_worker || signo != ipi_signal || info->si_code != SI_TKILL ||
++        info->si_pid != ipi_process)
++        return;
++
++    struct H1CPU *cpu = local_cpu();
++    uintptr_t start = (uintptr_t)cpu->alternate.ss_sp;
++    uintptr_t address = (uintptr_t)&marker;
++    if (address < start || address - start >= cpu->alternate.ss_size)
++        _exit(EXIT_FAILURE);
++
++    atomic_store_explicit(&ipi_signal_served, 1, memory_order_relaxed);
++    drain_on_worker();
++}
++
++static int install_ipi_signal(void)
++{
++    struct sigaction action = { .sa_sigaction = h2_signal,
++        .sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART };
++    int signal = SIGRTMIN + 2;
++    ipi_process = getpid();
++
++    if (signal > SIGRTMAX || !atomic_is_lock_free(&ipi_signal_served) ||
++        sigaction(signal, NULL, &previous_ipi_action) != 0 ||
++        previous_ipi_action.sa_handler != SIG_DFL)
++        return 0;
++    sigfillset(&action.sa_mask);
++    ipi_signal = signal;
++    if (sigaction(signal, &action, NULL) != 0)
++    {
++        ipi_signal = 0;
++        return 0;
++    }
++    return 1;
++}
++
++static int restore_ipi_signal(void)
++{
++    return !ipi_signal || sigaction(ipi_signal, &previous_ipi_action, NULL) == 0;
++}
++
+ static unsigned int h2_cpu(void)
+@@ -171,4 +234,12 @@
+
++    int saved_errno = errno;
++    if (ipi_signal)
++    {
++        if (syscall(SYS_tgkill, ipi_process, worker.tid, ipi_signal) != 0)
++            _Exit(EXIT_FAILURE);
++        errno = saved_errno;
++        return;
++    }
++
+     char byte = 0;
+-    int saved_errno = errno;
+     ssize_t written;
+@@ -229,3 +300,4 @@
+     sigset_t mask;
+-    struct H1Ready report = { .state = 'E', .cpu = cpu.number, .supervisor_depth = cpu.supervisor_depth };
++    struct H1Ready report = { .state = 'E', .cpu = cpu.number,
++        .supervisor_depth = cpu.supervisor_depth, .tid = gettid() };
+     ssize_t notified;
+@@ -245,2 +317,13 @@
+
++    sigset_t wake_mask;
++    if (report.state == 'R' && ipi_signal)
++    {
++        cpu.alternate = stack;
++        sigemptyset(&wake_mask);
++        sigaddset(&wake_mask, ipi_signal);
++        ipi_worker = 1;
++        if (state->mask(SIG_UNBLOCK, &wake_mask, NULL) != 0)
++            report.state = 'E';
++    }
++
+     do
+@@ -260,13 +343,11 @@
+             if (count > 0 && ipi_drain)
+-            {
+-                struct H1CPU *local = local_cpu();
+-                int saved_errno = *local->host_errno;
+-
+-                local->supervisor_depth++;
+-                ipi_drain();
+-                local->supervisor_depth--;
+-                *local->host_errno = saved_errno;
+-            }
++                drain_on_worker();
+         } while (count > 0 && ipi_drain);
+         clean = count == 0;
++        if (ipi_worker)
++        {
++            if (state->mask(SIG_BLOCK, &wake_mask, NULL) != 0)
++                _exit(EXIT_FAILURE);
++            drain_on_worker();
++        }
+     }
+@@ -317,2 +398,9 @@
+     }
++    if (ipi_signal)
++    {
++        if (!restore_ipi_signal() || !atomic_load_explicit(&ipi_signal_served, memory_order_relaxed))
++            stopped = 0;
++        else
++            fputs("[H2] directed IPI ran on the secondary alternate stack\n", stderr);
++    }
+     if (!stopped)
+@@ -373,2 +461,3 @@
+     {
++        worker.tid = report.tid;
+         fprintf(stderr, "[H1] local cpu=%u supervisor=%u\n", report.cpu, report.supervisor_depth);
+@@ -404,3 +493,6 @@
+         return 0;
+-    if (strcmp(mode, "queue") != 0 || !atomic_is_lock_free(&senders))
++    int directed = strcmp(mode, "signal") == 0;
++    if ((!directed && strcmp(mode, "queue") != 0) || !atomic_is_lock_free(&senders))
++        return -1;
++    if (directed && !install_ipi_signal())
+         return -1;
+@@ -410,3 +502,6 @@
+     if (!boot_gs_active)
+-        return -1;
++    {
++        restore_ipi_signal();
++        return -1;
++    }
+
+@@ -418,2 +513,3 @@
+         boot_gs_active = 0;
++        restore_ipi_signal();
+         return -1;

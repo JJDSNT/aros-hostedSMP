@@ -11,7 +11,8 @@ research and development staging repository for Linux hosted SMP.
 - No guest SMP scheduling test, benchmark or upstream
   discussion/acceptance has occurred in this project.
 - H0 research items remain open. H1's guest lifecycle tests passed on Linux
-  hosted x86_64. H2–H7 are pending. Normal hosted mode and native upstream
+  hosted x86_64. H2 guest transport passed and H3 kernel integration is in
+  progress. H4–H7 are pending. Normal hosted mode and native upstream
   ports must remain unaffected.
 - [ISSUE-0001](issues/ISSUE-0001.md) tracks the remaining H0 audits and
   host experiments. H2 needs directed delivery and shutdown ownership
@@ -54,4 +55,14 @@ research and development staging repository for Linux hosted SMP.
   dropped-bit controls, and verified rejection of sends after endpoint
   closure while an admitted send was still in flight. The shared AROS queue
   needs admission before publication, rather than just at the raise hook.
-  Guest transport and guest shutdown validation remain open.
+- [H2/H3 guest validation](evidence/H2/guest-ipi.md) exercises the upstream
+  IPI queue in both directions, guarded signal stacks, per-CPU supervisor
+  state, x86 lock atomics, and actual Exec preemption with XMM15 and errno
+  preservation on CPU 0. The tested patch series is tracked in this
+  project. Secondary Exec dispatch remains open.
+- The final target count follows the Linux process's eligible logical CPU
+  count at every boot, including sparse host CPU IDs. The two-vCPU
+  scheduling milestone remains an initial check. [Host CPU discovery](evidence/H3/host-topology.md)
+  reported 8, 1 and 2 in the guest with the corresponding Linux masks.
+  The one-per-CPU Exec startup policy remains to be connected to the
+  discovered mask.

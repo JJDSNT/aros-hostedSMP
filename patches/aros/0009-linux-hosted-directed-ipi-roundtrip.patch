@@ -1,0 +1,222 @@
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -66,5 +66,5 @@
+ static int ipi_signal;
+-static pid_t ipi_process;
++static pid_t ipi_process, boot_tid;
+ static struct sigaction previous_ipi_action;
+-static _Thread_local int ipi_worker;
++static _Thread_local volatile sig_atomic_t ipi_participant;
+ static atomic_uint ipi_signal_served;
+@@ -72,5 +72,33 @@
+ static _Thread_local sigset_t masks[H2_MASK_DEPTH];
+-static stack_t boot_signal_stack, previous_signal_stack;
+-static void *boot_stack_map;
+-static size_t boot_stack_length;
++struct GuardedSignalStack
++{
++    stack_t stack;
++    void *mapping;
++    size_t length;
++};
++
++static struct GuardedSignalStack boot_stack;
++static stack_t previous_signal_stack;
++
++static int map_signal_stack(struct GuardedSignalStack *stack)
++{
++    long page = sysconf(_SC_PAGESIZE);
++    if (page <= 0 || BOOT_SIGNAL_STACK_SIZE % (size_t)page != 0)
++        return 0;
++
++    stack->length = BOOT_SIGNAL_STACK_SIZE + 2 * (size_t)page;
++    stack->mapping = mmap(NULL, stack->length, PROT_NONE,
++                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++    if (stack->mapping == MAP_FAILED)
++        return 0;
++
++    stack->stack.ss_sp = (char *)stack->mapping + page;
++    stack->stack.ss_size = BOOT_SIGNAL_STACK_SIZE;
++    if (mprotect(stack->stack.ss_sp, stack->stack.ss_size, PROT_READ | PROT_WRITE) != 0)
++    {
++        munmap(stack->mapping, stack->length);
++        return 0;
++    }
++    return 1;
++}
+
+@@ -82,3 +110,3 @@
+         sigaltstack(&previous_signal_stack, NULL) != 0 ||
+-        munmap(boot_stack_map, boot_stack_length) != 0)
++        munmap(boot_stack.mapping, boot_stack.length) != 0)
+         _Exit(EXIT_FAILURE);
+@@ -92,19 +120,7 @@
+
+-    long page = sysconf(_SC_PAGESIZE);
+-    if (page <= 0 || BOOT_SIGNAL_STACK_SIZE % (size_t)page != 0)
+-        return -1;
+-
+-    boot_stack_length = BOOT_SIGNAL_STACK_SIZE + 2 * (size_t)page;
+-    boot_stack_map = mmap(NULL, boot_stack_length, PROT_NONE,
+-                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+-    if (boot_stack_map == MAP_FAILED)
+-        return -1;
+-
+-    boot_signal_stack.ss_sp = (char *)boot_stack_map + page;
+-    boot_signal_stack.ss_size = BOOT_SIGNAL_STACK_SIZE;
+-    if (mprotect(boot_signal_stack.ss_sp, boot_signal_stack.ss_size,
+-                 PROT_READ | PROT_WRITE) != 0 ||
+-        sigaltstack(&boot_signal_stack, &previous_signal_stack) != 0)
+-    {
+-        munmap(boot_stack_map, boot_stack_length);
++    if (!map_signal_stack(&boot_stack))
++        return -1;
++    if (sigaltstack(&boot_stack.stack, &previous_signal_stack) != 0)
++    {
++        munmap(boot_stack.mapping, boot_stack.length);
+         return -1;
+@@ -122,6 +138,6 @@
+ {
+-    uintptr_t start = (uintptr_t)boot_signal_stack.ss_sp;
++    uintptr_t start = (uintptr_t)boot_stack.stack.ss_sp;
+     uintptr_t marker = (uintptr_t)address;
+
+-    return marker >= start && marker - start < boot_signal_stack.ss_size;
++    return marker >= start && marker - start < boot_stack.stack.ss_size;
+ }
+@@ -142,3 +158,3 @@
+
+-static void drain_on_worker(void)
++static void drain_on_cpu(void)
+ {
+@@ -157,3 +173,3 @@
+     (void)context;
+-    if (!ipi_worker || signo != ipi_signal || info->si_code != SI_TKILL ||
++    if (!ipi_participant || signo != ipi_signal || info->si_code != SI_TKILL ||
+         info->si_pid != ipi_process)
+@@ -167,4 +183,4 @@
+
+-    atomic_store_explicit(&ipi_signal_served, 1, memory_order_relaxed);
+-    drain_on_worker();
++    atomic_fetch_or_explicit(&ipi_signal_served, 1U << cpu->number, memory_order_relaxed);
++    drain_on_cpu();
+ }
+@@ -177,2 +193,3 @@
+     ipi_process = getpid();
++    boot_tid = (pid_t)syscall(SYS_gettid);
+
+@@ -230,6 +247,2 @@
+ {
+-    /* CPU 0 serves the reciprocal call while its synchronous caller waits. */
+-    if (cpu == 0)
+-        return;
+-
+     int saved_errno = errno;
+@@ -237,3 +250,4 @@
+     {
+-        if (syscall(SYS_tgkill, ipi_process, worker.tid, ipi_signal) != 0)
++        pid_t tid = cpu == 0 ? boot_tid : worker.tid;
++        if (syscall(SYS_tgkill, ipi_process, tid, ipi_signal) != 0)
+             _Exit(EXIT_FAILURE);
+@@ -242,2 +256,6 @@
+     }
++
++    /* The pipe transport uses the boot CPU's cooperative drain path. */
++    if (cpu == 0)
++        return;
+
+@@ -298,6 +316,6 @@
+     int gs_active = ipi_drain && install_cpu(&cpu, &previous_gs);
+-    stack_t stack = { .ss_size = SIGSTKSZ };
++    struct GuardedSignalStack stack = { 0 };
+     sigset_t mask;
+     struct H1Ready report = { .state = 'E', .cpu = cpu.number,
+-        .supervisor_depth = cpu.supervisor_depth, .tid = gettid() };
++        .supervisor_depth = cpu.supervisor_depth, .tid = (pid_t)syscall(SYS_gettid) };
+     ssize_t notified;
+@@ -305,5 +323,4 @@
+     /* The bootstrap allocator has shared AROS reentrancy bookkeeping. */
+-    stack.ss_sp = mmap(NULL, stack.ss_size, PROT_READ | PROT_WRITE,
+-                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+-    int stack_active = stack.ss_sp != MAP_FAILED && sigaltstack(&stack, NULL) == 0;
++    int mapped = map_signal_stack(&stack);
++    int stack_active = mapped && sigaltstack(&stack.stack, NULL) == 0;
+
+@@ -320,6 +337,6 @@
+     {
+-        cpu.alternate = stack;
++        cpu.alternate = stack.stack;
+         sigemptyset(&wake_mask);
+         sigaddset(&wake_mask, ipi_signal);
+-        ipi_worker = 1;
++        ipi_participant = 1;
+         if (state->mask(SIG_UNBLOCK, &wake_mask, NULL) != 0)
+@@ -343,6 +360,6 @@
+             if (count > 0 && ipi_drain)
+-                drain_on_worker();
++                drain_on_cpu();
+         } while (count > 0 && ipi_drain);
+         clean = count == 0;
+-        if (ipi_worker)
++        if (ipi_participant)
+         {
+@@ -350,3 +367,3 @@
+                 _exit(EXIT_FAILURE);
+-            drain_on_worker();
++            drain_on_cpu();
+         }
+@@ -359,3 +376,3 @@
+
+-    if (stack.ss_sp != MAP_FAILED && munmap(stack.ss_sp, stack.ss_size) != 0)
++    if (mapped && munmap(stack.mapping, stack.length) != 0)
+         return 1;
+@@ -393,2 +410,3 @@
+             _Exit(EXIT_FAILURE);
++        ipi_participant = 0;
+         if (deactivate_boot_cpu)
+@@ -400,6 +418,6 @@
+     {
+-        if (!restore_ipi_signal() || !atomic_load_explicit(&ipi_signal_served, memory_order_relaxed))
++        if (!restore_ipi_signal() || atomic_load_explicit(&ipi_signal_served, memory_order_relaxed) != 3)
+             stopped = 0;
+         else
+-            fputs("[H2] directed IPI ran on the secondary alternate stack\n", stderr);
++            fputs("[H2] directed IPIs ran on both alternate stacks\n", stderr);
+     }
+@@ -516,4 +534,17 @@
+     }
++    if (directed)
++    {
++        sigset_t wake_mask;
++        boot_cpu.alternate = boot_stack.stack;
++        if (!boot_cpu.alternate.ss_sp)
++            return -1;
++        sigemptyset(&wake_mask);
++        sigaddset(&wake_mask, ipi_signal);
++        ipi_participant = 1;
++        if (worker.mask(SIG_UNBLOCK, &wake_mask, NULL) != 0)
++            return -1;
++    }
++
+     atomic_store_explicit(&senders, 0, memory_order_release);
+-    return 1;
++    return directed ? 2 : 1;
+ }
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -223,2 +223,3 @@
+ static ULONG hosted_boot_polling;
++static BOOL hosted_signal_ipi;
+ unsigned int hosted_cpu_local;
+@@ -284,4 +285,5 @@
+ {
+-    return krnIPIPortThisCPU() == 0 &&
+-        __atomic_load_n(&hosted_boot_polling, __ATOMIC_ACQUIRE);
++    return !hosted_signal_ipi &&
++        __atomic_load_n(&hosted_boot_polling, __ATOMIC_ACQUIRE) &&
++        krnIPIPortThisCPU() == 0;
+ }
+@@ -531,2 +533,3 @@
+             }
++            hosted_signal_ipi = h2 == 2;
+             if (h2 > 0 && hosted_ipi_test())

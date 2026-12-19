@@ -1,0 +1,86 @@
+--- a/rom/kernel/kernel_ipicall.h
++++ b/rom/kernel/kernel_ipicall.h
+@@ -31,2 +31,8 @@
+         KRN_IPIF_CALL                   the pending bit that means "calls"
++        KRN_IPICALL_ADMISSION           optional target lifetime protection
++        BOOL krnIPIPortAcquireTarget(ULONG cpu)
++                                        try to admit a publisher; callable
++                                        with interrupts masked
++        void krnIPIPortReleaseTarget(ULONG cpu)
++                                        publication and the wakeup are done
+         ULONG krnIPIPortThisCPU(void)   the number of the calling CPU
+--- a/rom/kernel/kernel_ipicall.c
++++ b/rom/kernel/kernel_ipicall.c
+@@ -17,2 +17,7 @@
+ #if defined(KRN_IPICALL)
++
++#if !defined(KRN_IPICALL_ADMISSION)
++#define krnIPIPortAcquireTarget(cpu) ((void)(cpu), TRUE)
++#define krnIPIPortReleaseTarget(cpu) ((void)(cpu))
++#endif
+
+@@ -123,3 +128,3 @@
+
+-void krnIPIPost(ULONG cpu, ULONG bits)
++static void krnIPIPostAdmitted(ULONG cpu, ULONG bits)
+ {
+@@ -140,2 +145,11 @@
+         krnIPIPortRaise(cpu, bits & ~old);
++}
++
++void krnIPIPost(ULONG cpu, ULONG bits)
++{
++    if (!krnIPIPortAcquireTarget(cpu))
++        return;
++
++    krnIPIPostAdmitted(cpu, bits);
++    krnIPIPortReleaseTarget(cpu);
+ }
+@@ -158,3 +172,4 @@
+  */
+-static struct KrnIPICall *krnIPICallAlloc(void)
++/* A returned slot holds admission through queue publication and wakeup. */
++static struct KrnIPICall *krnIPICallAlloc(ULONG target)
+ {
+@@ -166,11 +181,16 @@
+
+-        if (kcp)
+-        {
+-            if (!kcp->kcp_Free)
+-                kcp->kcp_Free = __atomic_exchange_n(&kcp->kcp_Returned, NULL, __ATOMIC_ACQUIRE);
+-
+-            call = kcp->kcp_Free;
+-            if (call)
+-                kcp->kcp_Free = call->kic_Next;
+-        }
++        if (!kcp || !krnIPIPortAcquireTarget(target))
++        {
++            krnIPIPortIntrRestore(flags);
++            return NULL;
++        }
++
++        if (!kcp->kcp_Free)
++            kcp->kcp_Free = __atomic_exchange_n(&kcp->kcp_Returned, NULL, __ATOMIC_ACQUIRE);
++
++        call = kcp->kcp_Free;
++        if (call)
++            kcp->kcp_Free = call->kic_Next;
++        else
++            krnIPIPortReleaseTarget(target);
+
+@@ -178,3 +198,3 @@
+
+-        if (call || !kcp)
++        if (call)
+             return call;
+@@ -205,3 +225,3 @@
+             continue;
+-        if (!(call = krnIPICallAlloc()))
++        if (!(call = krnIPICallAlloc(cpu)))
+             continue;
+@@ -228,3 +248,4 @@
+         krnIPIPush(&target->kcp_Queue, call);
+-        krnIPIPost(cpu, KRN_IPIF_CALL);
++        krnIPIPostAdmitted(cpu, KRN_IPIF_CALL);
++        krnIPIPortReleaseTarget(cpu);
+         sent++;

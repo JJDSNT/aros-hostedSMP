@@ -1,7 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
-#include <limits.h>
 #include <pthread.h>
 #include <sched.h>
 #include <semaphore.h>
@@ -10,7 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ENDPOINT_CLOSED (UINT_MAX ^ (UINT_MAX >> 1))
+#include "host-ipi-admission.h"
 
 struct endpoint {
     pthread_t target;
@@ -38,40 +37,28 @@ static int wait_for(sem_t *event)
     return result;
 }
 
-/* The close bit and the in-flight count share one atomic word. */
-static int acquire_sender(struct endpoint *endpoint)
-{
-    unsigned int state = atomic_load_explicit(&endpoint->senders, memory_order_relaxed);
-    while (!(state & ENDPOINT_CLOSED) && state < ENDPOINT_CLOSED - 1) {
-        if (atomic_compare_exchange_weak_explicit(&endpoint->senders, &state, state + 1,
-                                                   memory_order_acquire, memory_order_relaxed))
-            return 1;
-    }
-    return 0;
-}
-
 static int send_acquired(struct endpoint *endpoint, unsigned int bits)
 {
     atomic_fetch_or_explicit(&endpoint->pending, bits, memory_order_release);
     int result = pthread_kill(endpoint->target, SIGUSR1);
-    atomic_fetch_sub_explicit(&endpoint->senders, 1, memory_order_release);
+    ipi_release(&endpoint->senders);
     return result;
 }
 
 static int send_request(struct endpoint *endpoint, unsigned int bits)
 {
-    return acquire_sender(endpoint) ? send_acquired(endpoint, bits) : ECANCELED;
+    return ipi_admit(&endpoint->senders) ? send_acquired(endpoint, bits) : ECANCELED;
 }
 
 static void *send_second(void *arg)
 {
     struct sender *sender = arg;
-    int acquired = acquire_sender(sender->endpoint);
+    int acquired = ipi_admit(&sender->endpoint->senders);
     sem_post(&sender->leased);
     if (acquired && wait_for(&sender->release) == 0)
         sender->result = send_acquired(sender->endpoint, sender->bits);
     else if (acquired)
-        atomic_fetch_sub_explicit(&sender->endpoint->senders, 1, memory_order_release);
+        ipi_release(&sender->endpoint->senders);
     return NULL;
 }
 
@@ -137,11 +124,10 @@ int main(int argc, char **argv)
     if (started && wait_for(&sender.leased) != 0)
         return 2;
 
-    unsigned int outstanding = atomic_fetch_or_explicit(&endpoint.senders, ENDPOINT_CLOSED,
-                                                         memory_order_acq_rel);
+    unsigned int outstanding = ipi_close(&endpoint.senders);
     int rejected_before_join = send_request(&endpoint, 4) == ECANCELED;
     sem_post(&sender.release);
-    while (atomic_load_explicit(&endpoint.senders, memory_order_acquire) != ENDPOINT_CLOSED)
+    while (!ipi_quiescent(&endpoint.senders))
         sched_yield();
 
     /* Drain already accepted work before allowing the target to exit. */

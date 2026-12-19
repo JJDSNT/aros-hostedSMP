@@ -1,0 +1,139 @@
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -9,2 +9,3 @@
+ #define HOSTINTERFACE_LOCAL_VERSION 9
++#define HOSTINTERFACE_STACK_VERSION 10
+
+@@ -23,2 +24,4 @@
+     void (*on_exit)(void (*deactivate)(void));
++    int (*prepare_boot_stack)(void);
++    int (*on_boot_stack)(const void *address);
+ };
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -63,3 +63,3 @@
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_LOCAL_VERSION,
++    HOSTINTERFACE_STACK_VERSION,
+ #else
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -26,2 +26,3 @@
+ #define H2_MASK_DEPTH 8
++#define BOOT_SIGNAL_STACK_SIZE (256U * 1024U)
+
+@@ -63,2 +64,57 @@
+ static _Thread_local sigset_t masks[H2_MASK_DEPTH];
++static stack_t boot_signal_stack, previous_signal_stack;
++static void *boot_stack_map;
++static size_t boot_stack_length;
++
++static void restore_boot_stack(void)
++{
++    sigset_t all;
++    sigfillset(&all);
++    if (sigprocmask(SIG_BLOCK, &all, NULL) != 0 ||
++        sigaltstack(&previous_signal_stack, NULL) != 0 ||
++        munmap(boot_stack_map, boot_stack_length) != 0)
++        _Exit(EXIT_FAILURE);
++}
++
++static int prepare_boot_stack(void)
++{
++    const char *mode = getenv("AROS_HOSTED_H2");
++    if (!mode || strcmp(mode, "queue") != 0)
++        return 0;
++
++    long page = sysconf(_SC_PAGESIZE);
++    if (page <= 0 || BOOT_SIGNAL_STACK_SIZE % (size_t)page != 0)
++        return -1;
++
++    boot_stack_length = BOOT_SIGNAL_STACK_SIZE + 2 * (size_t)page;
++    boot_stack_map = mmap(NULL, boot_stack_length, PROT_NONE,
++                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++    if (boot_stack_map == MAP_FAILED)
++        return -1;
++
++    boot_signal_stack.ss_sp = (char *)boot_stack_map + page;
++    boot_signal_stack.ss_size = BOOT_SIGNAL_STACK_SIZE;
++    if (mprotect(boot_signal_stack.ss_sp, boot_signal_stack.ss_size,
++                 PROT_READ | PROT_WRITE) != 0 ||
++        sigaltstack(&boot_signal_stack, &previous_signal_stack) != 0)
++    {
++        munmap(boot_stack_map, boot_stack_length);
++        return -1;
++    }
++    if (atexit(restore_boot_stack) != 0)
++    {
++        restore_boot_stack();
++        return -1;
++    }
++
++    return 1;
++}
++
++static int on_boot_stack(const void *address)
++{
++    uintptr_t start = (uintptr_t)boot_signal_stack.ss_sp;
++    uintptr_t marker = (uintptr_t)address;
++
++    return marker >= start && marker - start < boot_signal_stack.ss_size;
++}
+
+@@ -385,2 +441,4 @@
+     .on_exit = h2_on_exit,
++    .prepare_boot_stack = prepare_boot_stack,
++    .on_boot_stack = on_boot_stack,
+ };
+--- a/arch/all-unix/kernel/kernel_unix.h
++++ b/arch/all-unix/kernel/kernel_unix.h
+@@ -21,2 +21,4 @@
+ extern unsigned int hosted_cpu_local;
++extern unsigned int hosted_check_stack;
++void core_CheckSignalStack(const void *address);
+ unsigned int *core_LocalSupervisor(void);
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -224,2 +224,13 @@
+ unsigned int hosted_cpu_local;
++unsigned int hosted_check_stack;
++
++void core_CheckSignalStack(const void *address)
++{
++    if (!__atomic_exchange_n(&hosted_check_stack, 0, __ATOMIC_RELAXED))
++        return;
++    if (HostIFace->h2->on_boot_stack(address))
++        nbug("[H3] Exec syscall uses the boot CPU alternate stack\n");
++    else
++        nbug("[H3] Exec syscall missed the boot CPU alternate stack\n");
++}
+
+@@ -411,2 +422,16 @@
+     sa.sa_flags = SA_RESTART;
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (HostIFace->Version >= HOSTINTERFACE_STACK_VERSION && HostIFace->h2)
++    {
++        int prepared = HostIFace->h2->prepare_boot_stack();
++        AROS_HOST_BARRIER
++        if (prepared < 0)
++            return FALSE;
++        if (prepared > 0)
++        {
++            sa.sa_flags |= SA_ONSTACK;
++            __atomic_store_n(&hosted_check_stack, 1, __ATOMIC_RELAXED);
++        }
++    }
++#endif
+
+--- a/arch/all-unix/kernel/kernel_intr.c
++++ b/arch/all-unix/kernel/kernel_intr.c
+@@ -74,2 +74,9 @@
+     struct Task *task = GET_THIS_TASK;
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (__atomic_load_n(&hosted_check_stack, __ATOMIC_RELAXED))
++    {
++        char marker;
++        core_CheckSignalStack(&marker);
++    }
++#endif
+

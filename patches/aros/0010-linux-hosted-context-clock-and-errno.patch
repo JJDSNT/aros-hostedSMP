@@ -1,0 +1,146 @@
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -10,2 +10,3 @@
+ #define HOSTINTERFACE_STACK_VERSION 10
++#define HOSTINTERFACE_CONTEXT_VERSION 11
+
+@@ -26,2 +27,3 @@
+     int (*on_boot_stack)(const void *address);
++    int *(*context_errno)(void);
+ };
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -63,3 +63,3 @@
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_STACK_VERSION,
++    HOSTINTERFACE_CONTEXT_VERSION,
+ #else
+--- a/arch/all-unix/bootstrap/hostlib.c
++++ b/arch/all-unix/bootstrap/hostlib.c
+@@ -53,4 +53,7 @@
+     int result = clock_gettime(clk_id, &ts);
+-    *seconds = ts.tv_sec;
+-    *ns = ts.tv_nsec;
++    if (result == 0)
++    {
++        *seconds = ts.tv_sec;
++        *ns = ts.tv_nsec;
++    }
+     return result;
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -556,2 +556,7 @@
+
++static int *h2_context_errno(void)
++{
++    return local_cpu()->host_errno;
++}
++
+ const struct HostedIPI Host_H2_IPI =
+@@ -570,2 +575,3 @@
+     .on_boot_stack = on_boot_stack,
++    .context_errno = h2_context_errno,
+ };
+--- a/arch/all-unix/kernel/kernel_unix.h
++++ b/arch/all-unix/kernel/kernel_unix.h
+@@ -23,2 +23,3 @@
+ void core_CheckSignalStack(const void *address);
++BOOL cpu_SetupLocalAccounting(void);
+ unsigned int *core_LocalSupervisor(void);
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -535,3 +535,7 @@
+             if (h2 > 0 && hosted_ipi_test())
+-                return TRUE;
++            {
++                if (HostIFace->Version < HOSTINTERFACE_CONTEXT_VERSION ||
++                    cpu_SetupLocalAccounting())
++                    return TRUE;
++            }
+             nbug("[H2] experimental IPI startup failed\n");
+--- a/arch/all-unix/kernel/kernel_cpu.c
++++ b/arch/all-unix/kernel/kernel_cpu.c
+@@ -16,2 +16,3 @@
+ #include "kernel_scheduler.h"
++#include "kernel_unix.h"
+
+@@ -27,2 +28,33 @@
+ extern void setIETPrivTime(struct Task *, ULONG, ULONG, ULONG);
++
++#define INVALID_CPU_STAMP (~0ULL)
++static clockid_t task_clock = CLOCK_PROCESS_CPUTIME_ID;
++
++static int *context_errno(struct PlatformData *pd)
++{
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (__atomic_load_n(&hosted_cpu_local, __ATOMIC_ACQUIRE) &&
++        HostIFace->Version >= HOSTINTERFACE_CONTEXT_VERSION)
++        return HostIFace->h2->context_errno();
++#endif
++    return pd->errnoPtr;
++}
++
++#ifdef AROS_LINUX_HOSTED_IPI
++static unsigned int report_thread_clock;
++
++BOOL cpu_SetupLocalAccounting(void)
++{
++    uint64_t seconds, ns;
++    struct Task *task = GET_THIS_TASK;
++
++    if (HostIFace->host_GetTime(CLOCK_THREAD_CPUTIME_ID, &seconds, &ns) != 0)
++        return FALSE;
++    if (task && (task->tc_Flags & TF_ETASK))
++        setIETPriv1(task, (seconds << 32) | ns);
++    task_clock = CLOCK_THREAD_CPUTIME_ID;
++    report_thread_clock = 1;
++    return TRUE;
++}
++#endif
+
+@@ -87,6 +119,7 @@
+
+-    HostIFace->host_GetTime(CLOCK_PROCESS_CPUTIME_ID, &seconds, &ns);
++    int saved_errno = *context_errno(KernelBase->kb_PlatformData);
++    int accounted = HostIFace->host_GetTime(task_clock, &seconds, &ns) == 0;
+
+     SAVEREGS(ctx, regs);
+-    ctx->errno_backup = *KernelBase->kb_PlatformData->errnoPtr;
++    ctx->errno_backup = saved_errno;
+     task->tc_SPReg = (APTR)SP(regs);
+@@ -94,5 +127,12 @@
+     tp1 = getIETPriv1(task);
+-    diff = BILLION * (seconds - (tp1 >> 32)) + ns - (tp1 & 0xFFFFFFFF);
+-
+-    setIETPrivTime(task, diff, diff / BILLION, diff % BILLION);
++    if (accounted && tp1 != INVALID_CPU_STAMP)
++    {
++        UQUAD now = BILLION * seconds + ns;
++        UQUAD then = BILLION * (tp1 >> 32) + (tp1 & 0xFFFFFFFF);
++        if (now >= then)
++        {
++            diff = now - then;
++            setIETPrivTime(task, diff, diff / BILLION, diff % BILLION);
++        }
++    }
+
+@@ -124,4 +164,12 @@
+
+-    HostIFace->host_GetTime(CLOCK_PROCESS_CPUTIME_ID, &seconds, &ns);
+-    setIETPriv1(task, ((seconds << 32) | ns));
++    if (HostIFace->host_GetTime(task_clock, &seconds, &ns) == 0)
++    {
++        setIETPriv1(task, (seconds << 32) | ns);
++#ifdef AROS_LINUX_HOSTED_IPI
++        if (__atomic_exchange_n(&report_thread_clock, 0, __ATOMIC_RELAXED))
++            nbug("[H3] Exec dispatch uses the host thread CPU clock\n");
++#endif
++    }
++    else
++        setIETPriv1(task, INVALID_CPU_STAMP);
+
+@@ -135,3 +183,3 @@
+     RESTOREREGS(ctx, regs);
+-    *pd->errnoPtr = ctx->errno_backup;
++    *context_errno(pd) = ctx->errno_backup;
+

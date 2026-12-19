@@ -11,7 +11,7 @@ runtime or a second Exec implementation.
 
 ## Status
 
-**H1 guest lifecycle tested (2026-12-18).** Initial static comparison is recorded
+**Guest IPI transport tested (2026-12-18).** Initial static comparison is recorded
 against upstream AROS master
 [`ac8f8469ba0c2a46f152dbffe4469bc22430d8a3`](https://github.com/aros-development-team/AROS/commit/ac8f8469ba0c2a46f152dbffe4469bc22430d8a3).
 Concurrent Exec scheduling, performance results and upstream acceptance
@@ -28,9 +28,14 @@ guest while Exec remained single-CPU.
 The [H1 AROS patch](patches/aros/0001-linux-hosted-parked-secondary.patch)
 is kept in this repository. The [H2 host probe](AI_context/evidence/H2/host-ipi.md)
 verified that one coalesced wake can preserve two independently posted requests.
+The [guest tests](AI_context/evidence/H2/guest-ipi.md) use the shared AROS
+IPI queue in both directions. They also verify guarded alternate signal
+stacks and register preservation across one-CPU Exec preemption.
 
-Initial target: Linux hosted x86_64; experimental two-vCPU operation.
-Preserve ordinary single-CPU builds. Expand only after evidence.
+Initial target: Linux hosted x86_64. The first scheduling test uses two
+vCPUs. The final experimental SMP configuration discovers the host
+allocation at every boot and exposes one online AROS vCPU per logical CPU
+available to the Linux process. Preserve ordinary single-CPU builds.
 
 ## Architectural direction
 

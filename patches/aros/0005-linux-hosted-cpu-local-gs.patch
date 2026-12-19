@@ -1,0 +1,97 @@
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -6,2 +6,3 @@
+
++#include <asm/prctl.h>
+ #include <dlfcn.h>
+@@ -17,2 +18,3 @@
+ #include <sys/mman.h>
++#include <sys/syscall.h>
+ #include <threads.h>
+@@ -27,2 +29,3 @@
+ {
++    struct H1CPU *self;
+     unsigned int number;
+@@ -54,8 +57,25 @@
+ static atomic_uint senders = H2_CLOSED;
+-static _Thread_local unsigned int host_cpu, mask_depth;
++static struct H1CPU boot_cpu;
++static unsigned long boot_gs;
++static int boot_gs_active;
++static _Thread_local unsigned int mask_depth;
+ static _Thread_local sigset_t masks[H2_MASK_DEPTH];
+
++static int install_cpu(struct H1CPU *cpu, unsigned long *previous)
++{
++    cpu->self = cpu;
++    return syscall(SYS_arch_prctl, ARCH_GET_GS, previous) == 0 &&
++        syscall(SYS_arch_prctl, ARCH_SET_GS, (uintptr_t)cpu) == 0;
++}
++
++static struct H1CPU *local_cpu(void)
++{
++    struct H1CPU *cpu;
++    asm volatile("movq %%gs:0, %0" : "=r"(cpu) :: "memory");
++    return cpu;
++}
++
+ static unsigned int h2_cpu(void)
+ {
+-    return host_cpu;
++    return local_cpu()->number;
+ }
+@@ -142,4 +162,5 @@
+     const struct H1Worker *state = arg;
+-    host_cpu = 1;
+-    const struct H1CPU cpu = { .number = host_cpu, .host_errno = &errno };
++    struct H1CPU cpu = { .number = 1, .host_errno = &errno };
++    unsigned long previous_gs;
++    int gs_active = ipi_drain && install_cpu(&cpu, &previous_gs);
+     stack_t stack = { .ss_size = SIGSTKSZ };
+@@ -154,3 +175,4 @@
+
+-    if (stack_active && cpu.host_errno != state->boot_errno &&
++    if (stack_active && (!ipi_drain || (gs_active && local_cpu() == &cpu)) &&
++        cpu.host_errno != state->boot_errno &&
+         state->mask(SIG_SETMASK, NULL, &mask) == 0 &&
+@@ -176,3 +198,11 @@
+             if (count > 0 && ipi_drain)
++            {
++                struct H1CPU *local = local_cpu();
++                int saved_errno = *local->host_errno;
++
++                local->supervisor_depth++;
+                 ipi_drain();
++                local->supervisor_depth--;
++                *local->host_errno = saved_errno;
++            }
+         } while (count > 0 && ipi_drain);
+@@ -180,2 +210,4 @@
+     }
++    if (gs_active && syscall(SYS_arch_prctl, ARCH_SET_GS, previous_gs) != 0)
++        clean = 0;
+     stack_t disabled = { .ss_flags = SS_DISABLE };
+@@ -211,3 +243,6 @@
+
+-    if (!stop_worker())
++    int stopped = stop_worker();
++    if (boot_gs_active && syscall(SYS_arch_prctl, ARCH_SET_GS, boot_gs) != 0)
++        stopped = 0;
++    if (!stopped)
+     {
+@@ -301,5 +336,15 @@
+
++    boot_cpu.host_errno = &errno;
++    boot_gs_active = install_cpu(&boot_cpu, &boot_gs);
++    if (!boot_gs_active)
++        return -1;
++
+     ipi_drain = drain;
+     if (!start_worker())
++    {
++        if (syscall(SYS_arch_prctl, ARCH_SET_GS, boot_gs) != 0)
++            _Exit(EXIT_FAILURE);
++        boot_gs_active = 0;
+         return -1;
++    }
+     atomic_store_explicit(&senders, 0, memory_order_release);

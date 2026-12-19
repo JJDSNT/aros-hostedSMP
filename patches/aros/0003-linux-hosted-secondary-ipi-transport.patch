@@ -1,0 +1,386 @@
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -7,2 +7,16 @@
+ #define HOSTINTERFACE_H1_VERSION 7
++#define HOSTINTERFACE_H2_VERSION 8
++
++/* Private bootstrap transport for the experimental secondary. */
++struct HostedIPI
++{
++    int (*start)(void (*drain)(void));
++    unsigned int (*cpu)(void);
++    int (*acquire)(unsigned int cpu);
++    void (*release)(unsigned int cpu);
++    void (*wake)(unsigned int cpu);
++    unsigned int (*disable)(void);
++    void (*restore)(unsigned int flags);
++    void (*close)(void);
++};
+
+@@ -45,2 +59,3 @@
+     int (*h1_start)(void);
++    const struct HostedIPI *h2;
+ };
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -56,2 +56,3 @@
+ extern int Host_H1_Start(void);
++extern const struct HostedIPI Host_H2_IPI;
+ #endif
+@@ -62,3 +63,3 @@
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_H1_VERSION,
++    HOSTINTERFACE_H2_VERSION,
+ #else
+@@ -98,2 +99,3 @@
+     .h1_start = Host_H1_Start,
++    .h2 = &Host_H2_IPI,
+ #endif
+--- /dev/null
++++ b/arch/all-linux/kernel/make.opts
+@@ -0,0 +1,3 @@
++ifeq ($(AROS_TARGET_PLATFORM),linux-x86_64)
++USER_CPPFLAGS += -DAROS_LINUX_HOSTED_IPI
++endif
+--- /dev/null
++++ b/arch/all-linux/kernel/kernel_ipiport.h
+@@ -0,0 +1,26 @@
++#ifndef KERNEL_IPIPORT_H_
++#define KERNEL_IPIPORT_H_
++/*
++    Copyright (C) 2026, The AROS Development Team. All rights reserved.
++*/
++
++#ifdef AROS_LINUX_HOSTED_IPI
++#define KRN_IPICALL
++#define KRN_IPICALL_STATIC
++#define KRN_IPICALL_ADMISSION
++#define KRN_IPICALL_MAXCPUS 2
++#define KRN_IPIF_CALL 1U
++
++ULONG krnIPIPortThisCPU(void);
++void krnIPIPortRaise(ULONG cpu, ULONG bits);
++ULONG krnIPIPortIntrDisable(void);
++void krnIPIPortIntrRestore(ULONG flags);
++BOOL krnIPIPortCanServe(void);
++void krnIPIPortServe(void);
++BOOL krnIPIPortAcquireTarget(ULONG cpu);
++void krnIPIPortReleaseTarget(ULONG cpu);
++
++#define krnIPIPortPause() asm volatile("pause")
++#endif
++
++#endif
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -8,3 +8,7 @@
+ #include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
+ #include <signal.h>
++#include <sched.h>
++#include <stdatomic.h>
+ #include <stdio.h>
+@@ -15,2 +19,7 @@
+ #include <unistd.h>
++
++#include "hostinterface.h"
++
++#define H2_CLOSED (UINT_MAX ^ (UINT_MAX >> 1))
++#define H2_MASK_DEPTH 8
+
+@@ -43,2 +52,74 @@
+ static struct H1Worker worker;
++static void (*ipi_drain)(void);
++static atomic_uint senders = H2_CLOSED;
++static _Thread_local unsigned int host_cpu, mask_depth;
++static _Thread_local sigset_t masks[H2_MASK_DEPTH];
++
++static unsigned int h2_cpu(void)
++{
++    return host_cpu;
++}
++
++static int h2_acquire(unsigned int cpu)
++{
++    if (cpu != 1)
++        return 0;
++
++    unsigned int state = atomic_load_explicit(&senders, memory_order_relaxed);
++    while (!(state & H2_CLOSED) && state < H2_CLOSED - 1)
++    {
++        if (atomic_compare_exchange_weak_explicit(&senders, &state, state + 1,
++                                                  memory_order_acquire, memory_order_relaxed))
++            return 1;
++    }
++    return 0;
++}
++
++static void h2_release(unsigned int cpu)
++{
++    (void)cpu;
++    atomic_fetch_sub_explicit(&senders, 1, memory_order_release);
++}
++
++static void h2_wake(unsigned int cpu)
++{
++    (void)cpu;
++    char byte = 0;
++    int saved_errno = errno;
++    ssize_t written;
++
++    do
++        written = write(worker.stop[1], &byte, sizeof(byte));
++    while (written < 0 && errno == EINTR);
++
++    /* A full pipe already has a notification waiting for the target. */
++    if (written < 0 && errno != EAGAIN)
++        _Exit(EXIT_FAILURE);
++    errno = saved_errno;
++}
++
++static unsigned int h2_disable(void)
++{
++    sigset_t all;
++    sigfillset(&all);
++    if (mask_depth == H2_MASK_DEPTH ||
++        worker.mask(SIG_BLOCK, &all, &masks[mask_depth]) != 0)
++        _Exit(EXIT_FAILURE);
++    return mask_depth++;
++}
++
++static void h2_restore(unsigned int flags)
++{
++    if (flags + 1 != mask_depth ||
++        worker.mask(SIG_SETMASK, &masks[flags], NULL) != 0)
++        _Exit(EXIT_FAILURE);
++    mask_depth = flags;
++}
++
++static void h2_close(void)
++{
++    atomic_fetch_or_explicit(&senders, H2_CLOSED, memory_order_acq_rel);
++    while (atomic_load_explicit(&senders, memory_order_acquire) != H2_CLOSED)
++        sched_yield();
++}
+
+@@ -58,3 +139,4 @@
+     const struct H1Worker *state = arg;
+-    const struct H1CPU cpu = { .number = 1, .host_errno = &errno };
++    host_cpu = 1;
++    const struct H1CPU cpu = { .number = host_cpu, .host_errno = &errno };
+     stack_t stack = { .ss_size = SIGSTKSZ };
+@@ -81,5 +163,16 @@
+
+-    char stop;
+-    int clean = notified == sizeof(report) &&
+-        (report.state != 'R' || read_event(state->stop[0], &stop, sizeof(stop)) == 0);
++    int clean = notified == sizeof(report);
++    if (clean && report.state == 'R')
++    {
++        char events[64];
++        ssize_t count;
++
++        do
++        {
++            count = read_event(state->stop[0], events, sizeof(events));
++            if (count > 0 && ipi_drain)
++                ipi_drain();
++        } while (count > 0 && ipi_drain);
++        clean = count == 0;
++    }
+     stack_t disabled = { .ss_flags = SS_DISABLE };
+@@ -96,2 +189,4 @@
+     int result = 1;
++    if (ipi_drain)
++        h2_close();
+     if (worker.stop[1] >= 0)
+@@ -121,15 +216,4 @@
+
+-int Host_H1_Start(void)
+-{
+-    const char *mode = getenv("AROS_HOSTED_H1");
+-    if (!mode || !mode[0])
+-        return 1;
+-
+-    worker.inject_failure = strcmp(mode, "fail-startup") == 0;
+-    if (!worker.inject_failure && strcmp(mode, "park") != 0)
+-    {
+-        fputs("[H1] invalid AROS_HOSTED_H1 mode\n", stderr);
+-        return 0;
+-    }
+-
++static int start_worker(void)
++{
+     /* Keep the ordinary bootstrap independent of optional host thread symbols. */
+@@ -150,2 +234,11 @@
+
++    if (ipi_drain && fcntl(worker.stop[1], F_SETFL, O_NONBLOCK) != 0)
++    {
++        close(worker.readiness[0]);
++        close(worker.readiness[1]);
++        close(worker.stop[0]);
++        close(worker.stop[1]);
++        return 0;
++    }
++
+     sigset_t all, saved;
+@@ -181,2 +274,44 @@
+ }
++
++int Host_H1_Start(void)
++{
++    const char *mode = getenv("AROS_HOSTED_H1");
++    if (!mode || !mode[0])
++        return 1;
++
++    worker.inject_failure = strcmp(mode, "fail-startup") == 0;
++    if (!worker.inject_failure && strcmp(mode, "park") != 0)
++    {
++        fputs("[H1] invalid AROS_HOSTED_H1 mode\n", stderr);
++        return 0;
++    }
++    return start_worker();
++}
++
++static int h2_start(void (*drain)(void))
++{
++    const char *mode = getenv("AROS_HOSTED_H2");
++    if (!mode || !mode[0])
++        return 0;
++    if (strcmp(mode, "queue") != 0 || !atomic_is_lock_free(&senders))
++        return -1;
++
++    ipi_drain = drain;
++    if (!start_worker())
++        return -1;
++    atomic_store_explicit(&senders, 0, memory_order_release);
++    return 1;
++}
++
++const struct HostedIPI Host_H2_IPI =
++{
++    .start = h2_start,
++    .cpu = h2_cpu,
++    .acquire = h2_acquire,
++    .release = h2_release,
++    .wake = h2_wake,
++    .disable = h2_disable,
++    .restore = h2_restore,
++    .close = h2_close,
++};
+ #endif
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -28,2 +28,3 @@
+ #include "kernel_unix.h"
++#include <kernel_ipicall.h>
+
+@@ -218,2 +219,88 @@
+  */
++#ifdef AROS_LINUX_HOSTED_IPI
++static const struct HostedIPI *hosted_ipi;
++
++ULONG krnIPIPortThisCPU(void)
++{
++    return hosted_ipi->cpu();
++}
++
++BOOL krnIPIPortAcquireTarget(ULONG cpu)
++{
++    return hosted_ipi && hosted_ipi->acquire(cpu);
++}
++
++void krnIPIPortReleaseTarget(ULONG cpu)
++{
++    hosted_ipi->release(cpu);
++}
++
++void krnIPIPortRaise(ULONG cpu, ULONG bits)
++{
++    (void)bits;
++    hosted_ipi->wake(cpu);
++}
++
++ULONG krnIPIPortIntrDisable(void)
++{
++    return hosted_ipi->disable();
++}
++
++void krnIPIPortIntrRestore(ULONG flags)
++{
++    hosted_ipi->restore(flags);
++}
++
++BOOL krnIPIPortCanServe(void)
++{
++    /* Only the secondary IPI service is available in this experiment. */
++    return FALSE;
++}
++
++void krnIPIPortServe(void)
++{
++}
++
++static void hosted_ipi_drain(void)
++{
++    if (krnIPIAck(KRN_IPIF_CALL))
++        krnIPICallDrain();
++}
++
++AROS_UFH3(IPTR, hosted_ipi_check,
++    AROS_UFHA(struct IPIHook *, call, A0),
++    AROS_UFHA(APTR, object, A2),
++    AROS_UFHA(APTR, message, A1))
++{
++    AROS_USERFUNC_INIT
++
++    (void)object;
++    (void)message;
++    ULONG *observed = (ULONG *)call->ih_Args[0];
++    *observed = krnIPIPortThisCPU();
++    return 0;
++
++    AROS_USERFUNC_EXIT
++}
++
++static BOOL hosted_ipi_test(void)
++{
++    struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_ipi_check };
++    ULONG mask = 2;
++    ULONG observed = 0;
++    IPTR arg = (IPTR)&observed;
++
++    krnIPICallInit(2);
++    if (krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) != 1 || observed != 1)
++        return FALSE;
++    nbug("[H2] shared IPI queue: synchronous hook executed on cpu=1\n");
++
++    hosted_ipi->close();
++    if (krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) != 0)
++        return FALSE;
++    nbug("[H2] shared IPI queue: synchronous call rejected after close\n");
++    return TRUE;
++}
++#endif
++
+ int core_Start(void *libc)
+@@ -348,2 +435,18 @@
+     }
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (HostIFace->Version >= HOSTINTERFACE_H2_VERSION && HostIFace->h2)
++    {
++        hosted_ipi = HostIFace->h2;
++        int h2 = hosted_ipi->start(hosted_ipi_drain);
++        AROS_HOST_BARRIER
++        if (h2 != 0)
++        {
++            if (h2 > 0 && hosted_ipi_test())
++                return TRUE;
++            nbug("[H2] experimental IPI startup failed\n");
++            return FALSE;
++        }
++        hosted_ipi = NULL;
++    }
++#endif
+     if (HostIFace->Version >= HOSTINTERFACE_H1_VERSION && HostIFace->h1_start)

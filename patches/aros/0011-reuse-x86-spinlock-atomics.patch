@@ -1,0 +1,200 @@
+--- a/arch/all-pc/kernel/kernel_spinlock.h
++++ b/arch/all-pc/kernel/kernel_spinlock.h
+@@ -23,57 +23,3 @@
+
+-#define SPINLOCK_BUSY_FOR_READ  (SPINLOCKF_WRITE | SPINLOCKF_UPDATING)
+-
+-static inline BOOL krnSpinTryWrite(spinlock_t *lock)
+-{
+-    return compare_and_exchange_long((ULONG *)&lock->lock, SPINLOCK_UNLOCKED, SPINLOCKF_WRITE, NULL) ? TRUE : FALSE;
+-}
+-
+-/*
+- * One compare and exchange on the whole word. The word is never left in an
+- * intermediate state, so a reader that is switched out here cannot keep the
+- * other users of the lock waiting until it runs again.
+- */
+-static inline BOOL krnSpinTryRead(spinlock_t *lock)
+-{
+-    ULONG old = lock->lock;
+-
+-    for (;;)
+-    {
+-        ULONG found;
+-
+-        if (old & SPINLOCK_BUSY_FOR_READ)
+-            return FALSE;
+-        if (compare_and_exchange_long((ULONG *)&lock->lock, old, old + 1, &found))
+-            return TRUE;
+-        /* Another reader came or went; try again with what is there now */
+-        old = found;
+-    }
+-}
+-
+-static inline void krnSpinReleaseWrite(spinlock_t *lock)
+-{
+-    compare_and_exchange_long((ULONG *)&lock->lock, SPINLOCKF_WRITE, SPINLOCK_UNLOCKED, NULL);
+-}
+-
+-static inline void krnSpinReleaseRead(spinlock_t *lock)
+-{
+-    ULONG old = lock->lock;
+-
+-    for (;;)
+-    {
+-        ULONG found;
+-
+-        /* Not held for reading: leave it alone */
+-        if ((old & SPINLOCK_BUSY_FOR_READ) || !(old & 0x00ffffff))
+-            return;
+-        if (compare_and_exchange_long((ULONG *)&lock->lock, old, old - 1, &found))
+-            return;
+-        old = found;
+-    }
+-}
+-
+-static inline void krnSpinPause(void)
+-{
+-    asm volatile("pause");
+-}
++#include <kernel_x86_spinlock.inc>
+
+--- /dev/null
++++ b/rom/kernel/kernel_x86_spinlock.inc
+@@ -0,0 +1,61 @@
++/*
++    Copyright (C) 2017-2026, The AROS Development Team. All rights reserved.
++
++    x86 atomic steps for the shared kernel spinlock implementation.
++*/
++
++#define SPINLOCK_BUSY_FOR_READ  (SPINLOCKF_WRITE | SPINLOCKF_UPDATING)
++
++static inline BOOL krnSpinTryWrite(spinlock_t *lock)
++{
++    return compare_and_exchange_long((ULONG *)&lock->lock, SPINLOCK_UNLOCKED, SPINLOCKF_WRITE, NULL) ? TRUE : FALSE;
++}
++
++/*
++ * One compare and exchange on the whole word. The word is never left in an
++ * intermediate state, so a reader that is switched out here cannot keep the
++ * other users of the lock waiting until it runs again.
++ */
++static inline BOOL krnSpinTryRead(spinlock_t *lock)
++{
++    ULONG old = lock->lock;
++
++    for (;;)
++    {
++        ULONG found;
++
++        if (old & SPINLOCK_BUSY_FOR_READ)
++            return FALSE;
++        if (compare_and_exchange_long((ULONG *)&lock->lock, old, old + 1, &found))
++            return TRUE;
++        /* Another reader came or went; try again with what is there now */
++        old = found;
++    }
++}
++
++static inline void krnSpinReleaseWrite(spinlock_t *lock)
++{
++    compare_and_exchange_long((ULONG *)&lock->lock, SPINLOCKF_WRITE, SPINLOCK_UNLOCKED, NULL);
++}
++
++static inline void krnSpinReleaseRead(spinlock_t *lock)
++{
++    ULONG old = lock->lock;
++
++    for (;;)
++    {
++        ULONG found;
++
++        /* Not held for reading: leave it alone */
++        if ((old & SPINLOCK_BUSY_FOR_READ) || !(old & 0x00ffffff))
++            return;
++        if (compare_and_exchange_long((ULONG *)&lock->lock, old, old - 1, &found))
++            return;
++        old = found;
++    }
++}
++
++static inline void krnSpinPause(void)
++{
++    asm volatile("pause");
++}
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -221,2 +221,6 @@
+ #ifdef AROS_LINUX_HOSTED_IPI
++#include <asm/cpu.h>
++#include <aros/types/spinlock_s.h>
++#include <kernel_x86_spinlock.inc>
++
+ static const struct HostedIPI *hosted_ipi;
+@@ -348,2 +352,58 @@
+
++struct HostedSpinTest
++{
++    spinlock_t lock;
++    BOOL observed;
++    BOOL check_reader;
++};
++
++AROS_UFH3(IPTR, hosted_spin_check,
++    AROS_UFHA(struct IPIHook *, call, A0),
++    AROS_UFHA(APTR, object, A2),
++    AROS_UFHA(APTR, message, A1))
++{
++    AROS_USERFUNC_INIT
++
++    struct HostedSpinTest *test = (struct HostedSpinTest *)call->ih_Args[0];
++    BOOL reader = krnSpinTryRead(&test->lock);
++    BOOL writer = krnSpinTryWrite(&test->lock);
++
++    (void)object;
++    (void)message;
++    test->observed = reader == test->check_reader && !writer;
++    if (writer)
++        krnSpinReleaseWrite(&test->lock);
++    if (reader)
++        krnSpinReleaseRead(&test->lock);
++    return 0;
++
++    AROS_USERFUNC_EXIT
++}
++
++static BOOL hosted_spin_test(void)
++{
++    struct HostedSpinTest test = { .lock = SPINLOCK_INIT_UNLOCKED };
++    struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_spin_check };
++    ULONG secondary = 2;
++    IPTR arg = (IPTR)&test;
++
++    if (!krnSpinTryWrite(&test.lock))
++        return FALSE;
++    BOOL checked = krnIPICall(&hook, &secondary, 1, FALSE, 1, &arg) == 1 && test.observed;
++    krnSpinReleaseWrite(&test.lock);
++    if (!checked || !krnSpinTryRead(&test.lock))
++        return FALSE;
++
++    test.check_reader = TRUE;
++    test.observed = FALSE;
++    checked = krnIPICall(&hook, &secondary, 1, FALSE, 1, &arg) == 1 && test.observed;
++    krnSpinReleaseRead(&test.lock);
++    if (!checked || !krnSpinTryWrite(&test.lock))
++        return FALSE;
++
++    krnSpinReleaseWrite(&test.lock);
++    nbug("[H3] x86 spinlock atomics verified across both CPUs\n");
++    return TRUE;
++}
++
+ static BOOL hosted_ipi_test(void)
+@@ -358,4 +418,5 @@
+     ULONG sent = krnIPICall(&hook, &mask, 1, FALSE, 1, &arg);
++    BOOL locks_ok = sent == 1 && hosted_spin_test();
+     __atomic_store_n(&hosted_boot_polling, 0, __ATOMIC_RELEASE);
+-    if (sent != 1 || observed[0] != 1 || observed[1] != 0)
++    if (sent != 1 || observed[0] != 1 || observed[1] != 0 || !locks_ok)
+         return FALSE;

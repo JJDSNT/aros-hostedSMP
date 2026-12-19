@@ -2,9 +2,11 @@
 
 Goal: real concurrent ordinary Exec task execution in Linux hosted without a
 second kernel or breaking the conventional build. Initial target Linux
-x86_64, two guest vCPUs; wider scope only after review. H0 is partially
-researched. H1's guest lifecycle checks passed on Linux hosted x86_64;
-the owner controls gate acceptance. H2–H7 are pending.
+hosted x86_64. Demonstrate two guest vCPUs first, then match the Linux
+process's available logical CPU count at each boot. H0 is partially
+researched. H1's lifecycle checks and the H2 guest transport passed on
+Linux hosted x86_64. H3 scheduling is in progress. The owner controls gate
+acceptance.
 
 | Gate | Deliverable | Acceptance evidence |
 |---|---|---|
@@ -14,7 +16,7 @@ the owner controls gate acceptance. H2–H7 are pending.
 | H3 | SMP scheduler integration and context handoff | Two CPU-bound guest tasks physically overlap on separate host CPUs; affinity, preemption on each vCPU, register/stack/exception integrity, no duplicate task execution, Wait/Signal/RemTask races. Restrict initial workload; migration separately qualified before enablement. |
 | H4 | Hostcall/TLS/errno boundary and time/IRQ correctness | Guest task switching plus host operations, callback routing, errno independence, global time rates and per-vCPU accounting; no deadlock when host calls block or task is preempted. Audit direct bypasses; allow only qualified workload classes. |
 | H5 | Hosted services and drivers | Audit/fix allocator, loader, CRT, host I/O, timer, disk/filesystem, graphics/input and network as relevant; boot/shutdown under normal hosted workload with controlled affinity expansion and regressions. |
-| H6 | Integrated SMP qualification | Applicable upstream SMP suite plus hosted-specific race tests, repeated boots and 1/2/4 CPU variants where available, load/stress and single-CPU controls; record limitations, no unverified target claims. |
+| H6 | Integrated SMP qualification | Verify that the guest CPU count matches the Linux affinity mask, including sparse masks and the full host allocation. Run applicable upstream SMP tests, repeated boots, load/stress and single-CPU controls. |
 | H7 | Independent consumer exercises and upstream delivery | Optional AROSTCP, inference, agents and Flow validation with pinned revisions; submit reviewed focused upstream-ready patches after each applicable accepted gate; H7 is not a mandatory dependency for their roadmaps. |
 
 The boundaries are review gates, not calendar commitments. H2–H4 safety
@@ -22,6 +24,16 @@ prerequisites may be needed earlier for a minimal runnable path: never
 defer correctness just to fit a stage. Prefer small reversible changes and
 reuse existing contracts. No blanket assertion of SMP-safe services based
 on success of H3.
+
+Qualify scheduling and sizing independently. First prove that two
+preemptible Exec tasks overlap on two distinct eligible host CPUs under
+the same scheduler that will be used for larger guests. Then create the
+worker set from the boot-time Linux affinity snapshot and verify the
+actual online count with one CPU, a sparse two-CPU mask, intermediate
+sizes where available, and the full allocation. Confirm that the single-CPU
+mode remains available. If startup cannot bring the requested set online,
+report the limitation and roll back the attempted SMP startup. Report CPUs
+only after the scheduler can use them.
 
 ## H0 next actions
 
