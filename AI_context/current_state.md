@@ -82,5 +82,8 @@ research and development staging repository for Linux hosted SMP.
   installing it in CPU 1's private current-task slot for an IPI callback.
   [Bootstrap context entry](evidence/H3/guest-bootstrap-context.md)
   runs the diagnostic on the task's Exec stack using the normal x86
-  initial frame and exit stub. Hosted still needs affinity and admission
-  into the shared SMP scheduler ownership path outside the IPI callback.
+  initial frame and exit stub. The [direct handoff](evidence/H3/guest-bootstrap-handoff.md)
+  enters the same frame on the secondary host thread outside the IPI
+  handler. The diagnostic joins the thread after the task returns.
+  Hosted still needs affinity, a live transport and admission into the
+  shared SMP scheduler ownership path.
