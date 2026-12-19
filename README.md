@@ -11,7 +11,7 @@ runtime or a second Exec implementation.
 
 ## Status
 
-**Guest IPI transport tested (2026-12-18).** Initial static comparison is recorded
+**Shared scheduler tested on one Exec CPU (2026-12-19).** Initial static comparison is recorded
 against upstream AROS master
 [`ac8f8469ba0c2a46f152dbffe4469bc22430d8a3`](https://github.com/aros-development-team/AROS/commit/ac8f8469ba0c2a46f152dbffe4469bc22430d8a3).
 Concurrent Exec scheduling, performance results and upstream acceptance
@@ -31,6 +31,9 @@ verified that one coalesced wake can preserve two independently posted requests.
 The [guest tests](AI_context/evidence/H2/guest-ipi.md) use the shared AROS
 IPI queue in both directions. They also verify guarded alternate signal
 stacks and register preservation across one-CPU Exec preemption.
+The [H3 guest tests](AI_context/evidence/H3/guest-shared-scheduler.md)
+exercise the shared x86 scheduler with real tasks on CPU 0 and check
+private Exec state on the parked secondary through the IPI path.
 
 Initial target: Linux hosted x86_64. The first scheduling test uses two
 vCPUs. The final experimental SMP configuration discovers the host

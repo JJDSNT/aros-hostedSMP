@@ -34,9 +34,9 @@ restoration under the experimental kernel.
 
 ## Reproduction
 
-Apply numbered patches in order on the recorded AROS base in an owned,
-registered workspace. The `drafts/` directory is separate. Build only
-the two changed boot artifacts. For example:
+For these historical runs, use the project files at `e4fe132`. Apply
+patches 0001–0012 in order on the recorded AROS base in an owned,
+registered workspace. Build only the two changed boot artifacts:
 
 ```bash
 build=~/aros-build-base-linux-x86_64-codex

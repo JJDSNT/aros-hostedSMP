@@ -1,0 +1,30 @@
+--- a/rom/kernel/kernel_x86_scheduler.inc
++++ b/rom/kernel/kernel_x86_scheduler.inc
+@@ -360,2 +360,3 @@
+      */
++#ifndef KRN_SCHED_NO_REUSE_OUTGOING
+     if ((!newtask) && (task) && (task->tc_State != TS_WAIT)
+@@ -391,2 +392,3 @@
+     }
++#endif
+
+--- a/rom/kernel/kernel_scheduler.c
++++ b/rom/kernel/kernel_scheduler.c
+@@ -211,2 +211,4 @@
+ #define KRN_SCHED_CPU_IN_MASK KrnCPUInMask
++/* Unix returns to its signal wait when no eligible task is ready. */
++#define KRN_SCHED_NO_REUSE_OUTGOING
+ #include <kernel_x86_scheduler.inc>
+@@ -236,3 +238,3 @@
+
+-    static BOOL reported;
++    static BOOL reported, idle_reported;
+     struct Task *task = hosted_x86_dispatch();
+@@ -248,2 +250,7 @@
+     }
++    else if (!idle_reported)
++    {
++        idle_reported = TRUE;
++        nbug("[H3] shared x86 scheduler returned to hosted idle\n");
++    }
+     return task;

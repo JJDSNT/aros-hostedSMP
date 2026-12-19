@@ -70,3 +70,9 @@ research and development staging repository for Linux hosted SMP.
   passed on the reference and experimental guests with one Exec CPU.
   C-Ray rendered with one and two local pthread workers. The processor
   resource reported the correct count; hosted per-CPU load is pending.
+- [Shared scheduler integration](evidence/H3/guest-shared-scheduler.md)
+  exercises the common x86 scheduler with real Exec tasks on CPU 0.
+  The secondary IPI check uses the standard Exec task and nesting calls
+  with private state, while CPU 0 retains its legacy fields. The remaining
+  scheduling boundary is admission of a real secondary Exec bootstrap
+  task and enabling the shared SMP ownership path.

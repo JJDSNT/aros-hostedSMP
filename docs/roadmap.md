@@ -5,8 +5,9 @@ second kernel or breaking the conventional build. Initial target Linux
 hosted x86_64. Demonstrate two guest vCPUs first, then match the Linux
 process's available logical CPU count at each boot. H0 is partially
 researched. H1's lifecycle checks and the H2 guest transport passed on
-Linux hosted x86_64. H3 scheduling is in progress. The owner controls gate
-acceptance.
+Linux hosted x86_64. H3 has exercised the shared x86 scheduler on CPU 0
+and checked the secondary's private Exec state. Its decisive check is
+concurrent task dispatch. The owner controls gate acceptance.
 
 | Gate | Deliverable | Acceptance evidence |
 |---|---|---|

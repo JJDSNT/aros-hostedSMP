@@ -15,15 +15,20 @@ below is in place.
 
 ## Reuse x86 ownership transitions
 
-The [draft scheduler extraction](../patches/aros/drafts/share-x86-scheduler-ownership.patch)
-moves the x86 scheduling, switch and dispatch function bodies to a shared
-include. PC supplies the existing APIC affinity predicate and its own
-initialization. Hosted can supply a two-CPU affinity predicate, its own
-idle wake and the same Exec ownership operations. No native port is
-enabled by the draft. Expanding the PC include and substituting its
-predicate reconstructed the original PC source byte-for-byte.
-The native PC target still needs its build and runtime checks before
-adopting the extraction.
+The [scheduler extraction](../patches/aros/0014-exercise-shared-x86-scheduler-in-hosted.patch)
+puts the shared x86 scheduling, switch and dispatch bodies behind the
+PC and Linux hosted entry points. PC supplies its existing APIC affinity
+predicate and initialization. The experimental hosted boot exercises the
+shared uniprocessor branch with real Exec tasks on CPU 0. The ordinary
+hosted boot still selects its existing scheduler. Hosted preserves its
+signal-based idle entry when the ready queue is empty.
+
+The [guest H3 tests](../AI_context/evidence/H3/guest-shared-scheduler.md)
+also exercise `FindTask(NULL)`, `Disable`/`Enable` and
+`Forbid`/`Permit` against CPU 1's task and nesting slots from a
+controlled IPI hook. This leaves the boot CPU fields intact. The temporary
+task used by the hook is never published to an Exec list. Native PC
+runtime qualification and secondary Exec dispatch are still pending.
 
 Keep the scheduler's ordered Running → Ready → Wait → Spinning locking.
 Use the common spinlock body and the existing x86 atomic steps. Implement

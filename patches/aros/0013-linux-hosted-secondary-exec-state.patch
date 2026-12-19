@@ -1,0 +1,269 @@
+--- /dev/null
++++ b/arch/all-linux/exec/make.opts
+@@ -0,0 +1,3 @@
++ifeq ($(AROS_TARGET_PLATFORM),linux-x86_64)
++USER_CPPFLAGS += -DAROS_LINUX_HOSTED_IPI
++endif
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -24,2 +24,3 @@
+ #include "host_cpu_affinity.h"
++#include "hosted_exec_state.h"
+
+@@ -36,2 +37,3 @@
+     stack_t alternate;
++    struct HostedExecState exec;
+ };
+@@ -314,3 +316,4 @@
+     const struct H1Worker *state = arg;
+-    struct H1CPU cpu = { .number = 1, .host_errno = &errno };
++    struct H1CPU cpu = { .number = 1, .host_errno = &errno,
++        .exec = { .IDNestCnt = -1, .TDNestCnt = -1 } };
+     unsigned long previous_gs;
+@@ -570,2 +573,8 @@
+
++static struct HostedExecState *h2_exec_state(void)
++{
++    struct H1CPU *cpu = local_cpu();
++    return cpu->number == 0 ? NULL : &cpu->exec;
++}
++
+ const struct HostedIPI Host_H2_IPI =
+@@ -585,2 +594,3 @@
+     .context_errno = h2_context_errno,
++    .exec_state = h2_exec_state,
+ };
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -63,3 +63,3 @@
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_CONTEXT_VERSION,
++    HOSTINTERFACE_EXEC_STATE_VERSION,
+ #else
+--- a/arch/all-unix/exec/exec_platform.h
++++ b/arch/all-unix/exec/exec_platform.h
+@@ -69,11 +69,27 @@
+
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <hosted_exec_state.h>
++extern unsigned int hosted_exec_slots;
++struct HostedExecState *core_SecondaryExecState(void);
++
++/* CPU 0 keeps the legacy fields. Secondaries have private slots while
++ * migration is disabled. A migratable path must use single GS accesses. */
++#define HOSTED_EXEC_FIELD(field) (*({ \
++    struct HostedExecState *state = __atomic_load_n(&hosted_exec_slots, __ATOMIC_ACQUIRE) ? \
++        core_SecondaryExecState() : NULL; \
++    state ? &state->field : &SysBase->field; \
++}))
++#else
++#define HOSTED_EXEC_FIELD(field) (SysBase->field)
++#endif
++
+ #ifdef AROS_NO_ATOMIC_OPERATIONS
+-#define IDNESTCOUNT_INC                 SysBase->IDNestCnt++
+-#define IDNESTCOUNT_DEC                 SysBase->IDNestCnt--
+-#define TDNESTCOUNT_INC                 SysBase->TDNestCnt++
+-#define TDNESTCOUNT_DEC                 SysBase->TDNestCnt--
+-#define FLAG_SCHEDQUANTUM_CLEAR         SysBase->SysFlags &= ~SFF_QuantumOver
+-#define FLAG_SCHEDQUANTUM_SET           SysBase->SysFlags |= SFF_QuantumOver
+-#define FLAG_SCHEDSWITCH_CLEAR          SysBase->SysFlags &= ~SFF_AttnSwitch
+-#define FLAG_SCHEDSWITCH_SET            SysBase->SysFlags |= SFF_AttnSwitch
++#define IDNESTCOUNT_INC                 HOSTED_EXEC_FIELD(IDNestCnt)++
++#define IDNESTCOUNT_DEC                 HOSTED_EXEC_FIELD(IDNestCnt)--
++#define TDNESTCOUNT_INC                 HOSTED_EXEC_FIELD(TDNestCnt)++
++#define TDNESTCOUNT_DEC                 HOSTED_EXEC_FIELD(TDNestCnt)--
++#define FLAG_SCHEDQUANTUM_CLEAR         HOSTED_EXEC_FIELD(SysFlags) &= ~SFF_QuantumOver
++#define FLAG_SCHEDQUANTUM_SET           HOSTED_EXEC_FIELD(SysFlags) |= SFF_QuantumOver
++#define FLAG_SCHEDSWITCH_CLEAR          HOSTED_EXEC_FIELD(SysFlags) &= ~SFF_AttnSwitch
++#define FLAG_SCHEDSWITCH_SET            HOSTED_EXEC_FIELD(SysFlags) |= SFF_AttnSwitch
+ #define FLAG_SCHEDDISPATCH_CLEAR        SysBase->AttnResched &= ~ARF_AttnDispatch
+@@ -81,10 +97,10 @@
+ #else
+-#define IDNESTCOUNT_INC                 AROS_ATOMIC_INC(SysBase->IDNestCnt)
+-#define IDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(SysBase->IDNestCnt)
+-#define TDNESTCOUNT_INC                 AROS_ATOMIC_INC(SysBase->TDNestCnt)
+-#define TDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(SysBase->TDNestCnt)
+-#define FLAG_SCHEDQUANTUM_CLEAR         AROS_ATOMIC_AND(SysBase->SysFlags, ~SFF_QuantumOver)
+-#define FLAG_SCHEDQUANTUM_SET           AROS_ATOMIC_OR(SysBase->SysFlags, SFF_QuantumOver)
+-#define FLAG_SCHEDSWITCH_CLEAR          AROS_ATOMIC_AND(SysBase->SysFlags, ~SFF_AttnSwitch)
+-#define FLAG_SCHEDSWITCH_SET            AROS_ATOMIC_OR(SysBase->SysFlags, SFF_AttnSwitch)
++#define IDNESTCOUNT_INC                 AROS_ATOMIC_INC(HOSTED_EXEC_FIELD(IDNestCnt))
++#define IDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(HOSTED_EXEC_FIELD(IDNestCnt))
++#define TDNESTCOUNT_INC                 AROS_ATOMIC_INC(HOSTED_EXEC_FIELD(TDNestCnt))
++#define TDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(HOSTED_EXEC_FIELD(TDNestCnt))
++#define FLAG_SCHEDQUANTUM_CLEAR         AROS_ATOMIC_AND(HOSTED_EXEC_FIELD(SysFlags), ~SFF_QuantumOver)
++#define FLAG_SCHEDQUANTUM_SET           AROS_ATOMIC_OR(HOSTED_EXEC_FIELD(SysFlags), SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_CLEAR          AROS_ATOMIC_AND(HOSTED_EXEC_FIELD(SysFlags), ~SFF_AttnSwitch)
++#define FLAG_SCHEDSWITCH_SET            AROS_ATOMIC_OR(HOSTED_EXEC_FIELD(SysFlags), SFF_AttnSwitch)
+ #define FLAG_SCHEDDISPATCH_CLEAR        AROS_ATOMIC_AND(SysBase->AttnResched, ~ARF_AttnDispatch)
+@@ -92,16 +108,16 @@
+ #endif
+-#define SCHEDQUANTUM_SET(val)           (SysBase->Quantum=(val))
+-#define SCHEDQUANTUM_GET                (SysBase->Quantum)
+-#define SCHEDELAPSED_SET(val)           (SysBase->Elapsed=(val))
+-#define SCHEDELAPSED_GET                (SysBase->Elapsed)
+-#define IDNESTCOUNT_GET                 (SysBase->IDNestCnt)
+-#define IDNESTCOUNT_SET(val)            (SysBase->IDNestCnt=(val))
+-#define TDNESTCOUNT_GET                 (SysBase->TDNestCnt)
+-#define TDNESTCOUNT_SET(val)            (SysBase->TDNestCnt=(val))
+-#define FLAG_SCHEDQUANTUM_ISSET         (SysBase->SysFlags & SFF_QuantumOver)
+-#define FLAG_SCHEDSWITCH_ISSET          (SysBase->SysFlags & SFF_AttnSwitch)
++#define SCHEDQUANTUM_SET(val)           (HOSTED_EXEC_FIELD(Quantum)=(val))
++#define SCHEDQUANTUM_GET                (HOSTED_EXEC_FIELD(Quantum))
++#define SCHEDELAPSED_SET(val)           (HOSTED_EXEC_FIELD(Elapsed)=(val))
++#define SCHEDELAPSED_GET                (HOSTED_EXEC_FIELD(Elapsed))
++#define IDNESTCOUNT_GET                 (HOSTED_EXEC_FIELD(IDNestCnt))
++#define IDNESTCOUNT_SET(val)            (HOSTED_EXEC_FIELD(IDNestCnt)=(val))
++#define TDNESTCOUNT_GET                 (HOSTED_EXEC_FIELD(TDNestCnt))
++#define TDNESTCOUNT_SET(val)            (HOSTED_EXEC_FIELD(TDNestCnt)=(val))
++#define FLAG_SCHEDQUANTUM_ISSET         (HOSTED_EXEC_FIELD(SysFlags) & SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_ISSET          (HOSTED_EXEC_FIELD(SysFlags) & SFF_AttnSwitch)
+ #define FLAG_SCHEDDISPATCH_ISSET        (SysBase->AttnResched & ARF_AttnDispatch)
+
+-#define GET_THIS_TASK                   (SysBase->ThisTask)
+-#define SET_THIS_TASK(x)                (SysBase->ThisTask=(x))
++#define GET_THIS_TASK                   (HOSTED_EXEC_FIELD(ThisTask))
++#define SET_THIS_TASK(x)                (HOSTED_EXEC_FIELD(ThisTask)=(x))
+
+--- /dev/null
++++ b/arch/all-unix/kernel/hosted_exec_state.h
+@@ -0,0 +1,20 @@
++#ifndef HOSTED_EXEC_STATE_H
++#define HOSTED_EXEC_STATE_H
++/*
++    Copyright (C) 2026, The AROS Development Team. All rights reserved.
++*/
++
++/* Private Linux x86_64 bootstrap/kernel state for a secondary Exec CPU. */
++struct Task;
++
++struct HostedExecState
++{
++    struct Task *ThisTask;
++    unsigned short Quantum;
++    unsigned short Elapsed;
++    unsigned short SysFlags;
++    signed char IDNestCnt;
++    signed char TDNestCnt;
++};
++
++#endif
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -11,2 +11,5 @@
+ #define HOSTINTERFACE_CONTEXT_VERSION 11
++#define HOSTINTERFACE_EXEC_STATE_VERSION 12
++
++struct HostedExecState;
+
+@@ -28,2 +31,3 @@
+     int *(*context_errno)(void);
++    struct HostedExecState *(*exec_state)(void);
+ };
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -229,2 +229,8 @@
+ unsigned int hosted_cpu_local;
++unsigned int hosted_exec_slots;
++
++struct HostedExecState *core_SecondaryExecState(void)
++{
++    return hosted_ipi->exec_state();
++}
+ unsigned int hosted_check_stack;
+@@ -250,2 +256,3 @@
+     UKB(KernelBase)->SupervisorCount = *core_LocalSupervisor();
++    __atomic_store_n(&hosted_exec_slots, 0, __ATOMIC_RELEASE);
+     __atomic_store_n(&hosted_cpu_local, 0, __ATOMIC_RELEASE);
+@@ -408,2 +415,70 @@
+
++struct HostedExecCheck
++{
++    struct Task marker;
++    BOOL observed;
++};
++
++AROS_UFH3(IPTR, hosted_check_exec_slots,
++    AROS_UFHA(struct IPIHook *, call, A0),
++    AROS_UFHA(APTR, object, A2),
++    AROS_UFHA(APTR, message, A1))
++{
++    AROS_USERFUNC_INIT
++
++    struct HostedExecCheck *check = (struct HostedExecCheck *)call->ih_Args[0];
++
++    (void)object;
++    (void)message;
++    if (GET_THIS_TASK || IDNESTCOUNT_GET != -1 || TDNESTCOUNT_GET != -1 ||
++        FLAG_SCHEDSWITCH_ISSET || FLAG_SCHEDQUANTUM_ISSET)
++        return 0;
++
++    SET_THIS_TASK(&check->marker);
++    IDNESTCOUNT_INC;
++    TDNESTCOUNT_INC;
++    SCHEDQUANTUM_SET(7);
++    SCHEDELAPSED_SET(3);
++    FLAG_SCHEDSWITCH_SET;
++    FLAG_SCHEDQUANTUM_SET;
++    check->observed = GET_THIS_TASK == &check->marker &&
++        IDNESTCOUNT_GET == 0 && TDNESTCOUNT_GET == 0 &&
++        SCHEDQUANTUM_GET == 7 && SCHEDELAPSED_GET == 3 &&
++        FLAG_SCHEDSWITCH_ISSET && FLAG_SCHEDQUANTUM_ISSET;
++
++    SET_THIS_TASK(NULL);
++    IDNESTCOUNT_DEC;
++    TDNESTCOUNT_DEC;
++    SCHEDQUANTUM_SET(0);
++    SCHEDELAPSED_SET(0);
++    FLAG_SCHEDSWITCH_CLEAR;
++    FLAG_SCHEDQUANTUM_CLEAR;
++    return 0;
++
++    AROS_USERFUNC_EXIT
++}
++
++static BOOL hosted_exec_slots_test(void)
++{
++    const struct HostedExecState boot = {
++        .ThisTask = GET_THIS_TASK, .Quantum = SCHEDQUANTUM_GET,
++        .Elapsed = SCHEDELAPSED_GET, .SysFlags = SysBase->SysFlags,
++        .IDNestCnt = IDNESTCOUNT_GET,
++        .TDNestCnt = TDNESTCOUNT_GET
++    };
++    struct HostedExecCheck check = { 0 };
++    struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_check_exec_slots };
++    IPTR arg = (IPTR)&check;
++    ULONG mask = 2;
++
++    if (krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) != 1 || !check.observed ||
++        boot.ThisTask != GET_THIS_TASK || boot.IDNestCnt != IDNESTCOUNT_GET ||
++        boot.TDNestCnt != TDNESTCOUNT_GET || boot.Quantum != SCHEDQUANTUM_GET ||
++        boot.Elapsed != SCHEDELAPSED_GET || boot.SysFlags != SysBase->SysFlags)
++        return FALSE;
++
++    nbug("[H3] secondary Exec slots verified; boot CPU state preserved\n");
++    return TRUE;
++}
++
+ static BOOL hosted_ipi_test(void)
+@@ -419,4 +494,5 @@
+     BOOL locks_ok = sent == 1 && hosted_spin_test();
++    BOOL slots_ok = !hosted_exec_slots || hosted_exec_slots_test();
+     __atomic_store_n(&hosted_boot_polling, 0, __ATOMIC_RELEASE);
+-    if (sent != 1 || observed[0] != 1 || observed[1] != 0 || !locks_ok)
++    if (sent != 1 || observed[0] != 1 || observed[1] != 0 || !locks_ok || !slots_ok)
+         return FALSE;
+@@ -593,2 +669,5 @@
+                 __atomic_store_n(&hosted_cpu_local, 1, __ATOMIC_RELEASE);
++                if (HostIFace->Version >= HOSTINTERFACE_EXEC_STATE_VERSION &&
++                    hosted_ipi->exec_state)
++                    __atomic_store_n(&hosted_exec_slots, 1, __ATOMIC_RELEASE);
+             }
+--- a/arch/all-unix/kernel/kernel_intr.c
++++ b/arch/all-unix/kernel/kernel_intr.c
+@@ -45,3 +45,3 @@
+          */
+-        if (SysBase->SysFlags & SFF_AttnSwitch)
++        if (FLAG_SCHEDSWITCH_ISSET)
+         {

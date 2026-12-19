@@ -49,7 +49,9 @@ rtk proxy bash experiments/run-guest-up.sh \
 ```
 
 For the experimental variant, add the bootstrap and kernel paths and
-`--h2 signal` as described in [the guest IPI run](../H2/guest-ipi.md).
+`--h2 signal`. The historical pair of artifacts uses the project
+runner at `cdc56af`; newer artifacts can use the current runner.
+See [the guest IPI run](../H2/guest-ipi.md) for the build.
 Run manifests, logs and overlay output are under
 `/tmp/aros-hostedsmp-h0-codex`.
 
