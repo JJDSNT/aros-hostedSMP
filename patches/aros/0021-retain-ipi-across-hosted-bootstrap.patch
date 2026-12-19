@@ -1,0 +1,336 @@
+diff --git a/arch/all-unix/bootstrap/h1_worker.c b/arch/all-unix/bootstrap/h1_worker.c
+index 71fd665288..89310c41aa 100644
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -63,7 +63,8 @@ static struct H1Worker worker;
+ static void (*ipi_drain)(void);
+ static void (*secondary_entry)(void *);
+ static void *secondary_arg;
+-static atomic_uint secondary_ready;
++enum SecondaryRequest { SECONDARY_IDLE, SECONDARY_RUN, SECONDARY_FINISH };
++static atomic_uint secondary_request;
+ static atomic_uint senders = H2_CLOSED;
+ static struct H1CPU boot_cpu;
+ static unsigned long boot_gs;
+@@ -249,22 +250,9 @@ static void h2_release(unsigned int cpu)
+     atomic_fetch_sub_explicit(&senders, 1, memory_order_release);
+ }
+ 
+-static void h2_wake(unsigned int cpu)
++static void notify_secondary(void)
+ {
+     int saved_errno = errno;
+-    if (ipi_signal)
+-    {
+-        pid_t tid = cpu == 0 ? boot_tid : worker.tid;
+-        if (syscall(SYS_tgkill, ipi_process, tid, ipi_signal) != 0)
+-            _Exit(EXIT_FAILURE);
+-        errno = saved_errno;
+-        return;
+-    }
+-
+-    /* The pipe transport uses the boot CPU's cooperative drain path. */
+-    if (cpu == 0)
+-        return;
+-
+     char byte = 0;
+     ssize_t written;
+ 
+@@ -278,6 +266,23 @@ static void h2_wake(unsigned int cpu)
+     errno = saved_errno;
+ }
+ 
++static void h2_wake(unsigned int cpu)
++{
++    int saved_errno = errno;
++    if (ipi_signal)
++    {
++        pid_t tid = cpu == 0 ? boot_tid : worker.tid;
++        if (syscall(SYS_tgkill, ipi_process, tid, ipi_signal) != 0)
++            _Exit(EXIT_FAILURE);
++        errno = saved_errno;
++        return;
++    }
++
++    /* The pipe transport uses the boot CPU's cooperative drain path. */
++    if (cpu != 0)
++        notify_secondary();
++}
++
+ static unsigned int h2_disable(void)
+ {
+     sigset_t all;
+@@ -365,7 +370,20 @@ static int h1_worker(void *arg)
+         {
+             count = read_event(state->stop[0], events, sizeof(events));
+             if (count > 0 && ipi_drain)
+-                drain_on_cpu();
++            {
++                if (atomic_load_explicit(&secondary_request, memory_order_acquire) == SECONDARY_RUN)
++                {
++                    sigset_t saved;
++                    if (state->mask(SIG_SETMASK, NULL, &saved) != 0)
++                        _Exit(EXIT_FAILURE);
++                    secondary_entry(secondary_arg);
++                    if (state->mask(SIG_SETMASK, &saved, NULL) != 0)
++                        _Exit(EXIT_FAILURE);
++                    atomic_store_explicit(&secondary_request, SECONDARY_IDLE, memory_order_release);
++                }
++                if (!ipi_participant)
++                    drain_on_cpu();
++            }
+         } while (count > 0 && ipi_drain);
+         clean = count == 0;
+         if (ipi_participant)
+@@ -374,7 +392,7 @@ static int h1_worker(void *arg)
+                 _exit(EXIT_FAILURE);
+             drain_on_cpu();
+         }
+-        if (clean && atomic_load_explicit(&secondary_ready, memory_order_acquire))
++        if (clean && atomic_load_explicit(&secondary_request, memory_order_acquire) == SECONDARY_FINISH)
+             secondary_entry(secondary_arg);
+     }
+     if (gs_active && syscall(SYS_arch_prctl, ARCH_SET_GS, previous_gs) != 0)
+@@ -405,6 +423,48 @@ static int stop_worker(void)
+     return result == 0;
+ }
+ 
++/* The boot thread submits one bounded entry and retains the worker until it returns. */
++static int h2_run_secondary(void (*entry)(void *), void *arg)
++{
++    if (h2_cpu() != 0 || !entry || !h2_acquire(1))
++        return 0;
++
++    sigset_t saved;
++    if (ipi_signal)
++    {
++        sigset_t wake;
++        sigemptyset(&wake);
++        sigaddset(&wake, ipi_signal);
++        if (worker.mask(SIG_UNBLOCK, &wake, &saved) != 0)
++        {
++            h2_release(1);
++            return 0;
++        }
++    }
++
++    secondary_entry = entry;
++    secondary_arg = arg;
++    atomic_store_explicit(&secondary_request, SECONDARY_RUN, memory_order_release);
++    notify_secondary();
++    while (atomic_load_explicit(&secondary_request, memory_order_acquire) != SECONDARY_IDLE)
++    {
++        if (!ipi_signal)
++        {
++            unsigned int flags = h2_disable();
++            drain_on_cpu();
++            h2_restore(flags);
++        }
++        sched_yield();
++    }
++
++    if (ipi_signal && worker.mask(SIG_SETMASK, &saved, NULL) != 0)
++        _Exit(EXIT_FAILURE);
++    secondary_entry = NULL;
++    secondary_arg = NULL;
++    h2_release(1);
++    return 1;
++}
++
+ /* EOF hands the worker directly to the entry point after draining IPIs. */
+ static int h2_finish_secondary(void (*entry)(void *), void *arg)
+ {
+@@ -414,13 +474,13 @@ static int h2_finish_secondary(void (*entry)(void *), void *arg)
+     h2_close();
+     secondary_entry = entry;
+     secondary_arg = arg;
+-    atomic_store_explicit(&secondary_ready, 1, memory_order_release);
++    atomic_store_explicit(&secondary_request, SECONDARY_FINISH, memory_order_release);
+     int stopped = stop_worker();
+     if (worker.started)
+         _Exit(EXIT_FAILURE); /* The caller's entry and stack may still be in use. */
+     secondary_entry = NULL;
+     secondary_arg = NULL;
+-    atomic_store_explicit(&secondary_ready, 0, memory_order_relaxed);
++    atomic_store_explicit(&secondary_request, SECONDARY_IDLE, memory_order_relaxed);
+ 
+     if (stopped)
+         fputs("[H1] cpu=1 joined; alternate stack released\n", stderr);
+@@ -632,5 +692,6 @@ const struct HostedIPI Host_H2_IPI =
+     .exec_state = h2_exec_state,
+     .eligible_cpus = h2_eligible_cpus,
+     .finish_secondary = h2_finish_secondary,
++    .run_secondary = h2_run_secondary,
+ };
+ #endif
+diff --git a/arch/all-unix/bootstrap/hostinterface.c b/arch/all-unix/bootstrap/hostinterface.c
+index f25e9dd64d..bc94655ba3 100644
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -61,7 +61,7 @@ static struct HostInterface _HostIFace =
+ {
+     AROS_ARCHITECTURE,
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_HANDOFF_VERSION,
++    HOSTINTERFACE_LIVE_HANDOFF_VERSION,
+ #else
+     HOSTINTERFACE_VERSION,
+ #endif
+diff --git a/arch/all-unix/kernel/hostinterface.h b/arch/all-unix/kernel/hostinterface.h
+index 757808270c..1d1275e06f 100644
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -12,6 +12,7 @@
+ #define HOSTINTERFACE_EXEC_STATE_VERSION 12
+ #define HOSTINTERFACE_TOPOLOGY_VERSION 13
+ #define HOSTINTERFACE_HANDOFF_VERSION 14
++#define HOSTINTERFACE_LIVE_HANDOFF_VERSION 15
+ 
+ struct HostedExecState;
+ 
+@@ -34,6 +35,7 @@ struct HostedIPI
+     struct HostedExecState *(*exec_state)(void);
+     unsigned int (*eligible_cpus)(void);
+     int (*finish_secondary)(void (*entry)(void *), void *arg);
++    int (*run_secondary)(void (*entry)(void *), void *arg);
+ };
+ 
+ struct HostInterface
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index f4bd8bcace..fa84738a3b 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -227,7 +227,6 @@ static const char *kernel_functions[] =
+ 
+ static const struct HostedIPI *hosted_ipi;
+ static ULONG hosted_boot_polling;
+-static BOOL hosted_signal_ipi;
+ unsigned int hosted_cpu_local;
+ unsigned int hosted_exec_slots;
+ 
+@@ -296,8 +295,8 @@ void krnIPIPortIntrRestore(ULONG flags)
+ 
+ BOOL krnIPIPortCanServe(void)
+ {
+-    return !hosted_signal_ipi &&
+-        __atomic_load_n(&hosted_boot_polling, __ATOMIC_ACQUIRE) &&
++    /* Boot-time Exec calls can leave the private signal masked. */
++    return __atomic_load_n(&hosted_boot_polling, __ATOMIC_ACQUIRE) &&
+         krnIPIPortThisCPU() == 0;
+ }
+ 
+@@ -419,6 +418,7 @@ struct HostedExecCheck
+ {
+     struct Task *task;
+     BOOL direct;
++    BOOL live;
+     BOOL observed;
+ };
+ 
+@@ -466,6 +466,16 @@ static void hosted_bootstrap_entry(struct HostedExecCheck *check)
+         KrnIsSuper() != (check->direct ? 0 : 1) || FindTask(NULL) != task)
+         return;
+ 
++    if (check->live)
++    {
++        struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_ipi_check };
++        ULONG boot_mask = 1;
++        ULONG observed = (ULONG)-1;
++        IPTR arg = (IPTR)&observed;
++        if (krnIPICall(&hook, &boot_mask, 1, FALSE, 1, &arg) != 1 || observed != 0)
++            return;
++    }
++
+     /* Keep the nesting probe from enabling host IRQs on this CPU. */
+     if (check->direct)
+         SUPERVISOR_ENTER;
+@@ -532,7 +542,7 @@ AROS_UFH3(IPTR, hosted_check_exec_slots,
+     AROS_USERFUNC_EXIT
+ }
+ 
+-static BOOL hosted_exec_slots_test(BOOL direct)
++static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL live)
+ {
+     struct KernelBase *KernelBase = getKernelBase();
+     struct Task *task = krn_CreateBootstrapTask(1, KernelBase, SysBase);
+@@ -557,7 +567,7 @@ static BOOL hosted_exec_slots_test(BOOL direct)
+     task->tc_SPUpper = (UBYTE *)task->tc_SPLower + stack->ml_ME[0].me_Length;
+     task->tc_SPReg = (APTR)((IPTR)task->tc_SPUpper & ~(IPTR)(AROS_STACKALIGN - 1));
+ 
+-    struct HostedExecCheck check = { .task = task, .direct = direct };
++    struct HostedExecCheck check = { .task = task, .direct = run != NULL, .live = live };
+     const struct TagItem tags[] = {
+         { TASKTAG_ARG1, (IPTR)&check },
+         { TAG_DONE, 0 }
+@@ -579,9 +589,9 @@ static BOOL hosted_exec_slots_test(BOOL direct)
+     ULONG mask = 2;
+ 
+     BOOL ran;
+-    if (direct)
++    if (run)
+     {
+-        ran = hosted_ipi->finish_secondary(hosted_run_bootstrap, &check);
++        ran = run(hosted_run_bootstrap, &check);
+         AROS_HOST_BARRIER
+     }
+     else
+@@ -594,8 +604,10 @@ static BOOL hosted_exec_slots_test(BOOL direct)
+     krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+     if (verified)
+     {
+-        if (direct)
++        if (run)
+             nbug("[H3] secondary entered its Exec bootstrap outside the IPI handler\n");
++        if (live)
++            nbug("[H3] secondary called CPU 0 from its Exec bootstrap stack\n");
+         nbug("[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved\n");
+     }
+     return verified;
+@@ -625,12 +637,28 @@ static BOOL hosted_ipi_test(void)
+     BOOL locks_ok = sent == 1 && hosted_spin_test();
+     BOOL direct = HostIFace->Version >= HOSTINTERFACE_HANDOFF_VERSION &&
+         hosted_ipi->finish_secondary;
+-    BOOL slots_ok = !hosted_exec_slots || direct || hosted_exec_slots_test(FALSE);
++    BOOL live = HostIFace->Version >= HOSTINTERFACE_LIVE_HANDOFF_VERSION &&
++        hosted_ipi->run_secondary;
++    BOOL slots_ok = !hosted_exec_slots || direct || hosted_exec_slots_test(NULL, FALSE);
++    BOOL first_roundtrip = sent == 1 && observed[0] == 1 && observed[1] == 0;
++    BOOL retained = TRUE;
++    if (live && first_roundtrip && locks_ok)
++    {
++        retained = hosted_exec_slots_test(hosted_ipi->run_secondary, TRUE);
++        if (retained)
++        {
++            observed[0] = observed[1] = (ULONG)-1;
++            retained = krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) == 1 &&
++                observed[0] == 1 && observed[1] == 0;
++            if (retained)
++                nbug("[H3] bootstrap handoff preserved the bidirectional IPI endpoint\n");
++        }
++    }
+     ULONG parked_mask = 4;
+     BOOL offline_ok = capacity <= 2 ||
+         krnIPICall(&hook, &parked_mask, 1, FALSE, 1, &arg) == 0;
+     __atomic_store_n(&hosted_boot_polling, 0, __ATOMIC_RELEASE);
+-    if (sent != 1 || observed[0] != 1 || observed[1] != 0 || !locks_ok || !slots_ok || !offline_ok)
++    if (!first_roundtrip || !locks_ok || !slots_ok || !offline_ok || !retained)
+         return FALSE;
+     nbug("[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0\n");
+     if (hosted_cpu_local)
+@@ -640,7 +668,7 @@ static BOOL hosted_ipi_test(void)
+     if (krnIPICall(&hook, &mask, 1, FALSE, 1, &arg) != 0)
+         return FALSE;
+     nbug("[H2] shared IPI queue: synchronous call rejected after close\n");
+-    return !direct || hosted_exec_slots_test(TRUE);
++    return live || !direct || hosted_exec_slots_test(hosted_ipi->finish_secondary, FALSE);
+ }
+ #endif
+ 
+@@ -807,7 +835,6 @@ int core_Start(void *libc)
+                     hosted_ipi->exec_state)
+                     __atomic_store_n(&hosted_exec_slots, 1, __ATOMIC_RELEASE);
+             }
+-            hosted_signal_ipi = h2 == 2;
+             if (h2 > 0 && hosted_ipi_test())
+             {
+                 if (HostIFace->Version < HOSTINTERFACE_CONTEXT_VERSION ||

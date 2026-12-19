@@ -84,6 +84,7 @@ research and development staging repository for Linux hosted SMP.
   runs the diagnostic on the task's Exec stack using the normal x86
   initial frame and exit stub. The [direct handoff](evidence/H3/guest-bootstrap-handoff.md)
   enters the same frame on the secondary host thread outside the IPI
-  handler. The diagnostic joins the thread after the task returns.
-  Hosted still needs affinity, a live transport and admission into the
-  shared SMP scheduler ownership path.
+  handler. The [live handoff](evidence/H3/guest-live-handoff.md) keeps IPI
+  admission open, calls CPU 0 from the bootstrap stack, and verifies a
+  reciprocal call after the task returns. Hosted still needs affinity
+  and the shared SMP scheduler ownership path.

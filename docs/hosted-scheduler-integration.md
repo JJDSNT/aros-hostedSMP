@@ -46,11 +46,12 @@ and nonmigrating kernel entry, with host FS TLS left intact.
 The shared task constructor allocates the TCB and register frame and
 initializes the ETask on the boot CPU. The hosted diagnostic attaches an
 Exec-owned stack and initializes the frame through x86 `PrepareContext`.
-CPU 1 enters this stack directly from its host thread after the IPI
-diagnostic closes and drains the transport. Its entry checks supervisor
-depth zero and returns through the x86 task exit stub. Scheduler startup
-still needs to pin the bootstrap task to CPU 1, keep the CPU online and
-serve IPIs while it owns Exec tasks.
+CPU 1 enters this stack directly from its host thread with the IPI
+transport active. Its entry checks supervisor depth zero, calls CPU 0
+from the task stack, and returns through the x86 task exit stub. The
+kernel verifies a second IPI round trip before closing the diagnostic.
+Scheduler startup still needs to pin the bootstrap task to CPU 1 and
+keep it online while the shared scheduler owns Exec tasks.
 Publish the secondary CPU mask only when its bootstrap task and kernel
 state are ready. A host pthread that has no current task can still run
 the H2 callback, but cannot safely enter an allocator or semaphore that
