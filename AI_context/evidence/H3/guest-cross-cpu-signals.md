@@ -30,3 +30,19 @@ Use the bootstrap and kernels from patch 0043, then run
 `experiments/run-guest-up.sh --exec-smp-one --h2 online-signal` with the
 opt-in kernel and rebuilt bootstrap paths. Repeat under `taskset -c 0,7`
 and run the ordinary kernel without H2 as the UP control.
+
+## Parked-task migration
+
+The second round-trip test waits until the worker is in `TS_WAIT`,
+updates its affinity with `SetTaskAffinity()`, and wakes it with
+`Signal()`. A single task alternates between CPU 0 and CPU 1. It reports
+its CPU after each return from `Wait()`, and the parent checks all 64
+transitions in order. The parent stays on CPU 0. This exercises migration
+from a saved waiting context. Migration of an already running task
+remains open.
+
+The same patch 0043 artifacts passed on the full eligible mask
+(`up.F0dty9`) and with `taskset -c 0,7` (`up.Xgj5VO`). Each run also
+passed the 256 fixed-affinity signal exchanges and boot and shutdown
+checks. The ordinary UP control passed (`up.3Xn9dn`).
+[Retained migration matrix](logs/parked-task-migration.txt)

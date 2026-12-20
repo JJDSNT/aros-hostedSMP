@@ -132,13 +132,14 @@ static BOOL check_secondary_dispatch(void)
     return FALSE;
 }
 
-enum { SIGNAL_ROUNDS = 256 };
+enum { SIGNAL_ROUNDS = 256, MIGRATION_ROUNDS = 64 };
 static struct Task *signal_parent;
 static unsigned int signal_request;
 static unsigned int signal_rounds;
 static ULONG signal_reply;
+static unsigned int signal_cpu;
 
-static void secondary_signal_task(void)
+static void secondary_signal_task(unsigned int rounds)
 {
     BYTE bit = AllocSignal(-1);
     if (bit < 0 || KrnGetCPUNumber() != 1) {
@@ -149,9 +150,10 @@ static void secondary_signal_task(void)
 
     ULONG request = 1UL << bit;
     __atomic_store_n(&signal_request, (unsigned int)request, __ATOMIC_RELEASE);
-    for (unsigned int round = 1; round <= SIGNAL_ROUNDS; round++) {
-        if (!(Wait(request) & request) || KrnGetCPUNumber() != 1)
+    for (unsigned int round = 1; round <= rounds; round++) {
+        if (!(Wait(request) & request))
             break;
+        __atomic_store_n(&signal_cpu, KrnGetCPUNumber(), __ATOMIC_RELAXED);
         __atomic_store_n(&signal_rounds, round, __ATOMIC_RELEASE);
         Signal(signal_parent, signal_reply);
     }
@@ -159,52 +161,69 @@ static void secondary_signal_task(void)
     Wait(0);
 }
 
-static BOOL check_cross_cpu_signals(void)
+static BOOL wait_for_park(struct Task *task)
+{
+    for (unsigned int tick = 0; tick < 100; tick++) {
+        if (__atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT)
+            return TRUE;
+        Delay(1);
+    }
+    return FALSE;
+}
+
+static BOOL check_cross_cpu_signals(BOOL migrate)
 {
     BYTE reply = AllocSignal(-1);
     if (reply < 0)
         return FALSE;
     void *mask = KrnAllocCPUMask();
-    if (!mask) {
+    void *destination = migrate ? KrnAllocCPUMask() : NULL;
+    if (!mask || (migrate && !destination)) {
+        KrnFreeCPUMask(mask);
+        KrnFreeCPUMask(destination);
         FreeSignal(reply);
         return FALSE;
     }
 
     signal_parent = FindTask(NULL);
     signal_reply = 1UL << reply;
+    __atomic_store_n(&signal_request, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&signal_rounds, 0, __ATOMIC_RELAXED);
+    unsigned int rounds = migrate ? MIGRATION_ROUNDS : SIGNAL_ROUNDS;
     KrnGetCPUMask(1, mask);
     struct Task *task = NewCreateTask(TASKTAG_NAME, "Hosted cross-CPU signals",
         TASKTAG_PC, secondary_signal_task, TASKTAG_STACKSIZE, 65536,
-        TASKTAG_AFFINITY, mask, TAG_DONE);
+        TASKTAG_AFFINITY, mask, TASKTAG_ARG1, rounds, TAG_DONE);
     if (!task) {
+        KrnFreeCPUMask(destination);
         FreeSignal(reply);
         return FALSE;
     }
 
-    unsigned int request = 0;
-    for (unsigned int tick = 0; tick < 100; tick++) {
-        request = __atomic_load_n(&signal_request, __ATOMIC_ACQUIRE);
-        if (request && __atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT)
-            break;
-        Delay(1);
-    }
-
-    BOOL passed = request && request != ~0U &&
-        __atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT;
-    for (unsigned int round = 1; passed && round <= SIGNAL_ROUNDS; round++) {
+    BOOL parked = wait_for_park(task);
+    unsigned int request = __atomic_load_n(&signal_request, __ATOMIC_ACQUIRE);
+    BOOL passed = parked && request && request != ~0U;
+    for (unsigned int round = 1; passed && round <= rounds; round++) {
+        unsigned int cpu = migrate ? (round + 1) % 2 : 1;
+        if (migrate) {
+            KrnClearCPUMask(destination);
+            KrnGetCPUMask(cpu, destination);
+            if (!wait_for_park(task) || !SetTaskAffinity(task, destination)) {
+                passed = FALSE;
+                break;
+            }
+        }
         Signal(task, request);
         passed = (Wait(signal_reply) & signal_reply) && KrnGetCPUNumber() == 0 &&
-            __atomic_load_n(&signal_rounds, __ATOMIC_ACQUIRE) == round;
+            __atomic_load_n(&signal_rounds, __ATOMIC_ACQUIRE) == round &&
+            __atomic_load_n(&signal_cpu, __ATOMIC_RELAXED) == cpu;
     }
-    for (unsigned int tick = 0; tick < 100; tick++) {
-        if (__atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT) {
-            RemTask(task);
-            FreeSignal(reply);
-            return passed;
-        }
-        Delay(1);
-    }
-    return FALSE;
+    KrnFreeCPUMask(destination);
+    if (!wait_for_park(task))
+        return FALSE;
+    RemTask(task);
+    FreeSignal(reply);
+    return passed;
 }
 
 int main(int argc, char **argv)
@@ -243,12 +262,20 @@ int main(int argc, char **argv)
             if (!check_secondary_dispatch())
                 return RETURN_FAIL;
             puts("PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup");
-            if (!check_cross_cpu_signals()) {
+            if (!check_cross_cpu_signals(FALSE)) {
                 printf("FAIL: cross-CPU Wait/Signal stopped after %u round trips\n",
                        __atomic_load_n(&signal_rounds, __ATOMIC_ACQUIRE));
                 return RETURN_FAIL;
             }
             printf("PASS: cross-CPU Wait/Signal completed %u round trips\n", SIGNAL_ROUNDS);
+            if (!check_cross_cpu_signals(TRUE)) {
+                printf("FAIL: parked-task migration stopped at round %u on CPU %u\n",
+                       __atomic_load_n(&signal_rounds, __ATOMIC_ACQUIRE),
+                       __atomic_load_n(&signal_cpu, __ATOMIC_RELAXED));
+                return RETURN_FAIL;
+            }
+            printf("PASS: parked Exec task migrated %u times between CPUs 0 and 1\n",
+                   MIGRATION_ROUNDS);
         }
     } else if (expected == 1) {
         void *mask = KrnAllocCPUMask();

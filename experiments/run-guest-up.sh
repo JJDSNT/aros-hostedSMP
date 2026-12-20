@@ -248,6 +248,7 @@ if [[ -n $smp ]]; then
         grep -Fx '[SMP] Exec scheduler active on two online CPUs' "$run/serial.log"
         grep -Fx 'PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup' "$out/positive.log"
         grep -Fx 'PASS: cross-CPU Wait/Signal completed 256 round trips' "$out/positive.log"
+        grep -Fx 'PASS: parked Exec task migrated 64 times between CPUs 0 and 1' "$out/positive.log"
         expected_boot_cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
         grep -Fx "[SMP] online placement Linux CPUs $expected_boot_cpu and $expected_host_cpu" "$run/serial.log"
     else
