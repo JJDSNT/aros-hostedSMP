@@ -207,6 +207,13 @@ if [[ -n $smp ]]; then
         if [[ $h2 == signal ]]; then
             grep -Fx '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"
             grep -Fx '[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context' "$run/serial.log"
+            if (( eligible > 1 )); then
+                grep -Fx '[SMP] CPU 0 and CPU 1 bootstrap tasks overlapped on distinct Linux CPUs' "$run/serial.log"
+                expected_boot_cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+                grep -Fx "[SMP] overlap placement Linux CPUs $expected_boot_cpu and $expected_host_cpu; boot affinity restored" "$run/serial.log"
+            elif grep -Fxq '[SMP] CPU 0 and CPU 1 bootstrap tasks overlapped on distinct Linux CPUs' "$run/serial.log"; then
+                exit 1
+            fi
         elif grep -Fxq '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"; then
             exit 1
         fi

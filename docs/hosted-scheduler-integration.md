@@ -100,8 +100,13 @@ Initial dispatch should keep guest tasks pinned to their assigned CPU.
 The startup diagnostic uses one-shot Linux thread CPU timers to switch
 between two non-yielding bootstrap tasks on CPU 1 and verify a restored
 XMM15 and errno value. Persistent dispatch must arm its timer for the
-selected task. Keep the existing global guest timer on the boot CPU. Only
-then place one eligible compute task on each CPU and verify overlap.
+selected task. Keep the existing global guest timer on the boot CPU. During
+the diagnostic, a prepared CPU 0 task makes progress concurrently with
+the preempting CPU 1 tasks on distinct Linux CPUs. The boot thread's
+original Linux affinity is restored before startup continues.
+
+Once both CPUs are online, place one ordinary compute task on each CPU
+and verify overlap and preemption on both.
 Keep native services and calls into the host on their current owner
 until their locking and thread-local behavior have been audited.
 

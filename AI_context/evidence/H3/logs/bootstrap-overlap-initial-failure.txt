@@ -1,0 +1,21 @@
+[Bootstrap] RAM memory block allocated: 0x41ec0000 - 0x51ec0000 (268435456 bytes)
+[Bootstrap] Entering kernel at 0x407b4000...
+[KRN] Protecting host process stack (0x00007ffdd1264e40 - 0x00007ffdd126ee40)
+[SMP] available host logical CPUs=8
+[H1] local cpu=1 supervisor=0
+[H1] cpu=1 parked; host errno and signal mask checked
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[H2] shared IPI queue capacity=8
+[H3] x86 spinlock atomics verified across both CPUs
+[H3] shared kernel spinlock APIs enforced cross-CPU exclusion
+[H3] directed IPI cancellation dropped only the matching request
+[H3] reschedule IPI marked only the selected secondary CPU
+[SMP] overlap boot task check failed: task=0 supe[H3] reschervisor=0 cpu=0
+dule signal captured the secondary Exec task context
+[H3] IPI return deferred a forbidden switch and preserved the frame
+[SMP] CPU 1 thread timer expired its Exec quantum
+[SMP] overlap placement Linux CPUs 0 and 1; boot affinity restored
+[SMP] no overlap observed: ready=1 boot progress=0 peer=1
+[H2] experimental IPI startup failed
+[H2] directed IPIs ran on both alternate stacks
+[H1] cpu=1 joined; alternate stack released

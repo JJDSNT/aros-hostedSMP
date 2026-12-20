@@ -1,0 +1,35 @@
+469e11ae27f0d66407bd41d998261298aefbd57b7841e16bc6f1ef0e4cec2cc8  /tmp/aros-hostedsmp-smp-build-codex/bin/linux-x86_64-smp/AROS/boot/linux-smp/kernel
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.N7RnSz
+0
+count=1 cpu=0 expected=1
+[SMP] Exec scheduler affinity active on one online CPU
+[SMP] Exec context switch uses the boot CPU alternate stack
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=1, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=1 cpu=0 expected=2
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.Zr6nIH
+0
+count=1 cpu=0 expected=1
+[SMP] Exec scheduler affinity active on one online CPU
+[SMP] Exec context switch uses the boot CPU alternate stack
+[SMP] hosted idle has no current Exec task
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=1, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=1 cpu=0 expected=2
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+accepted
+04c5309802895e12d8b9160daf13f89fc903e1a3521d326ee3c1182c57183e69  /tmp/aros-hostedsmp-h0-codex/up.Zr6nIH/upper/out/render-one/sphere.png
+accepted
+e829481bae59038580263eb89972b9f78e7cfc6245b85b1628451f8909016c7d  /tmp/aros-hostedsmp-h0-codex/up.Zr6nIH/upper/out/render-two/sphere.png
+C-Ray: one and two local workers produced matching 128x128 PNG image data
+Incompatible bootstrap run directory: /tmp/aros-hostedsmp-h0-codex/up.BSHZ9I
+[SMP] bootstrap does not provide a scheduler signal stack

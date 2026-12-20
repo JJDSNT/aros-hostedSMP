@@ -11,3 +11,8 @@ checkpoints, artifact hashes and steps that rebuild each guest.
 - [Secondary preemption serial output](secondary-preemption-serial.txt)
 - [Opt-in boot and C-Ray controls](secondary-preemption-smp-regressions.txt)
 - [Uniprocessor boot controls](secondary-preemption-up-regressions.txt)
+- [Bootstrap overlap initial failure](bootstrap-overlap-initial-failure.txt)
+- [Bootstrap overlap matrix](bootstrap-overlap-diagnostics.txt)
+- [Sparse-mask overlap serial output](bootstrap-overlap-sparse-serial.txt)
+- [Bootstrap overlap opt-in regressions](bootstrap-overlap-smp-regressions.txt)
+- [Bootstrap overlap uniprocessor regressions](bootstrap-overlap-up-regressions.txt)
