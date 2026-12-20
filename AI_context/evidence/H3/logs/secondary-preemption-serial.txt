@@ -1,0 +1,37 @@
+[Bootstrap] RAM memory block allocated: 0x400fa000 - 0x500fa000 (268435456 bytes)
+[Bootstrap] Entering kernel at 0x500fa000...
+[KRN] Protecting host process stack (0x00007ffe8873f3c0 - 0x00007ffe887493c0)
+[SMP] available host logical CPUs=8
+[H1] local cpu=1 supervisor=0
+[H1] cpu=1 parked; host errno and signal mask checked
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[H2] shared IPI queue capacity=8
+[H3] x86 spinlock atomics verified across both CPUs
+[H3] shared kernel spinlock APIs enforced cross-CPU exclusion
+[H3] directed IPI cancellation dropped only the matching request
+[H3] reschedule IPI marked only the selected secondary CPU
+[H3] reschedule signal captured the secondary Exec task context
+[H3] IPI return deferred a forbidden switch and preserved the frame
+[SMP] CPU 1 thread timer expired its Exec quantum
+[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context
+[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] enabling guest interrupts kept host device signals blocked on CPU 1
+[H3] secondary bootstrap used its ETask-owned CPU mask
+[H3] kernel CPU-mask API passed bootstrap and selector checks
+[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0
+[H3] secondary entered its Exec bootstrap outside the IPI handler
+[H3] secondary called CPU 0 from its Exec bootstrap stack
+[H3] secondary bootstrap owned its write spinlock
+[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved
+[H3] bootstrap handoff preserved the bidirectional IPI endpoint
+[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0
+[H3] kernel supervisor depth verified on both CPUs
+[H2] shared IPI queue: synchronous call rejected after close
+[SMP] Exec scheduler affinity active on one online CPU
+[SMP] Exec context switch uses the boot CPU alternate stack
+[H3] shared x86 scheduler dispatched an Exec task on CPU 0
+[H3] Exec dispatch uses the host thread CPU clock
+Xlib:  extension "XFree86-VidModeExtension" missing on display ":99".
+[H2] directed IPIs ran on both alternate stacks
+[H1] cpu=1 joined; alternate stack released

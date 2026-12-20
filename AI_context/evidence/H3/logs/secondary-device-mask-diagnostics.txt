@@ -1,0 +1,119 @@
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.b3Wdha
+0
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] available host logical CPUs=8
+[H2] shared IPI queue capacity=8
+[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0
+[H2] shared IPI queue: synchronous call rejected after close
+[H3] directed IPI cancellation dropped only the matching request
+[H3] reschedule IPI marked only the selected secondary CPU
+[H3] kernel supervisor depth verified on both CPUs
+[H3] Exec dispatch uses the host thread CPU clock
+[H3] x86 spinlock atomics verified across both CPUs
+[H3] shared kernel spinlock APIs enforced cross-CPU exclusion
+[H3] secondary entered its Exec bootstrap outside the IPI handler
+[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0
+[H3] kernel CPU-mask API passed bootstrap and selector checks
+[H3] secondary bootstrap used its ETask-owned CPU mask
+[H3] secondary called CPU 0 from its Exec bootstrap stack
+[H3] secondary bootstrap owned its write spinlock
+[H3] bootstrap handoff preserved the bidirectional IPI endpoint
+[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved
+[H3] shared x86 scheduler dispatched an Exec task on CPU 0
+[H2] directed IPIs ran on both alternate stacks
+[H3] reschedule signal captured the secondary Exec task context
+[H3] IPI return deferred a forbidden switch and preserved the frame
+[H1] cpu=1 joined; alternate stack released
+count=1 cpu=0 expected=1
+[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] enabling guest interrupts kept host device signals blocked on CPU 1
+[SMP] Exec scheduler affinity active on one online CPU
+[SMP] Exec context switch uses the boot CPU alternate stack
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=1, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=1 cpu=0 expected=2
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.nqU9Jz
+0
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] available host logical CPUs=8
+[H2] shared IPI queue capacity=8
+[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0
+[H2] shared IPI queue: synchronous call rejected after close
+[H3] directed IPI cancellation dropped only the matching request
+[H3] reschedule IPI marked only the selected secondary CPU
+[H3] kernel supervisor depth verified on both CPUs
+[H3] Exec dispatch uses the host thread CPU clock
+[H3] x86 spinlock atomics verified across both CPUs
+[H3] shared kernel spinlock APIs enforced cross-CPU exclusion
+[H3] secondary entered its Exec bootstrap outside the IPI handler
+[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0
+[H3] kernel CPU-mask API passed bootstrap and selector checks
+[H3] secondary bootstrap used its ETask-owned CPU mask
+[H3] secondary called CPU 0 from its Exec bootstrap stack
+[H3] secondary bootstrap owned its write spinlock
+[H3] bootstrap handoff preserved the bidirectional IPI endpoint
+[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved
+[H3] shared x86 scheduler dispatched an Exec task on CPU 0
+[H1] cpu=1 joined; alternate stack released
+count=1 cpu=0 expected=1
+[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] enabling guest interrupts kept host device signals blocked on CPU 1
+[SMP] Exec scheduler affinity active on one online CPU
+[SMP] Exec context switch uses the boot CPU alternate stack
+[SMP] hosted idle has no current Exec task
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=1, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=1 cpu=0 expected=2
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.2xS0xZ
+0
+[SMP] secondary guest CPU 1 pinned to Linux CPU 7
+[SMP] available host logical CPUs=2
+[H2] shared IPI queue capacity=2
+[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0
+[H2] shared IPI queue: synchronous call rejected after close
+[H3] directed IPI cancellation dropped only the matching request
+[H3] reschedule IPI marked only the selected secondary CPU
+[H3] kernel supervisor depth verified on both CPUs
+[H3] Exec dispatch uses the host thread CPU clock
+[H3] x86 spinlock atomics verified across both CPUs
+[H3] shared kernel spinlock APIs enforced cross-CPU exclusion
+[H3] secondary entered its Exec bootstrap outside the IPI handler
+[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0
+[H3] kernel CPU-mask API passed bootstrap and selector checks
+[H3] secondary bootstrap used its ETask-owned CPU mask
+[H3] secondary called CPU 0 from its Exec bootstrap stack
+[H3] secondary bootstrap owned its write spinlock
+[H3] bootstrap handoff preserved the bidirectional IPI endpoint
+[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved
+[H3] shared x86 scheduler dispatched an Exec task on CPU 0
+[H2] directed IPIs ran on both alternate stacks
+[H3] reschedule signal captured the secondary Exec task context
+[H3] IPI return deferred a forbidden switch and preserved the frame
+[H1] cpu=1 joined; alternate stack released
+count=1 cpu=0 expected=1
+[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] enabling guest interrupts kept host device signals blocked on CPU 1
+[SMP] Exec scheduler affinity active on one online CPU
+[SMP] Exec context switch uses the boot CPU alternate stack
+[SMP] hosted idle has no current Exec task
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=1, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=1 cpu=0 expected=2
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted

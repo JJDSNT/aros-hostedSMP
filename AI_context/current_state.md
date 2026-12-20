@@ -4,7 +4,7 @@
 
 | Milestone | Status | Evidence still required |
 | --- | --- | --- |
-| Admit CPU 1 to the Exec scheduler | In progress | Two pinned Exec tasks overlap on distinct Linux CPUs and each vCPU preempts. |
+| Admit CPU 1 to the Exec scheduler | In progress | CPU 1 preempted two bootstrap tasks. Persistent admission and overlap of ordinary tasks on distinct Linux CPUs remain open. |
 | Qualify two-CPU Exec and hosted services | Pending | Cross-CPU task and signal lifecycle, locking, hosted timers and drivers pass. |
 | Match the Linux process's eligible CPU count | Pending | The scheduler exposes and uses the full eligible count, including sparse Linux masks. |
 | Qualify applications and regressions | Pending | Per-CPU load, a distributed C-Ray render and the ordinary UP regression suite pass. |
@@ -174,3 +174,7 @@ research and development staging repository for Linux hosted SMP.
   uses the Linux thread CPU clock to expire CPU 1's private Exec slice
   during bounded startup. Periodic scheduling of ordinary tasks and
   a persistent online CPU remain pending.
+- [Secondary preemption](evidence/H3/guest-secondary-preemption.md)
+  exercises two timer-driven task switches on CPU 1 and checks that
+  the first task resumes with its XMM15 and errno restored. The
+  [retained logs](evidence/H3/logs/README.md) are stored in git.

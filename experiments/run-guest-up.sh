@@ -206,6 +206,7 @@ if [[ -n $smp ]]; then
         grep -Fx '[SMP] enabling guest interrupts kept host device signals blocked on CPU 1' "$run/serial.log"
         if [[ $h2 == signal ]]; then
             grep -Fx '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"
+            grep -Fx '[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context' "$run/serial.log"
         elif grep -Fxq '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"; then
             exit 1
         fi

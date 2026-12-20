@@ -97,10 +97,10 @@ The idle loop waits for work with no current task. Remote eviction still
 needs its own handoff before a reaper on another CPU can free a task.
 
 Initial dispatch should keep guest tasks pinned to their assigned CPU.
-The startup diagnostic expires CPU 1's private slice with a one-shot
-Linux thread CPU timer. Persistent dispatch must arm the timer for
-the selected task and exercise it with two non-yielding compute tasks
-on one CPU. Keep the existing global guest timer on the boot CPU. Only
+The startup diagnostic uses one-shot Linux thread CPU timers to switch
+between two non-yielding bootstrap tasks on CPU 1 and verify a restored
+XMM15 and errno value. Persistent dispatch must arm its timer for the
+selected task. Keep the existing global guest timer on the boot CPU. Only
 then place one eligible compute task on each CPU and verify overlap.
 Keep native services and calls into the host on their current owner
 until their locking and thread-local behavior have been audited.
