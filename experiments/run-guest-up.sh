@@ -199,6 +199,7 @@ grep -Fx 'count=1 cpu=0 expected=1' "$out/positive.log"
 if [[ -n $smp ]]; then
     grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
     grep -Fx '[SMP] Exec context switch uses the boot CPU alternate stack' "$run/serial.log"
+    grep -Fx '[SMP] hosted idle has no current Exec task' "$run/serial.log"
     grep -Fx 'PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs' "$out/positive.log"
 else
     grep -Fx 'PASS: CPU affinity allocation is disabled after startup' "$out/positive.log"

@@ -1,0 +1,142 @@
+diff --git a/arch/all-unix/kernel/kernel_intr.c b/arch/all-unix/kernel/kernel_intr.c
+index c10d7e5e8712fc697a6b757a16ff723a8cfd7aec..33082895137cad18b8c454f4da588ac9b1eed591 100644
+--- a/arch/all-unix/kernel/kernel_intr.c
++++ b/arch/all-unix/kernel/kernel_intr.c
+@@ -48,7 +48,10 @@ void core_ExitInterrupt(regs_t *regs)
+             /* Run task scheduling sequence */
+             if (core_Schedule())
+             {
+-                cpu_Switch(regs);
++#if defined(__AROSEXEC_SMP__)
++                if (GET_THIS_TASK)
++#endif
++                    cpu_Switch(regs);
+                 cpu_Dispatch(regs);
+             }
+         }
+@@ -86,6 +89,15 @@ void core_SysCall(int sig, regs_t *regs)
+ 
+     krnRunIRQHandlers(KernelBase, sig);
+ 
++#if defined(__AROSEXEC_SMP__)
++    /* An idle dispatch may already be waiting in the outer signal frame. */
++    if (!task)
++    {
++        SUPERVISOR_LEAVE;
++        return;
++    }
++#endif
++
+     switch(task->tc_State)
+     {
+     /* A running task needs to be put into TaskReady list first. It's SC_SCHEDULE. */
+diff --git a/rom/exec/signal.c b/rom/exec/signal.c
+index f9a853751cc6e008ec8f7ee0cd5f87312bfce9e0..c5eaefe17cdf1959aacbffd11b7f8c60a4b17646 100644
+--- a/rom/exec/signal.c
++++ b/rom/exec/signal.c
+@@ -334,8 +334,8 @@ void Exec_SignalSlow(struct Task *task, ULONG signalSet, struct ExecBase *SysBas
+                 krnSysCallReschedTask(task, TS_READY);
+             }
+ 
+-            /* Has it a higher priority than the running task? */
+-            if ((targetPri > thisTask->tc_Node.ln_Pri) && (thisTask->tc_State == TS_RUN))
++            /* An idle CPU checks TaskReady on return from the interrupt. */
++            if (thisTask && targetPri > thisTask->tc_Node.ln_Pri && thisTask->tc_State == TS_RUN)
+             {
+                 D(bug("[Exec] %s: Task has higher priority ...\n", __func__);)
+                 /*
+diff --git a/rom/kernel/kernel_scheduler.c b/rom/kernel/kernel_scheduler.c
+index 4ce6608ce0f1c7bc257e0d6f60010f1611e64483..69bf680b20de6511a5fe7dfe4c2e4173bd055326 100644
+--- a/rom/kernel/kernel_scheduler.c
++++ b/rom/kernel/kernel_scheduler.c
+@@ -218,6 +218,9 @@ static void hosted_stack_alert(struct Task *task, struct ExecBase *base)
+ #define KRN_SCHED_CPU_IN_MASK KrnCPUInMask
+ /* Unix returns to its signal wait when no eligible task is ready. */
+ #define KRN_SCHED_NO_REUSE_OUTGOING
++#if defined(__AROSEXEC_SMP__)
++#define KRN_SCHED_RELEASE_OUTGOING
++#endif
+ #include <kernel_x86_scheduler.inc>
+ #undef core_Schedule
+ #undef core_Switch
+@@ -267,6 +270,12 @@ struct Task *core_Dispatch(void)
+     {
+         idle_reported = TRUE;
+         nbug("[H3] shared x86 scheduler returned to hosted idle\n");
++#if defined(__AROSEXEC_SMP__)
++        if (!GET_THIS_TASK)
++            nbug("[SMP] hosted idle has no current Exec task\n");
++        else
++            nbug("[SMP] hosted idle retained a current Exec task\n");
++#endif
+     }
+     return task;
+ }
+diff --git a/rom/kernel/kernel_x86_scheduler.inc b/rom/kernel/kernel_x86_scheduler.inc
+index 43910d14e50eb902057964d9a9e1d34f64257372..712526440670f34fb86750f241a66388dab3a9c0 100644
+--- a/rom/kernel/kernel_x86_scheduler.inc
++++ b/rom/kernel/kernel_x86_scheduler.inc
+@@ -239,6 +239,11 @@ void core_Switch(void)
+ 
+     task->tc_IDNestCnt = IDNESTCOUNT_GET;
+ 
++#ifdef KRN_SCHED_RELEASE_OUTGOING
++    /* End CPU ownership before making the saved task available to other CPUs. */
++    SET_THIS_TASK_LOCKED(NULL);
++#endif
++
+     if (newState == TS_READY)
+     {
+ #if !defined(__AROSEXEC_SMP__)
+@@ -296,14 +301,21 @@ void core_Switch(void)
+ #endif
+ 
+     if (showAlert)
++#ifdef KRN_SCHED_RELEASE_OUTGOING
++        /* Its bounds were logged while it was owned. Use the system alert. */
++        Exec_StackProbe(NULL, SysBase);
++#else
+         Exec_StackProbe(task, SysBase);
++#endif
+ }
+ 
+ /* Dispatch a "new" ready task on this cpu */
+ struct Task *core_Dispatch(void)
+ {
+     struct Task *newtask;
++#ifndef KRN_SCHED_NO_REUSE_OUTGOING
+     struct Task *task = GET_THIS_TASK;
++#endif
+     BOOL fromReady = FALSE;
+ #if defined(__AROSEXEC_SMP__) || (DEBUG > 0)
+     cpuid_t cpuNo = KrnGetCPUNumber();
+@@ -318,9 +330,11 @@ struct Task *core_Dispatch(void)
+      * and other CPUs send their requests for it here, so they are told
+      * where "here" is before they can see TS_RUN.
+      */
++#ifndef KRN_SCHED_NO_REUSE_OUTGOING
+     /* An evicted task is not looked at again: its memory may be gone */
+     if (FLAG_SCHEDEVICT_ISSET)
+         task = NULL;
++#endif
+ 
+     KrnSpinLock(&PrivExecBase(SysBase)->TaskRunningSpinLock, NULL,
+                 SPINLOCK_MODE_WRITE);
+@@ -432,14 +446,14 @@ struct Task *core_Dispatch(void)
+         }
+         else if (
+ #if defined(__AROSEXEC_SMP__)
+-            (task->tc_State == TS_TOMBSTONED ) ||
++            (newtask->tc_State == TS_TOMBSTONED) ||
+ #endif
+-            (task->tc_State == TS_REMOVED))
++            (newtask->tc_State == TS_REMOVED))
+         {
+ #if defined(__AROSEXEC_SMP__) || (DEBUG > 0)
+             // The task is on its way out ...
+             bug("[Kernel:%03u]" DEBUGCOLOR_SET " %s: --> Dispatching finalizing/tombstoned task?" DEBUGCOLOR_RESET "\n", cpuNo, __func__);
+-            bug("[Kernel:%03u]" DEBUGCOLOR_SET " %s: --> Task @ 0x%p '%s', state %08X" DEBUGCOLOR_RESET "\n", cpuNo, __func__, task, task->tc_Node.ln_Name, newtask->tc_State);
++            bug("[Kernel:%03u]" DEBUGCOLOR_SET " %s: --> Task @ 0x%p '%s', state %08X" DEBUGCOLOR_RESET "\n", cpuNo, __func__, newtask, newtask->tc_Node.ln_Name, newtask->tc_State);
+ #endif
+         }
+ 

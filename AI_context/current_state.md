@@ -136,3 +136,7 @@ research and development staging repository for Linux hosted SMP.
   delivers the interrupted frame after the outermost signal drain. The
   H2 guest verifies it while CPU 1 uses its Exec bootstrap stack. The
   four remaining milestones are recorded in the [roadmap](../docs/roadmap.md#remaining-milestones).
+- [Outgoing task ownership](evidence/H3/guest-scheduler-task-release.md)
+  clears the hosted SMP current-task reference before publishing the
+  task to a shared list. Idle dispatch works without that reference.
+  Cross-CPU task reuse and remote eviction still need validation.

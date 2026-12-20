@@ -90,10 +90,11 @@ Save the entire outgoing guest context and CPU-local errno before
 publishing it as ready. The outgoing Linux signal frame stays on its
 own guarded per-CPU stack. When a task becomes eligible for another
 CPU, the first CPU must also be done reading its TCB and old stack.
-Review the fallback in `core_Dispatch`, which still references the
-previous task after `core_Switch` has published its state. A retiring
-task needs either an explicit retained reference through that interval
-or a handoff contract that ends all such reads before publication.
+Hosted SMP clears its CPU-local current-task slot under the running-list
+lock before publishing the outgoing task. The hosted dispatcher does
+not reuse the outgoing task when the ready queue has no eligible entry.
+The idle loop waits for work with no current task. Remote eviction still
+needs its own handoff before a reaper on another CPU can free a task.
 
 Initial dispatch should keep guest tasks pinned to their assigned CPU.
 Exercise the per-thread quantum with two non-yielding compute tasks on
