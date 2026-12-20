@@ -137,8 +137,9 @@ its slot and removes the task before returning to the host worker.
 This bounded lifetime exercises the ownership transition before exposing
 CPU 1 through the public CPU API. [Guest evidence](../AI_context/evidence/H3/guest-secondary-task-running.md)
 
-Persistent admission must publish the online count only after CPU 1 can
-receive a directed scheduler interrupt with a live Exec frame. The
-shared scheduler also needs the hosted CPU number through
-`KrnGetCPUNumber()` for affinity and ETask ownership. The startup
-diagnostic uses the private transport ID while the public count is one.
+The public kernel queries follow the bounded startup admission. The
+diagnostic publishes the online count after installing the bootstrap on
+TaskRunning and withdraws it before release. Persistent admission must
+also let CPU 1 receive a directed scheduler interrupt with a live Exec
+frame. Its dispatch and idle paths must keep process-directed timer
+and I/O signals on CPU 0 when restoring host signal masks.

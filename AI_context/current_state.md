@@ -161,3 +161,8 @@ research and development staging repository for Linux hosted SMP.
   during the bounded startup diagnostic. CPU 0 observes CPU 1 ownership
   and verifies removal before freeing the task. CPU 1 still needs a
   persistent online lifetime and an independent quantum.
+- [Scheduler CPU identity and count](evidence/H3/guest-scheduler-cpu-count.md)
+  connects the public kernel queries to bounded scheduler admission.
+  Both CPUs observed count 2 during the startup diagnostic and CPU 0
+  observed count 1 after withdrawal. The runtime milestone still needs
+  preemptible tasks on two CPUs and persistent admission.

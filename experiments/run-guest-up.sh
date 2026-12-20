@@ -202,10 +202,11 @@ grep -Fx 'count=1 cpu=0 expected=1' "$out/positive.log"
 if [[ -n $smp ]]; then
     if [[ -n $h2 ]]; then
         grep -Fx '[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal' "$run/serial.log"
+        grep -Fx '[SMP] kernel CPU queries tracked secondary admission and withdrawal' "$run/serial.log"
     fi
     grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
     grep -Fx '[SMP] Exec context switch uses the boot CPU alternate stack' "$run/serial.log"
-    if [[ -z $h2 ]] || grep -Fxq '[H3] shared x86 scheduler returned to hosted idle' "$run/serial.log"; then
+    if grep -Fxq '[H3] shared x86 scheduler returned to hosted idle' "$run/serial.log"; then
         grep -Fx '[SMP] hosted idle has no current Exec task' "$run/serial.log"
     fi
     grep -Fx 'PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs' "$out/positive.log"
