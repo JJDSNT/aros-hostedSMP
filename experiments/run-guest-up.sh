@@ -183,6 +183,9 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H3] shared x86 scheduler dispatched an Exec task on CPU 0' "$run/serial.log"
     if [[ $h2 == signal ]]; then
         grep -Fx '[H2] directed IPIs ran on both alternate stacks' "$run/serial.log"
+        grep -Fx '[H3] reschedule signal captured the secondary Exec task context' "$run/serial.log"
+    elif grep -Fxq '[H3] reschedule signal captured the secondary Exec task context' "$run/serial.log"; then
+        exit 1
     fi
     grep -Fx '[H1] cpu=1 joined; alternate stack released' "$run/serial.log"
 elif [[ $h1 == park ]]; then

@@ -119,9 +119,10 @@ off the task stack during scheduler publication. The updated bootstrap is
 required for this variant. The ordinary path still uses the optional H2
 stack setup. See the [guest switch check](../AI_context/evidence/H3/guest-scheduler-signal-stack.md).
 
-The Linux signal IPI trampoline currently discards the interrupted
-`ucontext_t` and restores the interrupted thread's errno after draining
-the queue. The scheduler return needs both the context and ownership of
-the final errno value. Only the outermost signal return on an admitted
-CPU can consume the switch request. Startup polling and pipe drains
-have no interrupted task frame and leave the request pending.
+The Linux directed IPI trampoline supplies the interrupted `ucontext_t`
+at the outermost signal return, after the queue drain has restored the
+interrupted task's errno. The diagnostic verifies the interrupted stack
+pointer while CPU 1 runs its bootstrap task. Scheduler admission still
+needs to connect that boundary to dispatch and give it ownership of the
+final errno value. Startup polling and pipe drains leave the switch
+request pending because they have no interrupted task frame.

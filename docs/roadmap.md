@@ -10,6 +10,31 @@ the shared x86 scheduler and checked the secondary's private Exec state
 in a separate diagnostic. Its decisive check is concurrent task dispatch.
 The owner controls gate acceptance.
 
+## Remaining milestones
+
+1. **Bring CPU 1 into the Exec scheduler.** Admit its bootstrap task,
+   consume a remote reschedule request with the interrupted task context,
+   and provide a CPU-local scheduling quantum. Confirm that two pinned
+   Exec tasks overlap on distinct Linux CPUs and that each vCPU preempts.
+2. **Qualify Exec and hosted services on two CPUs.** Exercise cross-CPU
+   Wait/Signal, affinity, migration, task removal and lock contention.
+   Check the global timer, hosted drivers and Linux call boundaries under
+   concurrent guest execution.
+3. **Match the host's eligible CPU count.** Start one scheduler-visible
+   vCPU per logical CPU available to the Linux process at boot. Assign
+   dense guest IDs even for sparse Linux affinity masks. Verify counts
+   and active scheduling with one, two and more eligible CPUs where
+   available, including the full allocation.
+4. **Qualify applications and regressions.** Show per-CPU load in SysMon
+   or an equivalent monitor. Run C-Ray with multiple workers, verify the
+   rendered output and confirm work runs across vCPUs. Repeat the normal
+   hosted uniprocessor boot and its regression checks.
+
+Completion requires the guest to expose and use the same number of
+logical CPUs available to the Linux process at boot.
+
+## Review gates
+
 | Gate | Deliverable | Acceptance evidence |
 |---|---|---|
 | H0 | Pinned single-CPU baseline, dependency/source audit, opt-in build proposal, host feasibility experiments | Reproducible normal hosted build/boot and existing tests; compare native SMP reference; demonstrate host primitive behavior (not AROS SMP); record host/kernel/glibc/compiler and blockers. |

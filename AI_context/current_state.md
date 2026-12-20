@@ -132,3 +132,7 @@ research and development staging repository for Linux hosted SMP.
   gives the opt-in boot CPU a guarded private stack for signal-driven
   context switches before tasks can be published to another CPU. The
   checkpoint still admits only CPU 0 to the scheduler.
+- [Directed IPI return context](evidence/H3/guest-ipi-return-context.md)
+  delivers the interrupted frame after the outermost signal drain. The
+  H2 guest verifies it while CPU 1 uses its Exec bootstrap stack. The
+  four remaining milestones are recorded in the [roadmap](../docs/roadmap.md#remaining-milestones).
