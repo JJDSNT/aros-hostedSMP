@@ -1,0 +1,211 @@
+diff --git a/arch/all-unix/bootstrap/h1_worker.c b/arch/all-unix/bootstrap/h1_worker.c
+index 61c704c5a5f148213a786b02edfba4a8b9b6823a..effc1fac3151282cea3b213d0554bd4e6f507605 100644
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -18,6 +18,7 @@
+ #include <sys/mman.h>
+ #include <sys/syscall.h>
+ #include <threads.h>
++#include <time.h>
+ #include <unistd.h>
+ 
+ #include "hostinterface.h"
+@@ -36,6 +37,9 @@ struct H1CPU
+     int *host_errno;
+     stack_t alternate;
+     struct HostedExecState exec;
++    int quantum_timer;
++    volatile sig_atomic_t quantum_cookie;
++    _Atomic(void (*)(void)) quantum_expire;
+ };
+ 
+ struct H1Ready
+@@ -184,8 +188,11 @@ static void drain_on_cpu(void)
+ static void h2_signal(int signo, siginfo_t *info, void *context)
+ {
+     char marker;
+-    if (!ipi_participant || signo != ipi_signal || info->si_code != SI_TKILL ||
+-        info->si_pid != ipi_process)
++    if (!ipi_participant || signo != ipi_signal)
++        return;
++
++    int timer = info->si_code == SI_TIMER;
++    if (!timer && (info->si_code != SI_TKILL || info->si_pid != ipi_process))
+         return;
+ 
+     struct H1CPU *cpu = local_cpu();
+@@ -194,12 +201,68 @@ static void h2_signal(int signo, siginfo_t *info, void *context)
+     if (address < start || address - start >= cpu->alternate.ss_size)
+         _exit(EXIT_FAILURE);
+ 
+-    atomic_fetch_or_explicit(&ipi_signal_served, 1U << cpu->number, memory_order_relaxed);
+-    drain_on_cpu();
++    if (timer)
++    {
++        void (*expire)(void) = atomic_load_explicit(&cpu->quantum_expire, memory_order_acquire);
++        if (!expire || info->si_value.sival_int != cpu->quantum_cookie)
++            return;
++        int saved_errno = *cpu->host_errno;
++        expire();
++        *cpu->host_errno = saved_errno;
++    }
++    else
++    {
++        atomic_fetch_or_explicit(&ipi_signal_served, 1U << cpu->number, memory_order_relaxed);
++        drain_on_cpu();
++    }
+     if (ipi_return && cpu->supervisor_depth == 0)
+         ipi_return(context);
+ }
+ 
++static int h2_arm_quantum(unsigned int ns, void (*expire)(void))
++{
++    if (!ipi_participant || ns == 0 || !expire)
++        return 0;
++
++    struct H1CPU *cpu = local_cpu();
++    if (!cpu->number || !atomic_is_lock_free(&cpu->quantum_expire) ||
++        atomic_load_explicit(&cpu->quantum_expire, memory_order_relaxed) ||
++        cpu->quantum_cookie == INT_MAX)
++        return 0;
++
++    struct sigevent event = {
++        .sigev_notify = SIGEV_THREAD_ID,
++        .sigev_signo = ipi_signal,
++        .sigev_value.sival_int = ++cpu->quantum_cookie,
++        ._sigev_un._tid = (pid_t)syscall(SYS_gettid),
++    };
++    const struct itimerspec quantum = {
++        .it_value = { .tv_sec = ns / 1000000000U, .tv_nsec = ns % 1000000000U },
++    };
++
++    /* Raw Linux timer IDs avoid a bootstrap dependency on librt. */
++    if (syscall(SYS_timer_create, CLOCK_THREAD_CPUTIME_ID, &event, &cpu->quantum_timer) != 0)
++        return 0;
++    atomic_store_explicit(&cpu->quantum_expire, expire, memory_order_release);
++    if (syscall(SYS_timer_settime, cpu->quantum_timer, 0, &quantum, NULL) == 0)
++        return 1;
++
++    atomic_store_explicit(&cpu->quantum_expire, NULL, memory_order_release);
++    if (syscall(SYS_timer_delete, cpu->quantum_timer) != 0)
++        _Exit(EXIT_FAILURE);
++    return 0;
++}
++
++static int h2_disarm_quantum(void)
++{
++    struct H1CPU *cpu = local_cpu();
++    if (!atomic_exchange_explicit(&cpu->quantum_expire, NULL, memory_order_acq_rel))
++        return 0;
++    if (syscall(SYS_timer_delete, cpu->quantum_timer) != 0)
++        _Exit(EXIT_FAILURE);
++    return 1;
++}
++
+ static int install_ipi_signal(void)
+ {
+     struct sigaction action = { .sa_sigaction = h2_signal,
+@@ -723,5 +786,7 @@ const struct HostedIPI Host_H2_IPI =
+     .finish_secondary = h2_finish_secondary,
+     .run_secondary = h2_run_secondary,
+     .start_with_return = h2_start_with_return,
++    .arm_quantum = h2_arm_quantum,
++    .disarm_quantum = h2_disarm_quantum,
+ };
+ #endif
+diff --git a/arch/all-unix/bootstrap/hostinterface.c b/arch/all-unix/bootstrap/hostinterface.c
+index 9476b88062d94e00a6c3f4c6c820e7620e3201b4..5b05af8e37bc96e5182191201ed961e11b9ed160 100644
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -61,7 +61,7 @@ static struct HostInterface _HostIFace =
+ {
+     AROS_ARCHITECTURE,
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_IPI_RETURN_VERSION,
++    HOSTINTERFACE_QUANTUM_VERSION,
+ #else
+     HOSTINTERFACE_VERSION,
+ #endif
+diff --git a/arch/all-unix/kernel/hostinterface.h b/arch/all-unix/kernel/hostinterface.h
+index da85c754d771abc4578e6893ba7633019e255f83..3d339d291f2dc3637e045f0476af4510e56e0864 100644
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -15,6 +15,7 @@
+ #define HOSTINTERFACE_LIVE_HANDOFF_VERSION 15
+ #define HOSTINTERFACE_SCHED_STACK_VERSION 16
+ #define HOSTINTERFACE_IPI_RETURN_VERSION 17
++#define HOSTINTERFACE_QUANTUM_VERSION 18
+ 
+ struct HostedExecState;
+ 
+@@ -41,6 +42,8 @@ struct HostedIPI
+     int (*install_boot_stack)(void);
+     /* Called after the directed signal drain has restored interrupted errno. */
+     int (*start_with_return)(void (*drain)(void), void (*on_return)(void *));
++    int (*arm_quantum)(unsigned int ns, void (*expire)(void));
++    int (*disarm_quantum)(void);
+ };
+ 
+ struct HostInterface
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index ee863d460546c6672688e7441ea7dd9948940de0..72d9bad676ee678e29688e0ac5852a73b44b6570 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -769,6 +769,41 @@ AROS_UFH3(IPTR, hosted_check_running,
+ }
+ #endif
+ 
++#if defined(__AROSEXEC_SMP__)
++static void hosted_quantum_expired(void)
++{
++    SCHEDELAPSED_SET(0);
++    FLAG_SCHEDQUANTUM_SET;
++    FLAG_SCHEDSWITCH_SET;
++}
++
++static BOOL hosted_check_quantum(void)
++{
++    SCHEDELAPSED_SET(1);
++    int armed = hosted_ipi->arm_quantum(5000000, hosted_quantum_expired);
++    AROS_HOST_BARRIER
++    if (!armed)
++    {
++        SCHEDELAPSED_SET(0);
++        return FALSE;
++    }
++
++    ULONG observed = 0;
++    for (ULONG spin = 0; spin < 10000000 && !observed; spin++)
++    {
++        asm volatile("pause" ::: "memory");
++        observed = !!FLAG_SCHEDQUANTUM_ISSET;
++    }
++    int stopped = hosted_ipi->disarm_quantum();
++    AROS_HOST_BARRIER
++    BOOL expired = observed && FLAG_SCHEDSWITCH_ISSET && !SCHEDELAPSED_GET;
++    FLAG_SCHEDQUANTUM_CLEAR;
++    FLAG_SCHEDSWITCH_CLEAR;
++    SCHEDELAPSED_SET(0);
++    return stopped && expired;
++}
++#endif
++
+ static void hosted_bootstrap_entry(struct HostedExecCheck *check)
+ {
+     struct KernelBase *KernelBase = getKernelBase();
+@@ -820,6 +855,15 @@ static void hosted_bootstrap_entry(struct HostedExecCheck *check)
+ 
+     if (check->live && hosted_test_signal_return && !hosted_check_signal_return(task))
+         return;
++#if defined(__AROSEXEC_SMP__)
++    if (check->live && hosted_test_signal_return &&
++        HostIFace->Version >= HOSTINTERFACE_QUANTUM_VERSION)
++    {
++        if (!hosted_check_quantum())
++            return;
++        nbug("[SMP] CPU 1 thread timer expired its Exec quantum\n");
++    }
++#endif
+ 
+     if (check->live)
+     {

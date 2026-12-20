@@ -170,3 +170,7 @@ research and development staging repository for Linux hosted SMP.
   keeps the hosted timer and UnixIO signals blocked on CPU 1 when
   guest interrupts are enabled. Context restore and idle use the same
   policy, with secondary runtime validation still pending.
+- [Secondary quantum timer](evidence/H3/guest-secondary-quantum.md)
+  uses the Linux thread CPU clock to expire CPU 1's private Exec slice
+  during bounded startup. Periodic scheduling of ordinary tasks and
+  a persistent online CPU remain pending.

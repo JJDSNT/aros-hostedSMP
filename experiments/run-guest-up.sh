@@ -204,6 +204,11 @@ if [[ -n $smp ]]; then
         grep -Fx '[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal' "$run/serial.log"
         grep -Fx '[SMP] kernel CPU queries tracked secondary admission and withdrawal' "$run/serial.log"
         grep -Fx '[SMP] enabling guest interrupts kept host device signals blocked on CPU 1' "$run/serial.log"
+        if [[ $h2 == signal ]]; then
+            grep -Fx '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"
+        elif grep -Fxq '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"; then
+            exit 1
+        fi
     fi
     grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
     grep -Fx '[SMP] Exec context switch uses the boot CPU alternate stack' "$run/serial.log"
