@@ -182,3 +182,7 @@ research and development staging repository for Linux hosted SMP.
   CPU 0's progress from an executing CPU 1 task while the two threads
   are pinned to distinct Linux CPUs. The single-host-CPU control keeps
   the task switches and excludes distinct-CPU overlap.
+- [Dispatch-owned quantum](evidence/H3/guest-dispatch-quantum.md) moves
+  timer setup from the peer task into secondary dispatch. The opt-in
+  build has a durable directory so a restart only discards temporary
+  overlays and unarchived logs.

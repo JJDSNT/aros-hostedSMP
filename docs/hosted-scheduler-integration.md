@@ -99,8 +99,9 @@ needs its own handoff before a reaper on another CPU can free a task.
 Initial dispatch should keep guest tasks pinned to their assigned CPU.
 The startup diagnostic uses one-shot Linux thread CPU timers to switch
 between two non-yielding bootstrap tasks on CPU 1 and verify a restored
-XMM15 and errno value. Persistent dispatch must arm its timer for the
-selected task. Keep the existing global guest timer on the boot CPU. During
+XMM15 and errno value. Dispatch arms the timer for the selected
+secondary task and switching out cancels it. The global guest timer stays
+on the boot CPU. During
 the diagnostic, a prepared CPU 0 task makes progress concurrently with
 the preempting CPU 1 tasks on distinct Linux CPUs. The boot thread's
 original Linux affinity is restored before startup continues.

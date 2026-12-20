@@ -16,3 +16,4 @@ checkpoints, artifact hashes and steps that rebuild each guest.
 - [Sparse-mask overlap serial output](bootstrap-overlap-sparse-serial.txt)
 - [Bootstrap overlap opt-in regressions](bootstrap-overlap-smp-regressions.txt)
 - [Bootstrap overlap uniprocessor regressions](bootstrap-overlap-up-regressions.txt)
+- [Dispatch-owned quantum guest matrix](dispatch-quantum-matrix.txt)
