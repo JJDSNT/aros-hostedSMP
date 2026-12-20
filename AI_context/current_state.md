@@ -5,7 +5,7 @@
 | Milestone | Status | Evidence still required |
 | --- | --- | --- |
 | Admit CPU 1 to the Exec scheduler | Validated on Linux hosted x86_64 | Two CPUs remained online after DOS startup. Ordinary tasks preempted on both CPUs and overlapped on distinct Linux CPUs. [Evidence](evidence/H3/guest-online-secondary.md) |
-| Qualify two-CPU Exec and hosted services | Pending | Cross-CPU task and signal lifecycle, locking, hosted timers and drivers pass. |
+| Qualify two-CPU Exec and hosted services | In progress | [Cross-CPU Wait/Signal](evidence/H3/guest-cross-cpu-signals.md) passed. Task migration, remote running-task removal, lock contention and hosted service stress remain open. |
 | Match the Linux process's eligible CPU count | Pending | The scheduler exposes and uses the full eligible count, including sparse Linux masks. |
 | Qualify applications and regressions | Pending | Per-CPU load, a distributed C-Ray render and the ordinary UP regression suite pass. |
 

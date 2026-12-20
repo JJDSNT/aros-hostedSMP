@@ -22,3 +22,4 @@ checkpoints, artifact hashes and steps that rebuild each guest.
 - [Persistent two-CPU matrix](online-secondary-matrix.txt)
 - [Persistent preemption and CPU identity controls](online-secondary-cpu-identity.txt)
 - [Persistent sparse-mask serial output](online-secondary-sparse-serial.txt)
+- [Two-vCPU Wait and Signal matrix](cross-cpu-signals.txt)

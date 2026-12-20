@@ -132,6 +132,81 @@ static BOOL check_secondary_dispatch(void)
     return FALSE;
 }
 
+enum { SIGNAL_ROUNDS = 256 };
+static struct Task *signal_parent;
+static unsigned int signal_request;
+static unsigned int signal_rounds;
+static ULONG signal_reply;
+
+static void secondary_signal_task(void)
+{
+    BYTE bit = AllocSignal(-1);
+    if (bit < 0 || KrnGetCPUNumber() != 1) {
+        __atomic_store_n(&signal_request, ~0U, __ATOMIC_RELEASE);
+        Wait(0);
+        return;
+    }
+
+    ULONG request = 1UL << bit;
+    __atomic_store_n(&signal_request, (unsigned int)request, __ATOMIC_RELEASE);
+    for (unsigned int round = 1; round <= SIGNAL_ROUNDS; round++) {
+        if (!(Wait(request) & request) || KrnGetCPUNumber() != 1)
+            break;
+        __atomic_store_n(&signal_rounds, round, __ATOMIC_RELEASE);
+        Signal(signal_parent, signal_reply);
+    }
+    FreeSignal(bit);
+    Wait(0);
+}
+
+static BOOL check_cross_cpu_signals(void)
+{
+    BYTE reply = AllocSignal(-1);
+    if (reply < 0)
+        return FALSE;
+    void *mask = KrnAllocCPUMask();
+    if (!mask) {
+        FreeSignal(reply);
+        return FALSE;
+    }
+
+    signal_parent = FindTask(NULL);
+    signal_reply = 1UL << reply;
+    KrnGetCPUMask(1, mask);
+    struct Task *task = NewCreateTask(TASKTAG_NAME, "Hosted cross-CPU signals",
+        TASKTAG_PC, secondary_signal_task, TASKTAG_STACKSIZE, 65536,
+        TASKTAG_AFFINITY, mask, TAG_DONE);
+    if (!task) {
+        FreeSignal(reply);
+        return FALSE;
+    }
+
+    unsigned int request = 0;
+    for (unsigned int tick = 0; tick < 100; tick++) {
+        request = __atomic_load_n(&signal_request, __ATOMIC_ACQUIRE);
+        if (request && __atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT)
+            break;
+        Delay(1);
+    }
+
+    BOOL passed = request && request != ~0U &&
+        __atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT;
+    for (unsigned int round = 1; passed && round <= SIGNAL_ROUNDS; round++) {
+        Signal(task, request);
+        passed = (Wait(signal_reply) & signal_reply) && KrnGetCPUNumber() == 0 &&
+            __atomic_load_n(&signal_rounds, __ATOMIC_ACQUIRE) == round;
+    }
+    for (unsigned int tick = 0; tick < 100; tick++) {
+        if (__atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT) {
+            RemTask(task);
+            FreeSignal(reply);
+            return passed;
+        }
+        Delay(1);
+    }
+    return FALSE;
+}
+
 int main(int argc, char **argv)
 {
     unsigned int expected = 1;
@@ -168,6 +243,12 @@ int main(int argc, char **argv)
             if (!check_secondary_dispatch())
                 return RETURN_FAIL;
             puts("PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup");
+            if (!check_cross_cpu_signals()) {
+                printf("FAIL: cross-CPU Wait/Signal stopped after %u round trips\n",
+                       __atomic_load_n(&signal_rounds, __ATOMIC_ACQUIRE));
+                return RETURN_FAIL;
+            }
+            printf("PASS: cross-CPU Wait/Signal completed %u round trips\n", SIGNAL_ROUNDS);
         }
     } else if (expected == 1) {
         void *mask = KrnAllocCPUMask();
