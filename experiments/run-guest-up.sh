@@ -22,13 +22,13 @@ while [[ $# -gt 0 ]]; do
         --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
         --scene:?*) scene=$(realpath -e -- "$2") ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one | --h1 park|fail-startup | --h2 queue|signal] [--c-ray PATH --scene PATH]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--h1 park|fail-startup | --h2 queue|signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
     shift 2
 done
-if [[ -n $h1 && -n $h2 || -n $smp && -n $h1$h2 ]]; then
+if [[ -n $h1 && -n $h2$smp ]]; then
     exit 2
 fi
 if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
@@ -168,7 +168,9 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H3] directed IPI cancellation dropped only the matching request' "$run/serial.log"
     grep -Fx '[H3] reschedule IPI marked only the selected secondary CPU' "$run/serial.log"
     grep -Fx '[H3] kernel supervisor depth verified on both CPUs' "$run/serial.log"
-    grep -Fx '[H3] Exec syscall uses the boot CPU alternate stack' "$run/serial.log"
+    if [[ -z $smp ]]; then
+        grep -Fx '[H3] Exec syscall uses the boot CPU alternate stack' "$run/serial.log"
+    fi
     grep -Fx '[H3] Exec dispatch uses the host thread CPU clock' "$run/serial.log"
     grep -Fx '[H3] x86 spinlock atomics verified across both CPUs' "$run/serial.log"
     grep -Fx '[H3] shared kernel spinlock APIs enforced cross-CPU exclusion' "$run/serial.log"
@@ -198,9 +200,14 @@ elif grep -Eq '\[H[12]\]' "$run/serial.log"; then
 fi
 grep -Fx 'count=1 cpu=0 expected=1' "$out/positive.log"
 if [[ -n $smp ]]; then
+    if [[ -n $h2 ]]; then
+        grep -Fx '[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal' "$run/serial.log"
+    fi
     grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
     grep -Fx '[SMP] Exec context switch uses the boot CPU alternate stack' "$run/serial.log"
-    grep -Fx '[SMP] hosted idle has no current Exec task' "$run/serial.log"
+    if [[ -z $h2 ]] || grep -Fxq '[H3] shared x86 scheduler returned to hosted idle' "$run/serial.log"; then
+        grep -Fx '[SMP] hosted idle has no current Exec task' "$run/serial.log"
+    fi
     grep -Fx 'PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs' "$out/positive.log"
 else
     grep -Fx 'PASS: CPU affinity allocation is disabled after startup' "$out/positive.log"

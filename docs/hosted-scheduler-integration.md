@@ -129,3 +129,16 @@ diagnostic checks that a forbidden switch leaves the request pending and
 preserves the interrupted frame. Startup polling and pipe drains have
 no interrupted task frame. CPU 1 still requires persistent scheduler
 admission before it can dispatch ordinary tasks.
+
+The opt-in startup diagnostic places its bootstrap task on TaskRunning
+under the shared running-list lock. CPU 0 checks membership and ETask
+ownership while CPU 1 runs on the prepared guest stack. CPU 1 clears
+its slot and removes the task before returning to the host worker.
+This bounded lifetime exercises the ownership transition before exposing
+CPU 1 through the public CPU API. [Guest evidence](../AI_context/evidence/H3/guest-secondary-task-running.md)
+
+Persistent admission must publish the online count only after CPU 1 can
+receive a directed scheduler interrupt with a live Exec frame. The
+shared scheduler also needs the hosted CPU number through
+`KrnGetCPUNumber()` for affinity and ETask ownership. The startup
+diagnostic uses the private transport ID while the public count is one.

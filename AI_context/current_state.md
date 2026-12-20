@@ -156,3 +156,8 @@ research and development staging repository for Linux hosted SMP.
   shares the interrupt reschedule decision with the directed IPI path.
   Startup diagnostics remain outside the scheduler and exercise the
   deferral while task switching is disabled.
+- [Secondary TaskRunning ownership](evidence/H3/guest-secondary-task-running.md)
+  publishes the bootstrap task in the opt-in SMP build's running list
+  during the bounded startup diagnostic. CPU 0 observes CPU 1 ownership
+  and verifies removal before freeing the task. CPU 1 still needs a
+  persistent online lifetime and an independent quantum.
