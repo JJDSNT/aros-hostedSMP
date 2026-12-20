@@ -186,3 +186,7 @@ research and development staging repository for Linux hosted SMP.
   timer setup from the peer task into secondary dispatch. The opt-in
   build has a durable directory so a restart only discards temporary
   overlays and unarchived logs.
+- [Runtime directed IPI](evidence/H3/guest-runtime-ipi.md) retains the
+  directed transport through DOS startup and verifies a round trip
+  from an ordinary guest command to the parked secondary. CPU 1 still
+  needs a persistent scheduler loop before it can run ordinary tasks.

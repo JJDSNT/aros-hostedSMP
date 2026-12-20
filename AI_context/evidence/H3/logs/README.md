@@ -17,3 +17,5 @@ checkpoints, artifact hashes and steps that rebuild each guest.
 - [Bootstrap overlap opt-in regressions](bootstrap-overlap-smp-regressions.txt)
 - [Bootstrap overlap uniprocessor regressions](bootstrap-overlap-up-regressions.txt)
 - [Dispatch-owned quantum guest matrix](dispatch-quantum-matrix.txt)
+- [Post-bootstrap IPI and opt-in controls](runtime-ipi-smp.txt)
+- [Post-bootstrap IPI ordinary-kernel regressions](runtime-ipi-up.txt)

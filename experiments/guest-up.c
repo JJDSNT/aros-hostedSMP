@@ -42,7 +42,8 @@ static BOOL check_scheduler_affinity(void)
 int main(int argc, char **argv)
 {
     unsigned int expected = 1;
-    BOOL smp = argc == 2 && strcmp(argv[1], "expect-smp-one") == 0;
+    BOOL runtime_ipi = argc == 2 && strcmp(argv[1], "expect-runtime-ipi") == 0;
+    BOOL smp = runtime_ipi || (argc == 2 && strcmp(argv[1], "expect-smp-one") == 0);
     if (argc == 2 && strcmp(argv[1], "expect-two") == 0)
         expected = 2;
     else if (argc != 1 && !smp)
@@ -63,6 +64,10 @@ int main(int argc, char **argv)
         if (!check_scheduler_affinity())
             return RETURN_FAIL;
         puts("PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs");
+        if (runtime_ipi) {
+            KrnScheduleCPU((void *)TASKAFFINITY_ALL_BUT_SELF);
+            Delay(10);
+        }
     } else if (expected == 1) {
         void *mask = KrnAllocCPUMask();
         if (mask) {

@@ -18,17 +18,20 @@ while [[ $# -gt 0 ]]; do
         --kernel:?*) kernel=$(realpath -e -- "$2") ;;
         --bootstrap:?*) bootstrap=$(realpath -e -- "$2") ;;
         --h1:park|--h1:fail-startup) h1=$2 ;;
-        --h2:queue|--h2:signal) h2=$2 ;;
+        --h2:queue|--h2:signal|--h2:runtime-signal) h2=$2 ;;
         --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
         --scene:?*) scene=$(realpath -e -- "$2") ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--h1 park|fail-startup | --h2 queue|signal] [--c-ray PATH --scene PATH]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
     shift 2
 done
 if [[ -n $h1 && -n $h2$smp ]]; then
+    exit 2
+fi
+if [[ $h2 == runtime-signal && -z $smp ]]; then
     exit 2
 fi
 if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
@@ -108,7 +111,11 @@ cat > S/h0-up <<'STARTUP'
 FailAt 21
 Version >SYS:out/version.log
 STARTUP
-printf 'C:h0-up%s >SYS:out/positive.log\n' "${smp:+ expect-smp-one}" >> S/h0-up
+if [[ $h2 == runtime-signal ]]; then
+    printf 'C:h0-up expect-runtime-ipi >SYS:out/positive.log\n' >> S/h0-up
+else
+    printf 'C:h0-up%s >SYS:out/positive.log\n' "${smp:+ expect-smp-one}" >> S/h0-up
+fi
 cat >> S/h0-up <<'STARTUP'
 If NOT WARN
     Echo >SYS:out/positive-status.log accepted
@@ -164,7 +171,11 @@ if [[ -n $h2 ]]; then
     capacity=$((eligible < 2 ? 2 : eligible))
     grep -Fx "[H2] shared IPI queue capacity=$capacity" "$run/serial.log"
     grep -Fx '[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0' "$run/serial.log"
-    grep -Fx '[H2] shared IPI queue: synchronous call rejected after close' "$run/serial.log"
+    if [[ $h2 == runtime-signal ]]; then
+        grep -Fx '[SMP] post-bootstrap directed IPI round trip completed' "$run/serial.log"
+    else
+        grep -Fx '[H2] shared IPI queue: synchronous call rejected after close' "$run/serial.log"
+    fi
     grep -Fx '[H3] directed IPI cancellation dropped only the matching request' "$run/serial.log"
     grep -Fx '[H3] reschedule IPI marked only the selected secondary CPU' "$run/serial.log"
     grep -Fx '[H3] kernel supervisor depth verified on both CPUs' "$run/serial.log"
@@ -183,7 +194,7 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H3] bootstrap handoff preserved the bidirectional IPI endpoint' "$run/serial.log"
     grep -Fx '[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved' "$run/serial.log"
     grep -Fx '[H3] shared x86 scheduler dispatched an Exec task on CPU 0' "$run/serial.log"
-    if [[ $h2 == signal ]]; then
+    if [[ $h2 == *signal ]]; then
         grep -Fx '[H2] directed IPIs ran on both alternate stacks' "$run/serial.log"
         grep -Fx '[H3] reschedule signal captured the secondary Exec task context' "$run/serial.log"
         grep -Fx '[H3] IPI return deferred a forbidden switch and preserved the frame' "$run/serial.log"
@@ -204,7 +215,7 @@ if [[ -n $smp ]]; then
         grep -Fx '[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal' "$run/serial.log"
         grep -Fx '[SMP] kernel CPU queries tracked secondary admission and withdrawal' "$run/serial.log"
         grep -Fx '[SMP] enabling guest interrupts kept host device signals blocked on CPU 1' "$run/serial.log"
-        if [[ $h2 == signal ]]; then
+        if [[ $h2 == *signal ]]; then
             grep -Fx '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"
             grep -Fx '[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context' "$run/serial.log"
             if (( eligible > 1 )); then

@@ -153,3 +153,10 @@ frame. Dispatch, idle and `KrnSti()` preserve the block on secondary
 delivery of the hosted timer and UnixIO signals. The startup diagnostic
 checks the live mask after `KrnSti()`. Persistent dispatch and idle still
 need the same check on CPU 1. [Guest evidence](../AI_context/evidence/H3/guest-secondary-device-signals.md)
+
+The opt-in `runtime-signal` mode keeps the directed IPI endpoint active
+after DOS starts. It verifies a reschedule request and acknowledgment
+between the boot CPU and the parked secondary, then closes admission
+before joining the worker at shutdown. The persistent scheduler still
+needs a secondary context that can dispatch from idle and withdraw
+from the online set at shutdown. [Guest evidence](../AI_context/evidence/H3/guest-runtime-ipi.md)
