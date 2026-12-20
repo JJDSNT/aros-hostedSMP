@@ -1,0 +1,134 @@
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index d737a097a8a301812ae52eb843f3aeaa7174fe80..ee863d460546c6672688e7441ea7dd9948940de0 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -800,6 +800,21 @@ static void hosted_bootstrap_entry(struct HostedExecCheck *check)
+         if (KrnGetCPUNumber() != 1 || KrnGetCPUCount() != 2 ||
+             krnIPICallCPU(&hook, 0, FALSE, 2, args) != 1 || !seen)
+             return;
++
++        /* Verify the actual thread mask after allowing guest interrupts. */
++        struct PlatformData *pd = KernelBase->kb_PlatformData;
++        sigset_t active, required;
++        SIGEMPTYSET(&active);
++        SIGEMPTYSET(&required);
++        KrnSti();
++        if (pd->iface->KRN_SIGMASK(SIG_SETMASK, NULL, &active) != 0)
++            return;
++        required = active;
++        SIGADDSET(&required, SIGALRM);
++        SIGADDSET(&required, SIGVTALRM);
++        SIGADDSET(&required, SIGIO);
++        if (memcmp(&active, &required, sizeof(active)) != 0)
++            return;
+     }
+ #endif
+ 
+@@ -1002,6 +1017,7 @@ static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL li
+     {
+         nbug("[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal\n");
+         nbug("[SMP] kernel CPU queries tracked secondary admission and withdrawal\n");
++        nbug("[SMP] enabling guest interrupts kept host device signals blocked on CPU 1\n");
+     }
+ #endif
+     krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+diff --git a/arch/all-unix/kernel/kernel_cpu.c b/arch/all-unix/kernel/kernel_cpu.c
+index 9abe6b814721a7223ec3326d05514854810d36d1..35f16089de5292b2d1e4b33da2a5584e24d8cd1d 100644
+--- a/arch/all-unix/kernel/kernel_cpu.c
++++ b/arch/all-unix/kernel/kernel_cpu.c
+@@ -58,6 +58,28 @@ BOOL cpu_SetupLocalAccounting(void)
+ }
+ #endif
+ 
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++void core_HostedDeviceSignals(struct PlatformData *pd, sigset_t *mask, BOOL block)
++{
++    if (core_HostedOnlineCPUNumber() == 0)
++        return;
++
++    /* The hosted timer and UnixIO signals are process-directed. */
++    if (block)
++    {
++        SIGADDSET(mask, SIGALRM);
++        SIGADDSET(mask, SIGVTALRM);
++        SIGADDSET(mask, SIGIO);
++    }
++    else
++    {
++        SIGDELSET(mask, SIGALRM);
++        SIGDELSET(mask, SIGVTALRM);
++        SIGDELSET(mask, SIGIO);
++    }
++}
++#endif
++
+ /*
+  * Task exception handler.
+  * Exceptions work in a way similar to MinGW32 port. We can't manipulate stack inside
+@@ -157,6 +179,9 @@ void cpu_Dispatch(regs_t *regs)
+ 
+     /* This macro relies on 'pd' being present */
+     SIGEMPTYSET(&sigs);
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    core_HostedDeviceSignals(pd, &sigs, TRUE);
++#endif
+ 
+     while (!(task = core_Dispatch()))
+     {
+@@ -164,7 +189,11 @@ void cpu_Dispatch(regs_t *regs)
+         KernelBase->kb_PlatformData->iface->sigsuspend(&sigs);
+         AROS_HOST_BARRIER
+ 
+-        if (SysBase->SysFlags & SFF_SoftInt)
++        if (
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++            core_HostedOnlineCPUNumber() == 0 &&
++#endif
++            (SysBase->SysFlags & SFF_SoftInt))
+             core_Cause(INTB_SOFTINT, 1L << INTB_SOFTINT);
+     }
+ 
+@@ -215,4 +244,7 @@ void cpu_DispatchContext(struct Task *task, regs_t *regs, struct PlatformData *p
+     {
+         SC_DISABLE(regs);
+     }
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    core_HostedDeviceSignals(pd, &regs->uc_sigmask, TRUE);
++#endif
+ }
+diff --git a/arch/all-unix/kernel/kernel_intern.h b/arch/all-unix/kernel/kernel_intern.h
+index b19a50a8c8263a842beb3c39a42d110b6bd034d2..a6216876c5bb789cf994484d9f60a0847df19f13 100644
+--- a/arch/all-unix/kernel/kernel_intern.h
++++ b/arch/all-unix/kernel/kernel_intern.h
+@@ -97,6 +97,11 @@ struct PlatformData
+ #endif
+ };
+ 
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++ULONG core_HostedOnlineCPUNumber(void);
++void core_HostedDeviceSignals(struct PlatformData *pd, sigset_t *mask, BOOL block);
++#endif
++
+ struct SignalTranslation
+ {
+     short sig;
+diff --git a/arch/all-unix/kernel/sti.c b/arch/all-unix/kernel/sti.c
+index 227944ed57255ce6ef846391511a867e18619a18..1a42ff70602d9a84e427a5234c4a6308d896b001 100644
+--- a/arch/all-unix/kernel/sti.c
++++ b/arch/all-unix/kernel/sti.c
+@@ -19,7 +19,14 @@ AROS_LH0(void, KrnSti,
+     {
+         if (KernelBase->kb_PlatformData->iface)
+         {
+-            KernelBase->kb_PlatformData->iface->KRN_SIGMASK(SIG_UNBLOCK, &KernelBase->kb_PlatformData->sig_int_mask, NULL);
++            struct PlatformData *pd = KernelBase->kb_PlatformData;
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++            sigset_t mask = pd->sig_int_mask;
++            core_HostedDeviceSignals(pd, &mask, FALSE);
++            pd->iface->KRN_SIGMASK(SIG_UNBLOCK, &mask, NULL);
++#else
++            pd->iface->KRN_SIGMASK(SIG_UNBLOCK, &pd->sig_int_mask, NULL);
++#endif
+             AROS_HOST_BARRIER
+         }
+     }

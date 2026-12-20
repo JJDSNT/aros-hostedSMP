@@ -166,3 +166,7 @@ research and development staging repository for Linux hosted SMP.
   Both CPUs observed count 2 during the startup diagnostic and CPU 0
   observed count 1 after withdrawal. The runtime milestone still needs
   preemptible tasks on two CPUs and persistent admission.
+- [Secondary device signal mask](evidence/H3/guest-secondary-device-signals.md)
+  keeps the hosted timer and UnixIO signals blocked on CPU 1 when
+  guest interrupts are enabled. Context restore and idle use the same
+  policy, with secondary runtime validation still pending.

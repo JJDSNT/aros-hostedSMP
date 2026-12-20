@@ -141,5 +141,7 @@ The public kernel queries follow the bounded startup admission. The
 diagnostic publishes the online count after installing the bootstrap on
 TaskRunning and withdraws it before release. Persistent admission must
 also let CPU 1 receive a directed scheduler interrupt with a live Exec
-frame. Its dispatch and idle paths must keep process-directed timer
-and I/O signals on CPU 0 when restoring host signal masks.
+frame. Dispatch, idle and `KrnSti()` preserve the block on secondary
+delivery of the hosted timer and UnixIO signals. The startup diagnostic
+checks the live mask after `KrnSti()`. Persistent dispatch and idle still
+need the same check on CPU 1. [Guest evidence](../AI_context/evidence/H3/guest-secondary-device-signals.md)
