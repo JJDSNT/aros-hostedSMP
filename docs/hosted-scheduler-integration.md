@@ -102,6 +102,15 @@ before releasing task storage. A two-vCPU guest verifies removal while the
 target is busy inside `Forbid()`, which prevents it from voluntarily yielding.
 See the [remote removal evidence](../AI_context/evidence/H3/guest-remote-task-removal.md).
 
+The Linux hosted SMP path also handles a live task whose new affinity excludes
+its current CPU. The source CPU switches it to `TaskReady` and notifies the
+eligible destinations after publication, so an earlier destination IPI cannot
+be lost while the task still belongs to `TaskRunning`. These additions are
+guarded by `AROS_LINUX_HOSTED_IPI`; the common x86 scheduler and Exec SMP
+contract remain selected by `__AROSEXEC_SMP__`. The guest checks both migration
+directions with a non-yielding task. See the
+[running-task migration evidence](../AI_context/evidence/H3/guest-running-task-migration.md).
+
 Initial dispatch should keep guest tasks pinned to their assigned CPU.
 The startup diagnostic uses one-shot Linux thread CPU timers to switch
 between two non-yielding bootstrap tasks on CPU 1 and verify a restored

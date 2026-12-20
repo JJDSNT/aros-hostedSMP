@@ -1,0 +1,117 @@
+diff --git a/rom/kernel/kernel_x86_scheduler.inc b/rom/kernel/kernel_x86_scheduler.inc
+index 712526440670f34fb86750f241a66388dab3a9c0..1075a6dcf86eeaf5a11e33b1bd8a9b028d43de3e 100644
+--- a/rom/kernel/kernel_x86_scheduler.inc
++++ b/rom/kernel/kernel_x86_scheduler.inc
+@@ -49,6 +49,15 @@ BOOL core_Schedule(void)
+         }
+         else if (!(task->tc_Flags & TF_EXCEPT))
+         {
++#if defined(__AROSEXEC_SMP__) && defined(AROS_LINUX_HOSTED_IPI)
++            if ((task->tc_State == TS_RUN) &&
++                (PrivExecBase(SysBase)->IntFlags & EXECF_CPUAffinity) &&
++                GetIntETask(task) &&
++                !KRN_SCHED_CPU_IN_MASK(cpuNo, GetIntETask(task)->iet_CpuAffinity))
++                corereschedule = TRUE;
++            else
++            {
++#endif
+ #if defined(__AROSEXEC_SMP__)
+             KrnSpinLock(&PrivExecBase(SysBase)->TaskReadySpinLock, NULL,
+                         SPINLOCK_MODE_READ);
+@@ -88,6 +97,9 @@ BOOL core_Schedule(void)
+             }
+ #if defined(__AROSEXEC_SMP__)
+             KrnSpinUnLock(&PrivExecBase(SysBase)->TaskReadySpinLock);
++#endif
++#if defined(__AROSEXEC_SMP__) && defined(AROS_LINUX_HOSTED_IPI)
++            }
+ #endif
+         }
+ 
+@@ -121,6 +133,9 @@ void core_Switch(void)
+     BOOL doSwitch = TRUE;
+ #if defined(__AROSEXEC_SMP__)
+     BOOL park;
++#if defined(AROS_LINUX_HOSTED_IPI)
++    void *migrationAffinity = NULL;
++#endif
+ #endif
+ 
+     DSCHED(bug("[Kernel]" DEBUGFUNCCOLOR_SET " %s()" DEBUGCOLOR_RESET "\n", __func__);)
+@@ -297,7 +312,20 @@ void core_Switch(void)
+     }
+ 
+ #if defined(__AROSEXEC_SMP__)
++#if defined(AROS_LINUX_HOSTED_IPI)
++    /* The destination may have handled SetTaskAffinity()'s first kick
++     * before this task left TaskRunning. Wake it again after publication. */
++    if ((newState == TS_READY) &&
++        (PrivExecBase(SysBase)->IntFlags & EXECF_CPUAffinity) &&
++        GetIntETask(task) &&
++        !KRN_SCHED_CPU_IN_MASK(cpuNo, GetIntETask(task)->iet_CpuAffinity))
++        migrationAffinity = GetIntETask(task)->iet_CpuAffinity;
++    if (migrationAffinity)
++        KrnScheduleCPU(migrationAffinity);
++    KrnSpinUnLock(&PrivExecBase(SysBase)->TaskRunningSpinLock);
++#else
+     KrnSpinUnLock(&PrivExecBase(SysBase)->TaskRunningSpinLock);
++#endif
+ #endif
+ 
+     if (showAlert)
+diff --git a/rom/task/SetTaskAffinity.c b/rom/task/SetTaskAffinity.c
+index 5f38c83518614d2a197df105cd6baf53e71ab3cf..29df8e7e7ba87d0d9656d35f0109bb9c52b8c95b 100644
+--- a/rom/task/SetTaskAffinity.c
++++ b/rom/task/SetTaskAffinity.c
+@@ -69,7 +69,10 @@
+     struct IntETask *iet;
+     APTR cur, fresh = NULL;
+     BOOL any = ((IPTR)affinity == TASKAFFINITY_ANY);
+-    BOOL kick = FALSE;
++    BOOL kickSource = FALSE;
++#if defined(AROS_LINUX_HOSTED_IPI)
++    cpuid_t sourceCPU = 0;
++#endif
+     int i, count;
+ 
+     if (!task)
+@@ -129,7 +132,12 @@
+ 
+     if ((IPTR)cur != TASKAFFINITY_ANY && task->tc_State == TS_RUN &&
+         !KrnCPUInMask(iet->iet_CpuNumber, cur))
+-        kick = TRUE;
++    {
++        kickSource = TRUE;
++#if defined(AROS_LINUX_HOSTED_IPI)
++        sourceCPU = iet->iet_CpuNumber;
++#endif
++    }
+ 
+     EXEC_SPINLOCK_UNLOCK(&iet->iet_TaskLock);
+     Enable();
+@@ -138,8 +146,24 @@
+     if (fresh)
+         KrnFreeCPUMask(fresh);
+ 
+-    if (kick)
++#if defined(AROS_LINUX_HOSTED_IPI)
++    /* A ready task may have no CPU to run it until this new mask is
++     * announced. Kick eligible CPUs for every accepted affinity change. */
++    KrnScheduleCPU(cur);
++    if (kickSource)
++    {
++        void *sourceMask = KrnAllocCPUMask();
++        if (sourceMask)
++        {
++            KrnGetCPUMask(sourceCPU, sourceMask);
++            KrnScheduleCPU(sourceMask);
++            KrnFreeCPUMask(sourceMask);
++        }
++    }
++#else
++    if (kickSource)
+         KrnScheduleCPU(cur);
++#endif
+ 
+     return TRUE;
+ #else

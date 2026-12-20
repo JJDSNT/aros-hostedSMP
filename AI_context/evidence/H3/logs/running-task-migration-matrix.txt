@@ -1,0 +1,117 @@
+d94df5465eaed5cbee28493a4059290e0649b60ac507c75523a9ce8b2952c04e  /home/jaime/aros-build-base-linux-x86_64-codex/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+48010f99487cbf37be74b4942bac69e6d489c4c5ac69490a2c7416568f39b63c  /home/jaime/aros-build-base-linux-x86_64-codex/bin/linux-x86_64/AROS/boot/linux/kernel
+8df8a75b534a1e55c31041063ea29089e0b792dbae12087f572dbbd07c50b42d  /home/jaime/aros-build-hostedsmp-linux-x86_64-codex/bin/linux-x86_64-smp/AROS/boot/linux-smp/kernel
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.IKcLzz
+0
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] available host logical CPUs=8
+[H2] shared IPI queue capacity=2
+[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0
+[SMP] secondary left the scheduler before shutdown
+[H3] directed IPI cancellation dropped only the matching request
+[H3] reschedule IPI marked only the selected secondary CPU
+[H3] kernel supervisor depth verified on both CPUs
+[H3] Exec dispatch uses the host thread CPU clock
+[H3] x86 spinlock atomics verified across both CPUs
+[H3] shared kernel spinlock APIs enforced cross-CPU exclusion
+[H3] secondary entered its Exec bootstrap outside the IPI handler
+[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0
+[H3] kernel CPU-mask API passed bootstrap and selector checks
+[H3] secondary bootstrap used its ETask-owned CPU mask
+[H3] secondary called CPU 0 from its Exec bootstrap stack
+[H3] secondary bootstrap owned its write spinlock
+[H3] bootstrap handoff preserved the bidirectional IPI endpoint
+[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved
+[H3] shared x86 scheduler dispatched an Exec task on CPU 0
+[H2] directed IPIs ran on both alternate stacks
+[H3] reschedule signal captured the secondary Exec task context
+[H3] IPI return deferred a forbidden switch and preserved the frame
+[H1] cpu=1 joined; alternate stack released
+count=2 cpu=0 expected=2
+[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] enabling guest interrupts kept host device signals blocked on CPU 1
+[SMP] CPU 1 thread timer expired its Exec quantum
+[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context
+[SMP] CPU 0 and CPU 1 bootstrap tasks overlapped on distinct Linux CPUs
+[SMP] overlap placement Linux CPUs 0 and 1; boot affinity restored
+[SMP] Exec scheduler active on two online CPUs
+PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup
+PASS: cross-CPU Wait/Signal completed 256 round trips
+PASS: parked Exec task migrated 64 times between CPUs 0 and 1
+PASS: running Exec task migrated between CPUs 1 and 0
+PASS: CPU 0 removed a running CPU 1 task inside Forbid
+[SMP] online placement Linux CPUs 0 and 1
+[SMP] Exec context switch uses the boot CPU alternate stack
+[SMP] hosted idle has no current Exec task
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=2, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=2 cpu=0 expected=3
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.UvqmmR
+0
+[SMP] secondary guest CPU 1 pinned to Linux CPU 7
+[SMP] available host logical CPUs=2
+[H2] shared IPI queue capacity=2
+[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0
+[SMP] secondary left the scheduler before shutdown
+[H3] directed IPI cancellation dropped only the matching request
+[H3] reschedule IPI marked only the selected secondary CPU
+[H3] kernel supervisor depth verified on both CPUs
+[H3] Exec dispatch uses the host thread CPU clock
+[H3] x86 spinlock atomics verified across both CPUs
+[H3] shared kernel spinlock APIs enforced cross-CPU exclusion
+[H3] secondary entered its Exec bootstrap outside the IPI handler
+[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0
+[H3] kernel CPU-mask API passed bootstrap and selector checks
+[H3] secondary bootstrap used its ETask-owned CPU mask
+[H3] secondary called CPU 0 from its Exec bootstrap stack
+[H3] secondary bootstrap owned its write spinlock
+[H3] bootstrap handoff preserved the bidirectional IPI endpoint
+[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved
+[H3] shared x86 scheduler dispatched an Exec task on CPU 0
+[H2] directed IPIs ran on both alternate stacks
+[H3] reschedule signal captured the secondary Exec task context
+[H3] IPI return deferred a forbidden switch and preserved the frame
+[H1] cpu=1 joined; alternate stack released
+count=2 cpu=0 expected=2
+[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] enabling guest interrupts kept host device signals blocked on CPU 1
+[SMP] CPU 1 thread timer expired its Exec quantum
+[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context
+[SMP] CPU 0 and CPU 1 bootstrap tasks overlapped on distinct Linux CPUs
+[SMP] overlap placement Linux CPUs 0 and 7; boot affinity restored
+[SMP] Exec scheduler active on two online CPUs
+PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup
+PASS: cross-CPU Wait/Signal completed 256 round trips
+PASS: parked Exec task migrated 64 times between CPUs 0 and 1
+PASS: running Exec task migrated between CPUs 1 and 0
+PASS: CPU 0 removed a running CPU 1 task inside Forbid
+[SMP] online placement Linux CPUs 0 and 7
+[SMP] Exec context switch uses the boot CPU alternate stack
+[SMP] hosted idle has no current Exec task
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=2, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=2 cpu=0 expected=3
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+Run directory: /tmp/aros-hostedsmp-h0-codex/up.SbxKBB
+0
+count=1 cpu=0 expected=1
+PASS: CPU affinity allocation is disabled after startup
+PASS: spinlock operations remain inert after startup
+processor.resource count=1, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=1 cpu=0 expected=2
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted

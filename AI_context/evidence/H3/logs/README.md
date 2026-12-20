@@ -27,3 +27,6 @@ checkpoints, artifact hashes and steps that rebuild each guest.
 - [Remote removal of a running Exec task matrix](remote-task-removal-matrix.txt)
 - [Remote eviction SMP kernel build](remote-task-removal-smp-build.txt.gz)
 - [Remote eviction UP kernel build](remote-task-removal-up-build.txt.gz)
+- [Running-task migration matrix](running-task-migration-matrix.txt)
+- [Running-task migration SMP kernel build](running-task-migration-smp-build.txt.gz)
+- [Running-task migration UP kernel build](running-task-migration-up-build.txt.gz)

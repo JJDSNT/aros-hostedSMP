@@ -264,6 +264,74 @@ static BOOL check_remote_removal(void)
     return FALSE;
 }
 
+static unsigned int live_migration_stop;
+static unsigned int live_migration_cpu;
+static unsigned int live_migration_progress;
+
+static void live_migration_target(void)
+{
+    for (;;) {
+        unsigned int cpu = KrnGetCPUNumber();
+        __atomic_store_n(&live_migration_cpu, cpu, __ATOMIC_RELEASE);
+        __atomic_add_fetch(&live_migration_progress, 1, __ATOMIC_RELEASE);
+        if (__atomic_load_n(&live_migration_stop, __ATOMIC_ACQUIRE))
+            break;
+    }
+    Wait(0);
+}
+
+static BOOL wait_for_live_migration(unsigned int cpu, unsigned int previous)
+{
+    for (unsigned int tick = 0; tick < 100; tick++) {
+        if (__atomic_load_n(&live_migration_progress, __ATOMIC_ACQUIRE) > previous &&
+            __atomic_load_n(&live_migration_cpu, __ATOMIC_ACQUIRE) == cpu)
+            return TRUE;
+        Delay(1);
+    }
+    return FALSE;
+}
+
+static BOOL check_running_task_migration(void)
+{
+    void *initial = KrnAllocCPUMask();
+    void *destination = KrnAllocCPUMask();
+    if (!initial || !destination) {
+        KrnFreeCPUMask(initial);
+        KrnFreeCPUMask(destination);
+        return FALSE;
+    }
+    KrnGetCPUMask(1, initial);
+    __atomic_store_n(&live_migration_stop, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&live_migration_progress, 0, __ATOMIC_RELAXED);
+    struct Task *task = NewCreateTask(TASKTAG_NAME, "Hosted running migration",
+        TASKTAG_PC, live_migration_target, TASKTAG_STACKSIZE, 65536,
+        TASKTAG_AFFINITY, initial, TAG_DONE);
+    if (!task) {
+        KrnFreeCPUMask(initial);
+        KrnFreeCPUMask(destination);
+        return FALSE;
+    }
+
+    BOOL passed = wait_for_live_migration(1, 0);
+    unsigned int previous = __atomic_load_n(&live_migration_progress, __ATOMIC_ACQUIRE);
+    KrnClearCPUMask(destination);
+    KrnGetCPUMask(0, destination);
+    passed = passed && SetTaskAffinity(task, destination) &&
+        wait_for_live_migration(0, previous);
+    previous = __atomic_load_n(&live_migration_progress, __ATOMIC_ACQUIRE);
+    KrnClearCPUMask(destination);
+    KrnGetCPUMask(1, destination);
+    passed = passed && SetTaskAffinity(task, destination) &&
+        wait_for_live_migration(1, previous);
+
+    __atomic_store_n(&live_migration_stop, 1, __ATOMIC_RELEASE);
+    if (!wait_for_park(task))
+        passed = FALSE;
+    RemTask(task);
+    KrnFreeCPUMask(destination);
+    return passed;
+}
+
 int main(int argc, char **argv)
 {
     unsigned int expected = 1;
@@ -314,6 +382,13 @@ int main(int argc, char **argv)
             }
             printf("PASS: parked Exec task migrated %u times between CPUs 0 and 1\n",
                    MIGRATION_ROUNDS);
+            if (!check_running_task_migration()) {
+                printf("FAIL: running-task migration stopped at CPU %u after %u observations\n",
+                       __atomic_load_n(&live_migration_cpu, __ATOMIC_ACQUIRE),
+                       __atomic_load_n(&live_migration_progress, __ATOMIC_ACQUIRE));
+                return RETURN_FAIL;
+            }
+            puts("PASS: running Exec task migrated between CPUs 1 and 0");
             if (!check_remote_removal())
                 return RETURN_FAIL;
             puts("PASS: CPU 0 removed a running CPU 1 task inside Forbid");
