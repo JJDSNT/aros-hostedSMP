@@ -1,5 +1,17 @@
 # Current state — aros-hostedSMP
 
+## Completion tracker
+
+| Milestone | Status | Evidence still required |
+| --- | --- | --- |
+| Admit CPU 1 to the Exec scheduler | In progress | Two pinned Exec tasks overlap on distinct Linux CPUs and each vCPU preempts. |
+| Qualify two-CPU Exec and hosted services | Pending | Cross-CPU task and signal lifecycle, locking, hosted timers and drivers pass. |
+| Match the Linux process's eligible CPU count | Pending | The scheduler exposes and uses the full eligible count, including sparse Linux masks. |
+| Qualify applications and regressions | Pending | Per-CPU load, a distributed C-Ray render and the ordinary UP regression suite pass. |
+
+See the [roadmap](../docs/roadmap.md#remaining-milestones) for the four
+milestones and the acceptance criteria.
+
 2026-12-17: project initialized at the owner's request as an independent
 research and development staging repository for Linux hosted SMP.
 
@@ -140,3 +152,7 @@ research and development staging repository for Linux hosted SMP.
   clears the hosted SMP current-task reference before publishing the
   task to a shared list. Idle dispatch works without that reference.
   Cross-CPU task reuse and remote eviction still need validation.
+- [IPI scheduler return](evidence/H3/guest-ipi-scheduler-return.md)
+  shares the interrupt reschedule decision with the directed IPI path.
+  Startup diagnostics remain outside the scheduler and exercise the
+  deferral while task switching is disabled.

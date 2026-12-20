@@ -122,8 +122,10 @@ stack setup. See the [guest switch check](../AI_context/evidence/H3/guest-schedu
 
 The Linux directed IPI trampoline supplies the interrupted `ucontext_t`
 at the outermost signal return, after the queue drain has restored the
-interrupted task's errno. The diagnostic verifies the interrupted stack
-pointer while CPU 1 runs its bootstrap task. Scheduler admission still
-needs to connect that boundary to dispatch and give it ownership of the
-final errno value. Startup polling and pipe drains leave the switch
-request pending because they have no interrupted task frame.
+interrupted task's errno. The directed path shares the normal interrupt
+reschedule decision without dispatching global soft interrupts. It
+requires a scheduler-owned CPU and a current task. During startup the
+diagnostic checks that a forbidden switch leaves the request pending and
+preserves the interrupted frame. Startup polling and pipe drains have
+no interrupted task frame. CPU 1 still requires persistent scheduler
+admission before it can dispatch ordinary tasks.

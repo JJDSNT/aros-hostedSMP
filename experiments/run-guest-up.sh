@@ -184,6 +184,7 @@ if [[ -n $h2 ]]; then
     if [[ $h2 == signal ]]; then
         grep -Fx '[H2] directed IPIs ran on both alternate stacks' "$run/serial.log"
         grep -Fx '[H3] reschedule signal captured the secondary Exec task context' "$run/serial.log"
+        grep -Fx '[H3] IPI return deferred a forbidden switch and preserved the frame' "$run/serial.log"
     elif grep -Fxq '[H3] reschedule signal captured the secondary Exec task context' "$run/serial.log"; then
         exit 1
     fi
