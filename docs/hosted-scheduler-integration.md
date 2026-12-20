@@ -93,8 +93,14 @@ CPU, the first CPU must also be done reading its TCB and old stack.
 Hosted SMP clears its CPU-local current-task slot under the running-list
 lock before publishing the outgoing task. The hosted dispatcher does
 not reuse the outgoing task when the ready queue has no eligible entry.
-The idle loop waits for work with no current task. Remote eviction still
-needs its own handoff before a reaper on another CPU can free a task.
+The idle loop waits for work with no current task. Remote `RemTask()` now
+marks a running task for eviction and requests its owner CPU to leave it.
+That CPU switches from its guarded signal stack, removes the task from
+`TaskRunning`, clears its current-task slot, and publishes `TS_INVALID` only
+after it has stopped using the task. The remover waits for that publication
+before releasing task storage. A two-vCPU guest verifies removal while the
+target is busy inside `Forbid()`, which prevents it from voluntarily yielding.
+See the [remote removal evidence](../AI_context/evidence/H3/guest-remote-task-removal.md).
 
 Initial dispatch should keep guest tasks pinned to their assigned CPU.
 The startup diagnostic uses one-shot Linux thread CPU timers to switch

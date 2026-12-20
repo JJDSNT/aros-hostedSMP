@@ -226,6 +226,44 @@ static BOOL check_cross_cpu_signals(BOOL migrate)
     return passed;
 }
 
+static unsigned int eviction_progress;
+
+static void eviction_target(void)
+{
+    if (KrnGetCPUNumber() != 1) {
+        Wait(0);
+        return;
+    }
+
+    Forbid();
+    for (;;)
+        __atomic_add_fetch(&eviction_progress, 1, __ATOMIC_RELAXED);
+}
+
+static BOOL check_remote_removal(void)
+{
+    void *mask = KrnAllocCPUMask();
+    if (!mask)
+        return FALSE;
+    KrnGetCPUMask(1, mask);
+    struct Task *task = NewCreateTask(TASKTAG_NAME, "Hosted remote removal",
+        TASKTAG_PC, eviction_target, TASKTAG_STACKSIZE, 65536,
+        TASKTAG_AFFINITY, mask, TAG_DONE);
+    if (!task)
+        return FALSE;
+
+    for (unsigned int tick = 0; tick < 100; tick++) {
+        if (__atomic_load_n(&eviction_progress, __ATOMIC_RELAXED)) {
+            RemTask(task);
+            unsigned int stopped = __atomic_load_n(&eviction_progress, __ATOMIC_RELAXED);
+            Delay(2);
+            return __atomic_load_n(&eviction_progress, __ATOMIC_RELAXED) == stopped;
+        }
+        Delay(1);
+    }
+    return FALSE;
+}
+
 int main(int argc, char **argv)
 {
     unsigned int expected = 1;
@@ -276,6 +314,9 @@ int main(int argc, char **argv)
             }
             printf("PASS: parked Exec task migrated %u times between CPUs 0 and 1\n",
                    MIGRATION_ROUNDS);
+            if (!check_remote_removal())
+                return RETURN_FAIL;
+            puts("PASS: CPU 0 removed a running CPU 1 task inside Forbid");
         }
     } else if (expected == 1) {
         void *mask = KrnAllocCPUMask();

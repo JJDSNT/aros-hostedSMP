@@ -1,0 +1,201 @@
+diff --git a/arch/all-unix/kernel/kernel_cpusupport.c b/arch/all-unix/kernel/kernel_cpusupport.c
+index 10b1c245b2232d86dd4c7178ad7ba03e661ef458..a4c04986e031660e0235a51202539484ebedb16c 100644
+--- a/arch/all-unix/kernel/kernel_cpusupport.c
++++ b/arch/all-unix/kernel/kernel_cpusupport.c
+@@ -32,3 +32,16 @@ void setIETPrivTime(struct Task *task, ULONG cyles, ULONG sec, ULONG nsec)
+         IntETask(task->tc_UnionETask.tc_ETask)->iet_CpuTime.tv_sec++;
+     }
+ }
++
++BOOL kernel_TaskEvictionPending(struct Task *task)
++{
++#if defined(__AROSEXEC_SMP__)
++    struct IntETask *iet;
++
++    return task && (task->tc_Flags & TF_ETASK) &&
++        (iet = IntETask(task->tc_UnionETask.tc_ETask)) && iet->iet_Evict;
++#else
++    (void)task;
++    return FALSE;
++#endif
++}
+diff --git a/arch/all-unix/kernel/kernel_intr.c b/arch/all-unix/kernel/kernel_intr.c
+index 008f596f93e46aefa23d18d61a8a66e0cbae7ccf..1baa2a745e4645893af5f2a5ec8d2e6e762aa5e3 100644
+--- a/arch/all-unix/kernel/kernel_intr.c
++++ b/arch/all-unix/kernel/kernel_intr.c
+@@ -17,6 +17,10 @@
+ #include "kernel_intern.h"
+ #include "kernel_unix.h"
+ 
++#include <kernel_evict.inc>
++#undef KernelBase
++#undef D
++
+ #define D(x)
+ 
+ /*
+@@ -44,6 +48,9 @@ void core_ExitInterrupt(regs_t *regs)
+ void core_RescheduleInterrupt(regs_t *regs)
+ {
+ #endif
++    if (core_EvictTask(regs))
++        return;
++
+     /* If task switching is disabled, do nothing */
+     if (TDNESTCOUNT_GET < 0)
+     {
+@@ -94,6 +101,11 @@ void core_SysCall(int sig, regs_t *regs)
+     D(bug("[KRN] %s()\n", __func__));
+ 
+     SUPERVISOR_ENTER;
++    if (core_EvictTask(regs))
++    {
++        SUPERVISOR_LEAVE;
++        return;
++    }
+ 
+     krnRunIRQHandlers(KernelBase, sig);
+ 
+@@ -127,7 +139,7 @@ void core_SysCall(int sig, regs_t *regs)
+         break;
+ 
+     case TS_TOMBSTONED:
+-        /* Only CPU 0 is online; the reaper cannot run before dispatch. */
++        /* A self-removing task has already unlinked itself. */
+         HOSTED_EXEC_FIELD(ThisTask) = NULL;
+         __atomic_store_n(&task->tc_State, TS_INVALID, __ATOMIC_RELEASE);
+         /* Fall through */
+diff --git a/rom/kernel/kernel_evict.inc b/rom/kernel/kernel_evict.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c182d947b844ca27333a6bc1123b87761d421ea
+--- /dev/null
++++ b/rom/kernel/kernel_evict.inc
+@@ -0,0 +1,63 @@
++/*
++    Copyright (C) 2026, The AROS Development Team. All rights reserved.
++*/
++
++#if defined(__AROSEXEC_SMP__) && defined(FLAG_SCHEDEVICT_SET)
++#include <proto/kernel.h>
++#include <aros/types/spinlock_s.h>
++#if defined(AROS_LINUX_HOSTED_IPI)
++extern BOOL kernel_TaskEvictionPending(struct Task *task);
++#define CORE_TASK_EVICTION_PENDING(task) kernel_TaskEvictionPending(task)
++#else
++#include "etask.h"
++#define CORE_TASK_EVICTION_PENDING(task) \
++    ((task)->tc_Flags & TF_ETASK) && \
++    IntETask((task)->tc_UnionETask.tc_ETask)->iet_Evict
++#endif
++#include "exec_intern.h"
++
++/*
++ * RemTask() on another CPU wants the task this CPU runs. The reschedule
++ * entry has marked it (TS_REMOVED and iet_Evict, under the TaskRunning
++ * lock) and left it on TaskRunning, because only this CPU can take it off
++ * itself. This is called where the CPU is about to return to the task, and
++ * does not return to it: the task's Forbid() and Disable() counts do not
++ * count, it is not coming back.
++ *
++ * cpu_Switch() takes it off TaskRunning (TS_TOMBSTONED). The CPU is on its
++ * own stack, as on every SMP port in kernel context, so from the moment
++ * TS_INVALID is published nothing of the task is in use here and the
++ * RemTask() that waits for it may free everything. The scheduler is told
++ * (FLAG_SCHEDEVICT) not to look at the task again.
++ *
++ * A task that removes itself is TS_REMOVED too, for a moment, but has no
++ * iet_Evict: it has its RemTask() to finish.
++ */
++static BOOL core_EvictTask(regs_t *regs)
++{
++    struct Task *task;
++
++    if (FLAG_SCHEDEVICT_ISSET)
++        return FALSE;
++
++    task = GET_THIS_TASK;
++    if (!task || (__atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) != TS_REMOVED) ||
++        !CORE_TASK_EVICTION_PENDING(task))
++        return FALSE;
++
++    cpu_Switch(regs);
++    /*
++     * The CPU's Forbid() count was the task's, and goes with it; the next
++     * task would inherit it otherwise. (The Disable() count is set from
++     * the next task when it is dispatched.)
++     */
++    TDNESTCOUNT_SET(-1);
++    FLAG_SCHEDEVICT_SET;
++    __atomic_store_n(&task->tc_State, TS_INVALID, __ATOMIC_RELEASE);
++    cpu_Dispatch(regs);
++
++    return TRUE;
++}
++#else
++#define core_EvictTask(regs) (FALSE)
++#endif
+diff --git a/rom/kernel/kernel_intr.c b/rom/kernel/kernel_intr.c
+index b37108bec9e5fc168523f8c0f79728bef3b6a950..61c84475467c43104f189b31c6f574ec962d9294 100644
+--- a/rom/kernel/kernel_intr.c
++++ b/rom/kernel/kernel_intr.c
+@@ -33,59 +33,7 @@
+  * which save and restore CPU context. cpu_Dispatch() is allowed just to
+  * jump to the saved context and not return here.
+  */
+-#if defined(__AROSEXEC_SMP__) && defined(FLAG_SCHEDEVICT_SET)
+-#include <proto/kernel.h>
+-#include <aros/types/spinlock_s.h>
+-#include "etask.h"
+-#include "exec_intern.h"
+-
+-/*
+- * RemTask() on another CPU wants the task this CPU runs. The reschedule
+- * entry has marked it (TS_REMOVED and iet_Evict, under the TaskRunning
+- * lock) and left it on TaskRunning, because only this CPU can take it off
+- * itself. This is called where the CPU is about to return to the task, and
+- * does not return to it: the task's Forbid() and Disable() counts do not
+- * count, it is not coming back.
+- *
+- * cpu_Switch() takes it off TaskRunning (TS_TOMBSTONED). The CPU is on its
+- * own stack, as on every SMP port in kernel context, so from the moment
+- * TS_INVALID is published nothing of the task is in use here and the
+- * RemTask() that waits for it may free everything. The scheduler is told
+- * (FLAG_SCHEDEVICT) not to look at the task again.
+- *
+- * A task that removes itself is TS_REMOVED too, for a moment, but has no
+- * iet_Evict: it has its RemTask() to finish.
+- */
+-static BOOL core_EvictTask(regs_t *regs)
+-{
+-    struct Task *task;
+-    struct IntETask *iet;
+-
+-    if (FLAG_SCHEDEVICT_ISSET)
+-        return FALSE;
+-
+-    task = GET_THIS_TASK;
+-    if (!task || (__atomic_load_n(&task->tc_State, __ATOMIC_ACQUIRE) != TS_REMOVED) ||
+-        !(task->tc_Flags & TF_ETASK) || !(iet = IntETask(task->tc_UnionETask.tc_ETask)) ||
+-        !iet->iet_Evict)
+-        return FALSE;
+-
+-    cpu_Switch(regs);
+-    /*
+-     * The CPU's Forbid() count was the task's, and goes with it; the next
+-     * task would inherit it otherwise. (The Disable() count is set from
+-     * the next task when it is dispatched.)
+-     */
+-    TDNESTCOUNT_SET(-1);
+-    FLAG_SCHEDEVICT_SET;
+-    __atomic_store_n(&task->tc_State, TS_INVALID, __ATOMIC_RELEASE);
+-    cpu_Dispatch(regs);
+-
+-    return TRUE;
+-}
+-#else
+-#define core_EvictTask(regs) (FALSE)
+-#endif
++#include "kernel_evict.inc"
+ 
+ /*
+  * Where a CPU ends when it cannot go on (a fault in supervisor code). It

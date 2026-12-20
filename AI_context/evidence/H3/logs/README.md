@@ -24,3 +24,6 @@ checkpoints, artifact hashes and steps that rebuild each guest.
 - [Persistent sparse-mask serial output](online-secondary-sparse-serial.txt)
 - [Two-vCPU Wait and Signal matrix](cross-cpu-signals.txt)
 - [Parked Exec task migration and signaling regressions](parked-task-migration.txt)
+- [Remote removal of a running Exec task matrix](remote-task-removal-matrix.txt)
+- [Remote eviction SMP kernel build](remote-task-removal-smp-build.txt.gz)
+- [Remote eviction UP kernel build](remote-task-removal-up-build.txt.gz)
