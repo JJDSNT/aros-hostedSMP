@@ -157,6 +157,9 @@ need the same check on CPU 1. [Guest evidence](../AI_context/evidence/H3/guest-s
 The opt-in `runtime-signal` mode keeps the directed IPI endpoint active
 after DOS starts. It verifies a reschedule request and acknowledgment
 between the boot CPU and the parked secondary, then closes admission
-before joining the worker at shutdown. The persistent scheduler still
-needs a secondary context that can dispatch from idle and withdraw
-from the online set at shutdown. [Guest evidence](../AI_context/evidence/H3/guest-runtime-ipi.md)
+before joining the worker at shutdown. The persistent scheduler
+uses that transport in the separate `online-signal` mode. An Exec idle
+task holds CPU 1 online and the shared dispatcher preempts it for
+ordinary tasks. Shutdown closes endpoint admission, wakes the idle
+task and withdraws CPU 1 before joining the worker. The two-vCPU mode
+pins both threads to distinct eligible Linux CPUs. [Guest evidence](../AI_context/evidence/H3/guest-online-secondary.md)

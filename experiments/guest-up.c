@@ -14,7 +14,7 @@ APTR KernelBase;
 APTR ProcessorBase;
 APTR TaskResBase;
 
-static BOOL check_scheduler_affinity(void)
+static BOOL check_scheduler_affinity(BOOL keep_cpu_zero)
 {
     TaskResBase = OpenResource((CONST_STRPTR)"task.resource");
     if (!TaskResBase)
@@ -25,8 +25,9 @@ static BOOL check_scheduler_affinity(void)
         return FALSE;
 
     BOOL rejected_empty = !SetTaskAffinity(NULL, mask);
-    KrnGetCPUMask(1, mask);
-    BOOL rejected_offline = !KrnCPUInMask(1, mask) && !SetTaskAffinity(NULL, mask);
+    unsigned int offline = KrnGetCPUCount();
+    KrnGetCPUMask(offline, mask);
+    BOOL rejected_offline = !KrnCPUInMask(offline, mask) && !SetTaskAffinity(NULL, mask);
     KrnGetCPUMask(0, mask);
     BOOL accepted = KrnCPUInMask(0, mask) &&
         !KrnCPUInMask(0, (void *)TASKAFFINITY_ALL_BUT_SELF) &&
@@ -36,16 +37,111 @@ static BOOL check_scheduler_affinity(void)
         return FALSE;
 
     Delay(1); /* The task keeps its own mask across the wait and wakeup. */
-    return SetTaskAffinity(NULL, (void *)TASKAFFINITY_ANY);
+    return keep_cpu_zero || SetTaskAffinity(NULL, (void *)TASKAFFINITY_ANY);
+}
+
+enum { FIRST_STARTED = 1, PEER_PROGRESS = 2, FIRST_RESUMED = 4, PEER_RESUMED = 8 };
+static unsigned int worker_steps;
+static unsigned int boot_progress;
+
+static BOOL wait_for_step(unsigned int step)
+{
+    for (unsigned int spin = 0; spin < 50000000; spin++) {
+        if (__atomic_load_n(&worker_steps, __ATOMIC_ACQUIRE) & step)
+            return TRUE;
+        asm volatile("pause" ::: "memory");
+    }
+    return FALSE;
+}
+
+static void secondary_task(unsigned int peer)
+{
+    if (KrnGetCPUNumber() == 1) {
+        if (!peer) {
+            __atomic_fetch_or(&worker_steps, FIRST_STARTED, __ATOMIC_RELEASE);
+            if (wait_for_step(PEER_PROGRESS))
+                __atomic_fetch_or(&worker_steps, FIRST_RESUMED, __ATOMIC_RELEASE);
+        } else if (wait_for_step(FIRST_STARTED)) {
+            unsigned int initial = __atomic_load_n(&boot_progress, __ATOMIC_ACQUIRE);
+            for (unsigned int spin = 0; spin < 50000000; spin++) {
+                if (__atomic_load_n(&boot_progress, __ATOMIC_ACQUIRE) != initial) {
+                    __atomic_fetch_or(&worker_steps, PEER_PROGRESS, __ATOMIC_RELEASE);
+                    if (wait_for_step(FIRST_RESUMED))
+                        __atomic_fetch_or(&worker_steps, PEER_RESUMED, __ATOMIC_RELEASE);
+                    break;
+                }
+                asm volatile("pause" ::: "memory");
+            }
+        }
+    }
+    Wait(0);
+}
+
+static BOOL check_secondary_dispatch(void)
+{
+    void *first_mask = KrnAllocCPUMask();
+    void *peer_mask = KrnAllocCPUMask();
+    if (!first_mask || !peer_mask) {
+        KrnFreeCPUMask(first_mask);
+        KrnFreeCPUMask(peer_mask);
+        return FALSE;
+    }
+    /* TASKTAG_AFFINITY transfers the mask to the new task. */
+    KrnGetCPUMask(1, first_mask);
+    KrnGetCPUMask(1, peer_mask);
+    struct Task *first = NewCreateTask(TASKTAG_NAME, "Hosted CPU 1 first task",
+        TASKTAG_PC, secondary_task, TASKTAG_STACKSIZE, 65536,
+        TASKTAG_AFFINITY, first_mask, TASKTAG_ARG1, 0, TAG_DONE);
+    if (!first) {
+        KrnFreeCPUMask(peer_mask);
+        return FALSE;
+    }
+    struct Task *peer = NewCreateTask(TASKTAG_NAME, "Hosted CPU 1 peer task",
+        TASKTAG_PC, secondary_task, TASKTAG_STACKSIZE, 65536,
+        TASKTAG_AFFINITY, peer_mask, TASKTAG_ARG1, 1, TAG_DONE);
+    if (!peer) {
+        puts("FAIL: could not create both CPU 1 tasks");
+        return FALSE;
+    }
+
+    for (unsigned int spin = 0; spin < 50000000; spin++) {
+        if (__atomic_load_n(&worker_steps, __ATOMIC_ACQUIRE) & PEER_RESUMED)
+            break;
+        __atomic_add_fetch(&boot_progress, 1, __ATOMIC_RELAXED);
+        asm volatile("pause" ::: "memory");
+    }
+
+    for (unsigned int tick = 0; tick < 100; tick++) {
+        if (__atomic_load_n(&first->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT &&
+            __atomic_load_n(&peer->tc_State, __ATOMIC_ACQUIRE) == TS_WAIT) {
+            unsigned int steps = __atomic_load_n(&worker_steps, __ATOMIC_ACQUIRE);
+            BOOL ran = steps ==
+                (FIRST_STARTED | PEER_PROGRESS | FIRST_RESUMED | PEER_RESUMED);
+            if (!ran)
+                printf("FAIL: CPU 1 overlap steps=%u\n", steps);
+            RemTask(first);
+            RemTask(peer);
+            return ran;
+        }
+        Delay(1);
+    }
+    printf("FAIL: CPU 1 tasks did not park, steps=%u states=%u,%u\n",
+           __atomic_load_n(&worker_steps, __ATOMIC_ACQUIRE),
+           (unsigned int)__atomic_load_n(&first->tc_State, __ATOMIC_ACQUIRE),
+           (unsigned int)__atomic_load_n(&peer->tc_State, __ATOMIC_ACQUIRE));
+    return FALSE;
 }
 
 int main(int argc, char **argv)
 {
     unsigned int expected = 1;
+    BOOL online = argc == 2 && strcmp(argv[1], "expect-online-two") == 0;
     BOOL runtime_ipi = argc == 2 && strcmp(argv[1], "expect-runtime-ipi") == 0;
-    BOOL smp = runtime_ipi || (argc == 2 && strcmp(argv[1], "expect-smp-one") == 0);
-    if (argc == 2 && strcmp(argv[1], "expect-two") == 0)
+    BOOL smp = online || runtime_ipi || (argc == 2 && strcmp(argv[1], "expect-smp-one") == 0);
+    if (online || (argc == 2 && strcmp(argv[1], "expect-two") == 0))
         expected = 2;
+    else if (argc == 2 && strcmp(argv[1], "expect-three") == 0)
+        expected = 3;
     else if (argc != 1 && !smp)
         return RETURN_FAIL;
 
@@ -61,12 +157,17 @@ int main(int argc, char **argv)
     if (count != expected || cpu != 0)
         return RETURN_FAIL;
     if (smp) {
-        if (!check_scheduler_affinity())
+        if (!check_scheduler_affinity(online))
             return RETURN_FAIL;
         puts("PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs");
         if (runtime_ipi) {
             KrnScheduleCPU((void *)TASKAFFINITY_ALL_BUT_SELF);
             Delay(10);
+        }
+        if (online) {
+            if (!check_secondary_dispatch())
+                return RETURN_FAIL;
+            puts("PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup");
         }
     } else if (expected == 1) {
         void *mask = KrnAllocCPUMask();

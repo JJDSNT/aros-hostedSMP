@@ -1,0 +1,324 @@
+diff --git a/arch/all-unix/bootstrap/h1_worker.c b/arch/all-unix/bootstrap/h1_worker.c
+index fa205ac028680e42499647c986a8ac2c03909389..a281b76109f0aa7bfe898561fa84c3b6bf3fbf52 100644
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -71,6 +71,9 @@ static void (*secondary_entry)(void *);
+ static void *secondary_arg;
+ enum SecondaryRequest { SECONDARY_IDLE, SECONDARY_RUN, SECONDARY_FINISH };
+ static atomic_uint secondary_request;
++static atomic_uint secondary_stop;
++static int secondary_online_started;
++static struct HostCpuAffinity online_boot_affinity;
+ static atomic_uint senders = H2_CLOSED;
+ static struct H1CPU boot_cpu;
+ static unsigned long boot_gs;
+@@ -147,7 +150,7 @@ static int prepare_boot_stack(void)
+ {
+     const char *mode = getenv("AROS_HOSTED_H2");
+     if (!mode || (strcmp(mode, "queue") != 0 && strcmp(mode, "signal") != 0 &&
+-                  strcmp(mode, "runtime-signal") != 0))
++                  strcmp(mode, "runtime-signal") != 0 && strcmp(mode, "online-signal") != 0))
+         return 0;
+ 
+     return install_boot_stack();
+@@ -490,6 +493,11 @@ static int stop_worker(void)
+     int result = 1;
+     if (ipi_drain)
+         h2_close();
++    if (secondary_online_started)
++    {
++        atomic_store_explicit(&secondary_stop, 1, memory_order_release);
++        h2_wake(1);
++    }
+     if (worker.stop[1] >= 0)
+     {
+         close(worker.stop[1]);
+@@ -502,6 +510,51 @@ static int stop_worker(void)
+     return result == 0;
+ }
+ 
++static int h2_start_online(void (*entry)(void *), void *arg)
++{
++    if (!ipi_signal || secondary_online_started || !h2_acquire(1))
++        return 0;
++    unsigned int boot_cpu_id;
++    if (!host_cpu_affinity(&online_boot_affinity))
++    {
++        h2_release(1);
++        return 0;
++    }
++    if (online_boot_affinity.count < 2 ||
++        !host_cpu_at(&online_boot_affinity, 0, &boot_cpu_id) ||
++        boot_cpu_id == worker.host_cpu || !host_cpu_pin(boot_cpu_id))
++    {
++        host_cpu_affinity_release(&online_boot_affinity);
++        h2_release(1);
++        return 0;
++    }
++    if (!host_cpu_running_on(boot_cpu_id))
++        _Exit(EXIT_FAILURE);
++    fprintf(stderr, "[SMP] online placement Linux CPUs %u and %u\n", boot_cpu_id, worker.host_cpu);
++    secondary_online_started = 1;
++    secondary_entry = entry;
++    secondary_arg = arg;
++    atomic_store_explicit(&secondary_request, SECONDARY_RUN, memory_order_release);
++    notify_secondary();
++    h2_release(1);
++    return 1;
++}
++
++/* Block the wake while testing shutdown so a wake cannot slip before sleep. */
++static int h2_wait_online(void)
++{
++    sigset_t wake, saved;
++    sigemptyset(&wake);
++    sigaddset(&wake, ipi_signal);
++    if (worker.mask(SIG_BLOCK, &wake, &saved) != 0)
++        _Exit(EXIT_FAILURE);
++    if (!atomic_load_explicit(&secondary_stop, memory_order_acquire))
++        sigsuspend(&saved);
++    if (worker.mask(SIG_SETMASK, &saved, NULL) != 0)
++        _Exit(EXIT_FAILURE);
++    return !atomic_load_explicit(&secondary_stop, memory_order_acquire);
++}
++
+ /* The boot thread submits one bounded entry and retains the worker until it returns. */
+ static int h2_run_secondary_common(void (*entry)(void *), void (*boot_work)(void *), void *arg)
+ {
+@@ -616,6 +669,13 @@ static void h1_shutdown(void)
+         return;
+ 
+     int stopped = !join_needed || stop_worker();
++    if (secondary_online_started)
++    {
++        if (syscall(SYS_sched_setaffinity, 0, online_boot_affinity.map_size,
++                    online_boot_affinity.words) != 0)
++            stopped = 0;
++        host_cpu_affinity_release(&online_boot_affinity);
++    }
+     if (boot_gs_active)
+     {
+         sigset_t all;
+@@ -736,7 +796,8 @@ static int h2_start_with_return(void (*drain)(void), void (*on_return)(void *))
+     if (!mode || !mode[0])
+         return 0;
+     int runtime = strcmp(mode, "runtime-signal") == 0;
+-    int directed = runtime || strcmp(mode, "signal") == 0;
++    int online = strcmp(mode, "online-signal") == 0;
++    int directed = online || runtime || strcmp(mode, "signal") == 0;
+     if ((!directed && strcmp(mode, "queue") != 0) || !atomic_is_lock_free(&senders))
+         return -1;
+     struct HostCpuAffinity affinity;
+@@ -786,7 +847,7 @@ static int h2_start_with_return(void (*drain)(void), void (*on_return)(void *))
+     }
+ 
+     atomic_store_explicit(&senders, 0, memory_order_release);
+-    return runtime ? 3 : directed ? 2 : 1;
++    return online ? 4 : runtime ? 3 : directed ? 2 : 1;
+ }
+ 
+ static int h2_start(void (*drain)(void))
+@@ -834,5 +895,7 @@ const struct HostedIPI Host_H2_IPI =
+     .arm_quantum = h2_arm_quantum,
+     .disarm_quantum = h2_disarm_quantum,
+     .run_secondary_with_boot_work = h2_run_secondary_with_boot_work,
++    .start_online = h2_start_online,
++    .wait_online = h2_wait_online,
+ };
+ #endif
+diff --git a/arch/all-unix/bootstrap/hostinterface.c b/arch/all-unix/bootstrap/hostinterface.c
+index f6e16accb349842a023299f5af70fee45c7af99b..6e97fb7192c854a53dc7c566d1966e5f341c8725 100644
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -61,7 +61,7 @@ static struct HostInterface _HostIFace =
+ {
+     AROS_ARCHITECTURE,
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_OVERLAP_VERSION,
++    HOSTINTERFACE_ONLINE_VERSION,
+ #else
+     HOSTINTERFACE_VERSION,
+ #endif
+diff --git a/arch/all-unix/kernel/hostinterface.h b/arch/all-unix/kernel/hostinterface.h
+index 8992701ad5cc368d4897c007004e904eaddb82fd..ae0154bf6b659a4631be1c1c8f2f9f4a85987c5d 100644
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -17,6 +17,7 @@
+ #define HOSTINTERFACE_IPI_RETURN_VERSION 17
+ #define HOSTINTERFACE_QUANTUM_VERSION 18
+ #define HOSTINTERFACE_OVERLAP_VERSION 19
++#define HOSTINTERFACE_ONLINE_VERSION 20
+ 
+ struct HostedExecState;
+ 
+@@ -46,6 +47,8 @@ struct HostedIPI
+     int (*arm_quantum)(unsigned int ns, void (*expire)(void));
+     int (*disarm_quantum)(void);
+     int (*run_secondary_with_boot_work)(void (*entry)(void *), void (*boot_work)(void *), void *arg);
++    int (*start_online)(void (*entry)(void *), void *arg);
++    int (*wait_online)(void);
+ };
+ 
+ struct HostInterface
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index 87b2b3773e5fdd0159ae183a15e66f5c1418abea..01ed48ead02af3cb2f03dbdfed8acdef13c6002e 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -353,7 +353,7 @@ BOOL core_HostedScheduleCPUs(void *mask, struct KernelBase *KernelBase)
+     ULONG self = krnIPIPortThisCPU();
+     BOOL local = !mask || KrnCPUInMask(self, mask);
+ 
+-    if (self == 0 && mask == (void *)TASKAFFINITY_ALL_BUT_SELF &&
++    if (capacity == 1 && self == 0 && mask == (void *)TASKAFFINITY_ALL_BUT_SELF &&
+         __atomic_load_n(&hosted_runtime_ipi, __ATOMIC_ACQUIRE))
+         krnIPIPost(1, KRN_IPIF_RESCHED);
+ 
+@@ -1391,7 +1391,7 @@ static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL li
+     return verified;
+ }
+ 
+-static BOOL hosted_ipi_test(BOOL retain_endpoint)
++static BOOL hosted_ipi_test(BOOL retain_endpoint, BOOL online)
+ {
+     struct Hook hook = { .h_Entry = (HOOKFUNC)hosted_ipi_roundtrip };
+     ULONG mask = 2;
+@@ -1404,7 +1404,7 @@ static BOOL hosted_ipi_test(BOOL retain_endpoint)
+         ULONG eligible = hosted_ipi->eligible_cpus();
+         AROS_HOST_BARRIER
+         /* H2 also runs with a single eligible host CPU as a control. */
+-        if (eligible > capacity)
++        if (!online && eligible > capacity)
+             capacity = eligible;
+     }
+     if (!krnIPICallInit(capacity))
+@@ -1458,6 +1458,72 @@ static BOOL hosted_ipi_test(BOOL retain_endpoint)
+ #endif
+ 
+ #if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++static void hosted_online_idle(void *unused)
++{
++    (void)unused;
++    __atomic_store_n(&hosted_online_cpus, 2, __ATOMIC_RELEASE);
++    for (;;)
++    {
++        int waiting = hosted_ipi->wait_online();
++        AROS_HOST_BARRIER
++        if (!waiting)
++            break;
++    }
++}
++
++static void hosted_secondary_online(void *arg)
++{
++    struct Task *task = arg;
++    struct KernelBase *KernelBase = getKernelBase();
++    ULONG flags = krnIPIPortIntrDisable();
++    SUPERVISOR_ENTER;
++    core_HostedBootstrapRunning(task, 1, TRUE);
++    SCHEDQUANTUM_SET(SCHEDQUANTUM_VALUE);
++    SCHEDELAPSED_SET(SCHEDQUANTUM_GET);
++    SUPERVISOR_LEAVE;
++    krnIPIPortIntrRestore(flags);
++
++    struct AROSCPUContext *ctx = GetETask(task)->et_RegFrame;
++    krn_HostedEnterBootstrap(ctx->regs.rsp, ctx->regs.rip, ctx->regs.rdi);
++
++    flags = krnIPIPortIntrDisable();
++    SUPERVISOR_ENTER;
++    core_HostedCancelDispatchQuantum();
++    __atomic_store_n(&hosted_online_cpus, 1, __ATOMIC_RELEASE);
++    core_HostedBootstrapRunning(task, 1, FALSE);
++    SUPERVISOR_LEAVE;
++    krnIPIPortIntrRestore(flags);
++    nbug("[SMP] secondary left the scheduler before shutdown\n");
++}
++
++static BOOL hosted_start_online_secondary(struct KernelBase *KernelBase)
++{
++    struct Task *task = hosted_create_task_with_stack(KernelBase, 1);
++    const struct TagItem tags[] = {{ TAG_DONE, 0 }};
++    void *mask = task ? Exec_AllocTaskCPUMask(task, SysBase) : NULL;
++    if (mask && PrepareContext(task, hosted_online_idle, krn_HostedReturnBootstrap, tags, SysBase))
++    {
++        KrnClearCPUMask(mask);
++        KrnGetCPUMask(1, mask);
++        task->tc_Node.ln_Pri = -128;
++        task->tc_IDNestCnt = -1;
++        if (hosted_ipi->start_online(hosted_secondary_online, task))
++        {
++            AROS_HOST_BARRIER
++            for (ULONG spin = 0; spin < 50000000; spin++)
++            {
++                if (KrnGetCPUCount() == 2)
++                    return TRUE;
++                asm volatile("pause" ::: "memory");
++            }
++            return FALSE; /* The published host entry still owns the task. */
++        }
++    }
++    if (task)
++        krn_DisposeBootstrapTask(task, KernelBase, SysBase);
++    return FALSE;
++}
++
+ extern BOOL Exec_HostedPrepareAffinity(struct ExecBase *SysBase);
+ #endif
+ 
+@@ -1469,6 +1535,7 @@ int core_Start(void *libc)
+     struct sigaction sa = {};
+ #ifdef AROS_LINUX_HOSTED_IPI
+     BOOL retain_endpoint = FALSE;
++    BOOL online = FALSE;
+ #endif
+     const struct SignalTranslation *s;
+     sigset_t tmp_mask;
+@@ -1629,7 +1696,8 @@ int core_Start(void *libc)
+             hosted_ipi->start(hosted_ipi_drain);
+         AROS_HOST_BARRIER
+         hosted_test_signal_return = context_return && h2 >= 2;
+-        retain_endpoint = h2 == 3;
++        retain_endpoint = h2 >= 3;
++        online = h2 == 4;
+ #if !defined(__AROSEXEC_SMP__)
+         if (retain_endpoint)
+         {
+@@ -1658,8 +1726,9 @@ int core_Start(void *libc)
+                     hosted_ipi->exec_state)
+                     __atomic_store_n(&hosted_exec_slots, 1, __ATOMIC_RELEASE);
+             }
+-            BOOL ipi_ok = h2 > 0 && hosted_ipi_test(retain_endpoint);
+-            __atomic_store_n(&hosted_affinity_capacity, 0, __ATOMIC_RELEASE);
++            BOOL ipi_ok = h2 > 0 && hosted_ipi_test(retain_endpoint, online);
++            if (!online)
++                __atomic_store_n(&hosted_affinity_capacity, 0, __ATOMIC_RELEASE);
+             if (!ipi_ok || (HostIFace->Version >= HOSTINTERFACE_CONTEXT_VERSION &&
+                 !cpu_SetupLocalAccounting()))
+             {
+@@ -1686,15 +1755,25 @@ int core_Start(void *libc)
+     }
+ #endif
+ #if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
+-    __atomic_store_n(&hosted_affinity_capacity, 1, __ATOMIC_RELEASE);
++    if (!online)
++        __atomic_store_n(&hosted_affinity_capacity, 1, __ATOMIC_RELEASE);
+     if (!Exec_HostedPrepareAffinity(SysBase))
+     {
+         nbug("[SMP] could not initialize boot CPU affinity\n");
+         return FALSE;
+     }
+-    nbug("[SMP] Exec scheduler affinity active on one online CPU\n");
+     if (retain_endpoint)
+         __atomic_store_n(&hosted_runtime_ipi, 1, __ATOMIC_RELEASE);
++    if (online)
++    {
++        if (HostIFace->Version < HOSTINTERFACE_ONLINE_VERSION ||
++            !hosted_ipi->start_online || !hosted_ipi->wait_online ||
++            !hosted_start_online_secondary(KernelBase))
++            return FALSE;
++        nbug("[SMP] Exec scheduler active on two online CPUs\n");
++    }
++    else
++        nbug("[SMP] Exec scheduler affinity active on one online CPU\n");
+ #endif
+     return TRUE;
+ }

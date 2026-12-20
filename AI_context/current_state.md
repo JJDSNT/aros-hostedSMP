@@ -4,7 +4,7 @@
 
 | Milestone | Status | Evidence still required |
 | --- | --- | --- |
-| Admit CPU 1 to the Exec scheduler | In progress | Bootstrap tasks overlapped on distinct Linux CPUs while CPU 1 preempted. Persistent admission and post-boot preemption on both CPUs remain open. |
+| Admit CPU 1 to the Exec scheduler | Validated on Linux hosted x86_64 | Two CPUs remained online after DOS startup. Ordinary tasks preempted on both CPUs and overlapped on distinct Linux CPUs. [Evidence](evidence/H3/guest-online-secondary.md) |
 | Qualify two-CPU Exec and hosted services | Pending | Cross-CPU task and signal lifecycle, locking, hosted timers and drivers pass. |
 | Match the Linux process's eligible CPU count | Pending | The scheduler exposes and uses the full eligible count, including sparse Linux masks. |
 | Qualify applications and regressions | Pending | Per-CPU load, a distributed C-Ray render and the ordinary UP regression suite pass. |
@@ -188,5 +188,9 @@ research and development staging repository for Linux hosted SMP.
   overlays and unarchived logs.
 - [Runtime directed IPI](evidence/H3/guest-runtime-ipi.md) retains the
   directed transport through DOS startup and verifies a round trip
-  from an ordinary guest command to the parked secondary. CPU 1 still
-  needs a persistent scheduler loop before it can run ordinary tasks.
+  from an ordinary guest command to the parked secondary. CPU 1 stays
+  parked in that transport-only mode.
+- [Persistent two-vCPU scheduler](evidence/H3/guest-online-secondary.md)
+  keeps CPU 1 online after DOS startup in the opt-in `online-signal`
+  mode. Contention, migration, task lifecycle and hosted service stress
+  coverage remain open, along with sizing beyond two CPUs.

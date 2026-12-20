@@ -18,11 +18,11 @@ while [[ $# -gt 0 ]]; do
         --kernel:?*) kernel=$(realpath -e -- "$2") ;;
         --bootstrap:?*) bootstrap=$(realpath -e -- "$2") ;;
         --h1:park|--h1:fail-startup) h1=$2 ;;
-        --h2:queue|--h2:signal|--h2:runtime-signal) h2=$2 ;;
+        --h2:queue|--h2:signal|--h2:runtime-signal|--h2:online-signal) h2=$2 ;;
         --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
         --scene:?*) scene=$(realpath -e -- "$2") ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal] [--c-ray PATH --scene PATH]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal|online-signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
@@ -31,7 +31,7 @@ done
 if [[ -n $h1 && -n $h2$smp ]]; then
     exit 2
 fi
-if [[ $h2 == runtime-signal && -z $smp ]]; then
+if [[ ( $h2 == runtime-signal || $h2 == online-signal ) && -z $smp ]]; then
     exit 2
 fi
 if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
@@ -111,7 +111,11 @@ cat > S/h0-up <<'STARTUP'
 FailAt 21
 Version >SYS:out/version.log
 STARTUP
-if [[ $h2 == runtime-signal ]]; then
+negative=expect-two
+if [[ $h2 == online-signal ]]; then
+    printf 'C:h0-up expect-online-two >SYS:out/positive.log\n' >> S/h0-up
+    negative=expect-three
+elif [[ $h2 == runtime-signal ]]; then
     printf 'C:h0-up expect-runtime-ipi >SYS:out/positive.log\n' >> S/h0-up
 else
     printf 'C:h0-up%s >SYS:out/positive.log\n' "${smp:+ expect-smp-one}" >> S/h0-up
@@ -120,7 +124,9 @@ cat >> S/h0-up <<'STARTUP'
 If NOT WARN
     Echo >SYS:out/positive-status.log accepted
 EndIf
-C:h0-up expect-two >SYS:out/negative.log
+STARTUP
+printf 'C:h0-up %s >SYS:out/negative.log\n' "$negative" >> S/h0-up
+cat >> S/h0-up <<'STARTUP'
 If FAIL
     Echo >SYS:out/negative-status.log rejected
 EndIf
@@ -169,10 +175,15 @@ if [[ -n $h2 ]]; then
     printf '%s\n' "$topology"
     eligible=${topology##*=}
     capacity=$((eligible < 2 ? 2 : eligible))
+    if [[ $h2 == online-signal ]]; then
+        capacity=2
+    fi
     grep -Fx "[H2] shared IPI queue capacity=$capacity" "$run/serial.log"
     grep -Fx '[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0' "$run/serial.log"
     if [[ $h2 == runtime-signal ]]; then
         grep -Fx '[SMP] post-bootstrap directed IPI round trip completed' "$run/serial.log"
+    elif [[ $h2 == online-signal ]]; then
+        grep -Fx '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"
     else
         grep -Fx '[H2] shared IPI queue: synchronous call rejected after close' "$run/serial.log"
     fi
@@ -209,7 +220,11 @@ elif [[ $h1 == park ]]; then
 elif grep -Eq '\[H[12]\]' "$run/serial.log"; then
     exit 1
 fi
-grep -Fx 'count=1 cpu=0 expected=1' "$out/positive.log"
+expected=1
+if [[ $h2 == online-signal ]]; then
+    expected=2
+fi
+grep -Fx "count=$expected cpu=0 expected=$expected" "$out/positive.log"
 if [[ -n $smp ]]; then
     if [[ -n $h2 ]]; then
         grep -Fx '[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal' "$run/serial.log"
@@ -229,7 +244,14 @@ if [[ -n $smp ]]; then
             exit 1
         fi
     fi
-    grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
+    if [[ $h2 == online-signal ]]; then
+        grep -Fx '[SMP] Exec scheduler active on two online CPUs' "$run/serial.log"
+        grep -Fx 'PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup' "$out/positive.log"
+        expected_boot_cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+        grep -Fx "[SMP] online placement Linux CPUs $expected_boot_cpu and $expected_host_cpu" "$run/serial.log"
+    else
+        grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
+    fi
     grep -Fx '[SMP] Exec context switch uses the boot CPU alternate stack' "$run/serial.log"
     if grep -Fxq '[H3] shared x86 scheduler returned to hosted idle' "$run/serial.log"; then
         grep -Fx '[SMP] hosted idle has no current Exec task' "$run/serial.log"
@@ -239,10 +261,10 @@ else
     grep -Fx 'PASS: CPU affinity allocation is disabled after startup' "$out/positive.log"
     grep -Fx 'PASS: spinlock operations remain inert after startup' "$out/positive.log"
 fi
-grep -E '^processor.resource count=1, cpu 0 load=[0-9]+$' "$out/positive.log"
+grep -E "^processor.resource count=$expected, cpu 0 load=[0-9]+$" "$out/positive.log"
 grep -Fx 'PASS: guest CPU query and DOS Delay' "$out/positive.log"
 grep -Fx accepted "$out/positive-status.log"
-grep -Fx 'count=1 cpu=0 expected=2' "$out/negative.log"
+grep -Fx "count=$expected cpu=0 expected=$((expected + 1))" "$out/negative.log"
 grep -Fx rejected "$out/negative-status.log"
 grep -Fx 'Exec preemption, XMM15 and errno: worker A=1 worker B=1' "$out/context.log"
 grep -Fx accepted "$out/context-status.log"

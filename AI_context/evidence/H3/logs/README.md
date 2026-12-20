@@ -19,3 +19,6 @@ checkpoints, artifact hashes and steps that rebuild each guest.
 - [Dispatch-owned quantum guest matrix](dispatch-quantum-matrix.txt)
 - [Post-bootstrap IPI and opt-in controls](runtime-ipi-smp.txt)
 - [Post-bootstrap IPI ordinary-kernel regressions](runtime-ipi-up.txt)
+- [Persistent two-CPU matrix](online-secondary-matrix.txt)
+- [Persistent preemption and CPU identity controls](online-secondary-cpu-identity.txt)
+- [Persistent sparse-mask serial output](online-secondary-sparse-serial.txt)

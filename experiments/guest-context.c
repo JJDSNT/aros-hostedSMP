@@ -2,11 +2,13 @@
 #include <dos/dostags.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
+#include <proto/kernel.h>
 
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 
+APTR KernelBase;
 static struct Task *parent;
 static BYTE done_signal[2];
 static volatile uint32_t heartbeat[2];
@@ -38,8 +40,10 @@ static int check_preemption(unsigned int index, uint64_t pattern)
 
 static void run_worker(unsigned int index, uint64_t pattern, int marker)
 {
+    unsigned int before = KrnGetCPUNumber();
     errno = marker;
-    result[index] = check_preemption(index, pattern) && errno == marker;
+    int resumed = check_preemption(index, pattern) && errno == marker;
+    result[index] = resumed && before == 0 && KrnGetCPUNumber() == 0;
     Signal(parent, 1UL << done_signal[index]);
 }
 
@@ -55,6 +59,9 @@ static void second(void)
 
 int main(void)
 {
+    KernelBase = OpenResource((CONST_STRPTR)"kernel.resource");
+    if (!KernelBase)
+        return RETURN_FAIL;
     parent = FindTask(NULL);
     done_signal[0] = AllocSignal(-1);
     done_signal[1] = AllocSignal(-1);
