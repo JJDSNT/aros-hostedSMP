@@ -296,5 +296,6 @@ research and development staging repository for Linux hosted SMP.
     [Evidence, backtraces and causal chain](evidence/M3/softint-deadlock/README.md).
     A related shared-code exposure (SetTaskPri's own priority restore) is
     recorded by static analysis only.
-  - Pending: global timer (H4 on 8 CPUs), freeze artifacts-m3, incremental
+  - Global timer, H4 on 8 CPUs (kernel 0a0984a4), once without load: Delay(1) on the other CPU at most 25 ms and spin gap at most 1 ms (M2: 49 ms and 28 ms); Disable() on CPU 0 still delays CPU 1 timers about 1 s (known M2 limit). No intervention. [Results](evidence/M3/timer/h4-full8-results.txt).
+  - Pending: freeze artifacts-m3, incremental
     qualification (~30-40 min), patches 0064+, docs. Nothing pushed.
