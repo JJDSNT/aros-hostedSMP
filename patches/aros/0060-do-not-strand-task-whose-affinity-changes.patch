@@ -1,0 +1,163 @@
+diff --git a/rom/exec/exec_x86_resched.inc b/rom/exec/exec_x86_resched.inc
+index 9481f47f4c5595663b2f7cf8a0e2715fbd912e7b..2c20833ef4f45d5484939cd470689850d31b7af2 100644
+--- a/rom/exec/exec_x86_resched.inc
++++ b/rom/exec/exec_x86_resched.inc
+@@ -110,14 +110,25 @@ static void X86_SetTaskState(struct Task *changeTask, ULONG newState, BOOL doloc
+  * Both lists' locks are held across the move, taken in the order
+  * TaskRunning, TaskReady, TaskWait, TaskSpinning, so the task is never on
+  * no list with a state that names one.
++ *
++ * The caller chose this CPU to wake the task on by a mask that
++ * SetTaskAffinity() may have changed since, and it asks no CPU to look for
++ * a task it still saw waiting. A task is woken on a CPU that may run it, so
++ * a task made ready is compared with this CPU here. SetTaskAffinity()
++ * writes the mask and then reads the state, and here the state is written
++ * before the mask is read: one of the two sees the other's. If the task may
++ * not run here, the other CPUs are asked to look.
+  */
+ static void Exec_X86RescheduleTask(struct Task *reschTask, ULONG reschState,
+                                    struct ExecBase *SysBase)
+ {
+ #if defined(__AROSEXEC_SMP__)
++#if defined(__AROS_KERNEL__)
++    struct KernelBase *KernelBase = __kernelBase;
++#endif
+     ULONG oldState;
+     spinlock_t *fromLock = NULL, *toLock, *first, *second;
+-    BOOL unspin = FALSE;
++    BOOL unspin = FALSE, elsewhere = FALSE;
+ #endif
+ 
+     D(bug("[Exec:X86] %s(0x%p,%08x)\n", __func__, reschTask, reschState));
+@@ -233,12 +244,24 @@ static void Exec_X86RescheduleTask(struct Task *reschTask, ULONG reschState,
+     {
+         /* The destination list's lock is held already */
+         X86_SetTaskState(reschTask, reschState, FALSE, SysBase);
++        if ((reschState == TS_READY) &&
++            (PrivExecBase(SysBase)->IntFlags & EXECF_CPUAffinity) &&
++            GetIntETask(reschTask))
++        {
++            __atomic_thread_fence(__ATOMIC_SEQ_CST);
++            elsewhere = !KrnCPUInMask(KrnGetCPUNumber(),
++                                      GetIntETask(reschTask)->iet_CpuAffinity);
++        }
+     }
+ 
+     if (second)
+         EXEC_SPINLOCK_UNLOCK(second);
+     if (first)
+         EXEC_SPINLOCK_UNLOCK(first);
++
++    /* The task may be running or gone by now: nothing of it is read here */
++    if (elsewhere)
++        KrnScheduleCPU((void *)TASKAFFINITY_ALL_BUT_SELF);
+ #else
+     if ((reschTask->tc_State != TS_INVALID) && (reschTask->tc_State != TS_RUN))
+         Remove(&reschTask->tc_Node);
+diff --git a/rom/kernel/kernel_x86_scheduler.inc b/rom/kernel/kernel_x86_scheduler.inc
+index 5a01a321b108c8d2ae306056acf4e192465a8155..b9135650ab8328f933886da3ae79c5cf3bb82125 100644
+--- a/rom/kernel/kernel_x86_scheduler.inc
++++ b/rom/kernel/kernel_x86_scheduler.inc
+@@ -8,26 +8,19 @@
+ /*
+  * A port that defines KRN_SCHED_LEAVE_EXCLUDED_CPU has a running task leave
+  * a CPU its affinity mask no longer allows, even with nothing else ready
+- * here. SetTaskAffinity() rewrites the mask in place under the task's lock,
+- * so the mask is only trusted when that lock can be had: a writer may be in
+- * the middle of the rewrite, and the mask may look empty. A busy lock is
+- * not waited for (the interrupted task may hold it); SetTaskAffinity()
+- * reschedules this CPU again once it has finished.
++ * here. The mask is read without its lock, as everywhere in the scheduler.
++ * SetTaskAffinity() may be rewriting it in place, and it may look empty;
++ * the task then leaves for nothing, and is found again like any ready task.
+  */
+ static BOOL core_ScheduleExcluded(struct Task *task, cpuid_t cpuNo)
+ {
+     struct IntETask *iet = GetIntETask(task);
+-    BOOL excluded = FALSE;
+ 
+     if ((task->tc_State != TS_RUN) || !iet ||
+         !(PrivExecBase(SysBase)->IntFlags & EXECF_CPUAffinity))
+         return FALSE;
+-    if (!KrnSpinTryLock(&iet->iet_TaskLock, SPINLOCK_MODE_READ))
+-        return FALSE;
+-    excluded = !KRN_SCHED_CPU_IN_MASK(cpuNo, iet->iet_CpuAffinity);
+-    KrnSpinUnLock(&iet->iet_TaskLock);
+ 
+-    return excluded;
++    return !KRN_SCHED_CPU_IN_MASK(cpuNo, iet->iet_CpuAffinity);
+ }
+ #endif
+ 
+@@ -291,18 +284,23 @@ void core_Switch(void)
+ #endif
+ 
+         DSCHED(bug("[Kernel:%03u]" DEBUGCOLOR_SET " %s: Setting '%s' @ 0x%p as ready" DEBUGCOLOR_RESET "\n", cpuNo, __func__, task->tc_Node.ln_Name, task);)
+-#if defined(__AROSEXEC_SMP__) && defined(KRN_SCHED_NOTIFY_MIGRATION)
+-        /* TaskRunning's lock is held: no CPU can remove and free it yet. */
+-        migrating = (PrivExecBase(SysBase)->IntFlags & EXECF_CPUAffinity) &&
+-            GetIntETask(task) &&
+-            !KRN_SCHED_CPU_IN_MASK(cpuNo, GetIntETask(task)->iet_CpuAffinity);
+-#endif
+ #if defined(__AROSEXEC_SMP__)
+         KrnSpinLock(&PrivExecBase(SysBase)->TaskReadySpinLock, NULL,
+                 SPINLOCK_MODE_WRITE);
+ #endif
+         task->tc_State = TS_READY;
+         Enqueue(&SysBase->TaskReady, &task->tc_Node);
++#if defined(__AROSEXEC_SMP__) && defined(KRN_SCHED_NOTIFY_MIGRATION)
++        /*
++         * SetTaskAffinity() writes the mask and then reads the state; the
++         * state is written here before the mask is read, so one of the two
++         * sees the other's. TaskReady's lock keeps the task here meanwhile.
++         */
++        __atomic_thread_fence(__ATOMIC_SEQ_CST);
++        migrating = (PrivExecBase(SysBase)->IntFlags & EXECF_CPUAffinity) &&
++            GetIntETask(task) &&
++            !KRN_SCHED_CPU_IN_MASK(cpuNo, GetIntETask(task)->iet_CpuAffinity);
++#endif
+ #if defined(__AROSEXEC_SMP__)
+         KrnSpinUnLock(&PrivExecBase(SysBase)->TaskReadySpinLock);
+ #endif
+diff --git a/rom/task/SetTaskAffinity.c b/rom/task/SetTaskAffinity.c
+index 6bd979aae26fed37ab143360eaf52797984fef4a..e45f81af381572bd06a8ee482496bd43c5b85927 100644
+--- a/rom/task/SetTaskAffinity.c
++++ b/rom/task/SetTaskAffinity.c
+@@ -131,9 +131,9 @@
+     /*
+      * The mask was rewritten in place above and lock-free readers may have
+      * seen it partly written. Publish it before reading the task's state:
+-     * a CPU that switches the task out after this read also sees the whole
+-     * new mask when it looks for work, and one that did so before it is
+-     * covered by the request below.
++     * a CPU that makes the task ready after this read also sees the whole
++     * new mask when it compares itself with it, which it does after writing
++     * the state, and one that did so before is covered by the request below.
+      */
+     __atomic_thread_fence(__ATOMIC_SEQ_CST);
+     {
+@@ -157,15 +157,17 @@
+         KrnFreeCPUMask(fresh);
+ 
+     /*
+-     * Ask only the CPUs that have something to decide: those the new mask
+-     * allows, when the task is waiting for one of them (ready) or must
+-     * leave its CPU (running outside the mask), and that source CPU, which
+-     * has to switch it out. A waiting task needs nothing: Signal() wakes it
+-     * under its new mask. KrnScheduleCPU() is an interrupt-style request,
+-     * so a Forbid() or Disable() of the caller is honoured on its own CPU.
++     * Ask only the CPUs that have something to decide. A task running
++     * outside the mask concerns those the new mask allows, and its source
++     * CPU, which has to switch it out. A task that was ready may since have
++     * been started under the old mask, by any CPU that allowed, so all are
++     * asked. A waiting task needs nothing: whoever makes it ready compares
++     * its CPU with the new mask. KrnScheduleCPU() is an interrupt-style
++     * request, so a Forbid() or Disable() of the caller is honoured on its
++     * own CPU.
+      */
+     if (kickReady || kickSource)
+-        KrnScheduleCPU(cur);
++        KrnScheduleCPU(kickReady ? (APTR)TASKAFFINITY_ANY : cur);
+     if (kickSource)
+     {
+         void *sourceMask = KrnAllocCPUMask();

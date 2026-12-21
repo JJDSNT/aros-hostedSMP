@@ -1,6 +1,6 @@
 # D4: read and write paths of a task's affinity mask
 
-Status: **open**. Analysis by Claude, 2026-12-20, at `f3d4d75fe5`
+Status: **fix implemented (0060), closure submitted to the owner**. Analysis by Claude, 2026-12-20, at `f3d4d75fe5`
 (patch 0049). The owner's rule: D4 stays open until every read and write
 path is shown to preserve the required invariants. Fences and try-locks
 alone are not proof.
@@ -70,23 +70,72 @@ hosted-specific.
 
 ## Directions
 
-1. **Hosted platform (no shared code):** give each hosted secondary a
-   periodic scheduling tick, like the native local APIC timer, which also
-   runs while the CPU is idle. G1 and G2 then become latency bounded by
-   one tick, as on native. This belongs to the global timer item of
-   milestone 2.
-   **Done in 0051** with a wall-clock slice and an idle tick on the
-   secondary: G1 and G2 are now bounded by one slice (80 ms).
-2. **Generic (upstream proposal):** make the mask update atomic for
-   readers. Options: a kernel call that writes each mask word once
-   (readers test one CPU bit, so each sees the old or the new value), or
-   a writer generation counter that readers check. Both change
-   kernel.resource or IntETask and need upstream review.
-3. Until (2) exists, D4 stays open. Item (1) bounds the consequence but
-   does not remove the transient.
+1. **Hosted platform (0051, done):** a wall-clock slice and an idle tick on
+   the secondary bound G1 and G2 by one slice (80 ms). A mitigation.
+2. **An atomic mask update** (a kernel call that writes each word once, or
+   a generation counter), as first proposed here. **Rejected 2026-12-21:
+   it does not close G1.** A waker that reads the whole *old* mask strands
+   the task just as well: it makes the task ready on a CPU the new mask
+   excludes, after the writer saw it waiting. The defect is not that the
+   mask is read half written, but that nobody compares it with the CPU
+   again once the task is ready. It would also add kernel.resource API.
+3. **The mask changes under TaskReady's lock.** Implemented and tested,
+   then **withdrawn**: it works, but changes a decision of the original
+   design. 21200a1a87 says "the affinity mask is under iet_TaskLock", and
+   0a562d1363 that the scheduler reads it without its lock and it is
+   rewritten in place. It would also add a user of a global lock, which
+   costs more with more CPUs. Kept in
+   `drafts/d4-rejected-readylock-variant.diff`.
+4. **Order the accesses, keep the design (patch 0060, chosen).** The lock
+   and the in-place rewrite stay. The writer writes the mask, then reads
+   the state; whoever makes a task ready writes the state, then compares
+   its CPU with the mask. A full fence on both sides.
+
+## Classification
+
+0060 corrects a violated contract; it changes no architectural decision.
+The contract is in 21200a1a87: a `Signal()` for a task "that this CPU may
+not run, is sent to a CPU that owns the task and carried out there". It
+could be carried out on a CPU that no longer may run the task.
+
+Effect on native SMP: one fence and one mask test per wake-up, inside the
+section that holds the run list locks already; `SetTaskAffinity()` on a
+ready task asks every CPU to reschedule instead of the new mask's. No new
+lock, API or layout. The cost on native hardware is **not measured**.
+
+## Argument for 0060
+
+With a full fence between each side's write and read, at least one side
+sees the other's write.
+
+- **Becoming ready** (wake-up, unspin, new task, switched out). If the
+  writer read the state too early to see TS_READY, that CPU sees the whole
+  new mask, and asks the others if it is excluded. If it saw a partial or
+  old mask, the writer sees TS_READY and asks every CPU.
+- **Dispatch under the old mask** (gap G3). The writer reads either TS_RUN,
+  and asks the CPU whose number was written before it, or still TS_READY,
+  and asks every CPU, the one that started the task included.
+- **Leaving an excluded CPU.** The request is sent after the mask is
+  written, and its handler reads the new mask. No try-lock to lose (G2).
+  A mask read half written costs a needless switch, and the task is ready
+  then, which is the first case.
+- **Signal()** reads the mask without a lock to choose a CPU. A wrong
+  choice is found by the first case. A mask is freed only with its task.
+
+Remaining: `SetTaskPri()` sends its request by the mask, unlocked; a change
+at the same instant can cost a priority change one tick.
+
+Scope: the shared x86 files cover hosted and native x86. arm, aarch64 and
+riscv get the `SetTaskAffinity()` half; their own `core_ReschedTask()` lacks the comparison, which
+their periodic ticks bound. Native x86: syntax check only; no native port was run.
 
 ## Tests
 
 - `guest-m2` "no wake-up stranded by an in-place affinity rewrite": W/X
   ping-pong on CPU 1 while CPU 0 rewrites W's mask 3000 times. It counts
   ping-pongs that stop for a whole detection window after a rewrite.
+- `experiments/guest-affmove.c`: `Signal()` on one CPU against a real
+  move by the other, 12000 rounds each way, and a move of a task that
+  spends its time in its own task lock. Time from the later call to the
+  task running on its new CPU. Before 0060: 80 to 90 ms at worst, several
+  hundred late per run. After: 0.5 ms at worst in three boots, none late.

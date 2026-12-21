@@ -1,0 +1,20 @@
+== told1 harness=1 guest=0 up.xg6UyC
+thistask: cpus=2 expected=2
+thistask: calls=772476047 moves=1000 wrong=104 last_wrong=00000000428f10e0 self=0000000042db8f90 seen cpu0=772122579 cpu1=353468
+FAIL: FindTask(NULL) returns the caller while it is moved
+thistask: failures=1
+== told2 harness=1 guest=0 up.9UUwon
+thistask: cpus=2 expected=2
+thistask: calls=777226845 moves=1000 wrong=70 last_wrong=0000000041147b70 self=00000000418c9df0 seen cpu0=777010875 cpu1=215970
+FAIL: FindTask(NULL) returns the caller while it is moved
+thistask: failures=1
+== tnew harness=0 guest=0 up.3HPhMC
+thistask: cpus=2 expected=2
+thistask: calls=1165073371 moves=1000 wrong=0 last_wrong=0000000000000000 self=00000000499acb20 seen cpu0=1164643401 cpu1=429970
+PASS: FindTask(NULL) returns the caller while it is moved
+thistask: failures=0
+== Bt harness=0 guest=0 up.2hTzNx
+thistask: cpus=2 expected=2
+thistask: calls=1260486644 moves=1000 wrong=0 last_wrong=0000000000000000 self=0000000049a313d0 seen cpu0=1260087331 cpu1=399313
+PASS: FindTask(NULL) returns the caller while it is moved
+thistask: failures=0

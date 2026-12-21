@@ -246,5 +246,9 @@ research and development staging repository for Linux hosted SMP.
   namespace and fixed for tap (0056) and eth (0057) with a per-unit
   semaphore; 0054's restrictions shown to be new relative to the original
   unixio contract; draft 0058 (handler self-removal) saved, not built.
-  O2 recorded (Exec Open/Close under CPU-local Forbid). Next: 0058 draft,
-  D4 generic fix evaluation, then freeze and formal acceptance, then C2.
+  O2 recorded (Exec Open/Close under CPU-local Forbid).
+- [M2 part F](evidence/H3/m2f-migration-races.md) (2026-12-21): 0058
+  (handler removal), 0059 (D11, hosted per-CPU state, severe), 0060 (D4,
+  original design kept). Next: full checkpoint on 0060, classification of
+  the whole series' shared changes, owner's decision on D4, then freeze and
+  formal acceptance, then C2.

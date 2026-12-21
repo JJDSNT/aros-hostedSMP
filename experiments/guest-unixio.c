@@ -28,6 +28,13 @@
  * takes no calls. The storm can only finish once CPU 1 leaves Disable();
  * if adding or removing a node waits for the storm, neither ever does and
  * the guest stops here (the harness timeout is the failure).
+ *
+ * Third phase, any CPU count: a handler that removes interrupts. On one
+ * CPU the original walk allowed a handler to remove its own node and any
+ * other (the next one before itself). A task on the last CPU adds nodes A, B, C in that order and arms
+ * A, whose handler removes A and B. Neither may be called again, the walk
+ * must go on to C, and a removal that waits for its own caller stops the
+ * guest (again, the harness timeout is the failure).
  */
 #include <dos/dos.h>
 #include <exec/memory.h>
@@ -155,6 +162,91 @@ static void handler(int fd, int mode, void *data)
         __atomic_add_fetch(&late, 1, __ATOMIC_RELAXED);
     else
         __atomic_add_fetch(&calls, 1, __ATOMIC_RELAXED);
+}
+
+static struct node self_node[3];
+static unsigned int self_armed, self_fired, self_rounds, self_after, self_timeouts;
+static unsigned int self_pump, self_last_called, self_same_walk, self_phase_c;
+
+/* A: removes itself and the node after it, once per arming. */
+static void self_handler(int fd, int mode, void *data)
+{
+    (void)fd;
+    (void)mode;
+    (void)data;
+    if (__atomic_load_n(&self_fired, __ATOMIC_ACQUIRE))
+        self_after++;
+    if (!__atomic_exchange_n(&self_armed, 0, __ATOMIC_ACQ_REL))
+        return;
+    /* The one-CPU walk reads the successor of the node it called after the
+     * handler, so there a node removed after its caller is still called
+     * (as it always was): the reverse order is checked on SMP only. */
+    unsigned int first = cpus > 1 && (self_rounds & 1) ? 0 : 1;
+    Hidd_UnixIO_RemInterrupt(unixio, &self_node[first].irq);
+    Hidd_UnixIO_RemInterrupt(unixio, &self_node[!first].irq);
+    self_pump = pumped;
+    self_phase_c = 1;
+    __atomic_store_n(&self_fired, 1, __ATOMIC_RELEASE);
+}
+
+/* B: must not be called once A has removed it. */
+static void victim_handler(int fd, int mode, void *data)
+{
+    (void)fd;
+    (void)mode;
+    (void)data;
+    if (__atomic_load_n(&self_fired, __ATOMIC_ACQUIRE))
+        self_after++;
+}
+
+/* C: the walk that called A should reach it, before the next pumped byte. */
+static void last_handler(int fd, int mode, void *data)
+{
+    (void)fd;
+    (void)mode;
+    (void)data;
+    if (!self_phase_c)
+        return;
+    self_phase_c = 0;
+    if (self_pump == pumped)
+        self_same_walk++;
+    __atomic_store_n(&self_last_called, 1, __ATOMIC_RELEASE);
+}
+
+static void self_churn(unsigned int cpu, unsigned int unused)
+{
+    static void (*const handlers[3])(int, int, void *) = { self_handler, victim_handler, last_handler };
+    (void)cpu;
+    (void)unused;
+    while (!__atomic_load_n(&stop, __ATOMIC_ACQUIRE) && !self_timeouts) {
+        __atomic_store_n(&self_fired, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&self_last_called, 0, __ATOMIC_RELEASE);
+        for (unsigned int i = 0; i < 3; i++) {
+            self_node[i].irq.fd = devnull_fd;
+            self_node[i].irq.mode = vHidd_UnixIO_Read;
+            self_node[i].irq.handler = (APTR)handlers[i];
+            self_node[i].irq.handlerData = &self_node[i];
+            Hidd_UnixIO_AddInterrupt(unixio, &self_node[i].irq);
+        }
+        __atomic_store_n(&self_armed, 1, __ATOMIC_RELEASE);
+        unsigned long long guard = 0;
+        while (!__atomic_load_n(&self_last_called, __ATOMIC_ACQUIRE) &&
+               !__atomic_load_n(&stop, __ATOMIC_ACQUIRE) && ++guard < 200000000ULL)
+            asm volatile("pause" ::: "memory");
+        if (__atomic_load_n(&self_last_called, __ATOMIC_ACQUIRE))
+            self_rounds++;
+        else if (!__atomic_load_n(&stop, __ATOMIC_ACQUIRE))
+            self_timeouts++;    /* not the round that the end cut short */
+        Hidd_UnixIO_RemInterrupt(unixio, &self_node[2].irq);
+        /* Not fired: A and B are still listed */
+        if (__atomic_exchange_n(&self_armed, 0, __ATOMIC_ACQ_REL)) {
+            Hidd_UnixIO_RemInterrupt(unixio, &self_node[0].irq);
+            Hidd_UnixIO_RemInterrupt(unixio, &self_node[1].irq);
+        }
+    }
+    __atomic_add_fetch(&done, 1, __ATOMIC_RELEASE);
+    Signal(parent, done_signal);
+    Wait(0);
 }
 
 static void churn(unsigned int cpu, unsigned int unused)
@@ -343,6 +435,33 @@ int main(int argc, char **argv)
         printf("%s: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish\n", ok ? "PASS" : "FAIL");
         failures += !ok;
     }
+
+    Disable();
+    host_read(pipe_fd[0], &(char){0}, 1);
+    Enable();
+    __atomic_store_n(&stop, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&done, 0, __ATOMIC_RELEASE);
+    puts("unixio: handler removal phase starts");
+    fflush(stdout);
+    struct Task *st = start("unixio self churn", self_churn, cpu);
+    struct Task *sp3 = start("unixio pump", pump, 0);
+    Delay(250);
+    __atomic_store_n(&stop, 1, __ATOMIC_RELEASE);
+    for (unsigned int tick = 0; st && sp3 && tick < 500 && __atomic_load_n(&done, __ATOMIC_ACQUIRE) < 2; tick++)
+        Delay(1);
+    finished = st && sp3 && __atomic_load_n(&done, __ATOMIC_ACQUIRE) == 2;
+    Delay(2);
+    if (st)
+        RemTask(st);
+    if (sp3)
+        RemTask(sp3);
+    printf("unixio: handler removal rounds=%u same_walk=%u calls_after_remove=%u timeouts=%u\n",
+           self_rounds, self_same_walk, self_after, self_timeouts);
+    /* The pump may take the byte back while a walk is on: not every round
+     * reaches C in A's walk, but a walk cut short at A never does. */
+    ok = finished && self_rounds > 0 && self_same_walk > self_rounds / 2 && !self_after && !self_timeouts;
+    printf("%s: a handler removes itself and the next node, and the walk goes on\n", ok ? "PASS" : "FAIL");
+    failures += !ok;
     FreeSignal(bit);
     printf("unixio: failures=%u\n", failures);
     return failures ? RETURN_FAIL : RETURN_OK;

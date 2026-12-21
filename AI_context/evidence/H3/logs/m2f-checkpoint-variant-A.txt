@@ -1,0 +1,59 @@
+# matrix 2026-12-21T17:44:58-03:00 repeat=5 load=none m2=--m2 timer=normal program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058 configs=full,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/AROSBootstrap
+fa03770aa70e9048c6b8bda2fc7fb83c60a28b0a128a745e9938f9ff69f5ab73  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/kernel-up
+PASS full #1 cpus=0,1,2,3 load=none 49.4s /home/jaime/aros-hostedsmp-runs-claude/up.nD75FB
+PASS full #2 cpus=0,1,2,3 load=none 46.1s /home/jaime/aros-hostedsmp-runs-claude/up.ttQRby
+PASS full #3 cpus=0,1,2,3 load=none 48.4s /home/jaime/aros-hostedsmp-runs-claude/up.phYsdg
+PASS full #4 cpus=0,1,2,3 load=none 46.4s /home/jaime/aros-hostedsmp-runs-claude/up.SK4ZAW
+PASS full #5 cpus=0,1,2,3 load=none 45.7s /home/jaime/aros-hostedsmp-runs-claude/up.3BsPt2
+PASS up #1 cpus=0,1,2,3 load=none 40.0s /home/jaime/aros-hostedsmp-runs-claude/up.DU5rcP
+PASS up #2 cpus=0,1,2,3 load=none 40.3s /home/jaime/aros-hostedsmp-runs-claude/up.gux9e6
+PASS up #3 cpus=0,1,2,3 load=none 40.9s /home/jaime/aros-hostedsmp-runs-claude/up.96FidV
+PASS up #4 cpus=0,1,2,3 load=none 38.9s /home/jaime/aros-hostedsmp-runs-claude/up.qUyK6g
+PASS up #5 cpus=0,1,2,3 load=none 38.5s /home/jaime/aros-hostedsmp-runs-claude/up.t3Q5Lo
+# total pass=10 fail=0
+# matrix 2026-12-21T17:52:13-03:00 repeat=1 load=none m2=--m2 timer=off program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058 configs=fallback,smp-one
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/AROSBootstrap
+fa03770aa70e9048c6b8bda2fc7fb83c60a28b0a128a745e9938f9ff69f5ab73  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/kernel-up
+PASS fallback #1 cpus=0 load=none 22.9s /home/jaime/aros-hostedsmp-runs-claude/up.oFfkti
+PASS smp-one #1 cpus=0,1,2,3 load=none 23.0s /home/jaime/aros-hostedsmp-runs-claude/up.OjxEKx
+# total pass=2 fail=0
+# smp-suite 2026-12-21T17:44:58-03:00 mode=online cpus=4,5,6,7 timeout=180s layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/AROSBootstrap
+fa03770aa70e9048c6b8bda2fc7fb83c60a28b0a128a745e9938f9ff69f5ab73  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/kernel-smp
+SMP-Preempt        ok      boot=0      13.6s /home/jaime/aros-hostedsmp-runs-claude/up.RWwi5Y 
+SMP-Affinity       ok      boot=0       8.3s /home/jaime/aros-hostedsmp-runs-claude/up.qWHETP 
+SMP-Sched          ok      boot=0      10.3s /home/jaime/aros-hostedsmp-runs-claude/up.ekFdQF 
+SMP-Sem            ok      boot=0       9.3s /home/jaime/aros-hostedsmp-runs-claude/up.uyLTN7 
+SMP-SigRace        ok      boot=0      20.2s /home/jaime/aros-hostedsmp-runs-claude/up.ehyuRK 
+SMP-RemRun         ok      boot=0       8.9s /home/jaime/aros-hostedsmp-runs-claude/up.H7uedv 
+SMP-MultiWake      ok      boot=0      17.3s /home/jaime/aros-hostedsmp-runs-claude/up.zh4WbG 
+SMP-Lists          ok      boot=0       7.8s /home/jaime/aros-hostedsmp-runs-claude/up.qbPU95 
+SMP-Proc           ok      boot=0       8.9s /home/jaime/aros-hostedsmp-runs-claude/up.9MuXm3 
+SMP-DoIO           ok      boot=0       9.7s /home/jaime/aros-hostedsmp-runs-claude/up.EzbeS4 
+SMP-Timer          ok      boot=0      69.9s /home/jaime/aros-hostedsmp-runs-claude/up.9U00hI 
+SMP-SoftInt        ok      boot=0      28.5s /home/jaime/aros-hostedsmp-runs-claude/up.qW5k4v 
+SMP-IntCtx         ok      boot=0       9.0s /home/jaime/aros-hostedsmp-runs-claude/up.oerVTz 
+SMP-MMap           fail    boot=0       9.0s /home/jaime/aros-hostedsmp-runs-claude/up.jECLJF 
+SMP-PThreads       ok      boot=0      10.6s /home/jaime/aros-hostedsmp-runs-claude/up.X5dRP3 
+SMP-Stress         ok      boot=0      24.8s /home/jaime/aros-hostedsmp-runs-claude/up.gPz9y7 
+SMP-Trace          ok      boot=0       7.3s /home/jaime/aros-hostedsmp-runs-claude/up.kPrSEh 
+SMP-Net            ok      boot=0       7.8s /home/jaime/aros-hostedsmp-runs-claude/up.vy0yYi 
+SMP-PThreads-Net   ok      boot=0       8.0s /home/jaime/aros-hostedsmp-runs-claude/up.wQHekn 
+SMP-IrqChurn       ok      boot=0      18.0s /home/jaime/aros-hostedsmp-runs-claude/up.op7ExR 
+SMP-IrqAffinity    ok      boot=0       8.4s /home/jaime/aros-hostedsmp-runs-claude/up.poS3hO 
+SMP-MsiAffinity    ok      boot=0       8.8s /home/jaime/aros-hostedsmp-runs-claude/up.SkPjG5 
+SMP-Crash          ok      boot=0      20.6s /home/jaime/aros-hostedsmp-runs-claude/up.E3qFUC 
+# d5 2026-12-21T17:52:59-03:00 delays=300 2500 4000 -1 repeat=1 load=none
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/AROSBootstrap
+fa03770aa70e9048c6b8bda2fc7fb83c60a28b0a128a745e9938f9ff69f5ab73  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/kernel-smp
+d96c644ad7a49b8709e0d005f30b702fe0974824901a9e82952efe32c73573c8  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060/fault-online.so
+PASS delay=300 #1 load=none threads=2 [Exec scheduler active on two online CPUs] /home/jaime/aros-hostedsmp-runs-claude/up.ZpHaR1
+PASS delay=2500 #1 load=none threads=2>1 [withdrawn before it was taken; vCPU thread joined] /home/jaime/aros-hostedsmp-runs-claude/up.pUyUsS
+PASS delay=4000 #1 load=none threads=2>1 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.EI0U7Q
+PASS delay=-1 #1 load=none threads=2 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.VQYOq6
+# total pass=4 fail=0

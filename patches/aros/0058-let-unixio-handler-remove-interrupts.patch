@@ -1,4 +1,3 @@
-# DRAFT, not built, not tested. Base: 3a1d26ecef (patch 0057). Purpose: let a unixio handler remove interrupts, its own included (intNext, walk CPU), so 0054 adds no restriction absent from the original contract. See AI_context/evidence/H3/m2e-d10-network-drivers.md.
 diff --git a/arch/all-unix/hidd/unixio/unixio.h b/arch/all-unix/hidd/unixio/unixio.h
 index 1f26b70ce253936c3762ec080b1dce0b9888e807..690f7a133eead47e608c98f25152b5a06577d3d3 100644
 --- a/arch/all-unix/hidd/unixio/unixio.h
@@ -13,10 +12,10 @@ index 1f26b70ce253936c3762ec080b1dce0b9888e807..690f7a133eead47e608c98f25152b5a0
      struct SignalSemaphore lock;		/* Singleton creation lock			*/
  };
 diff --git a/arch/all-unix/hidd/unixio/unixio_class.c b/arch/all-unix/hidd/unixio/unixio_class.c
-index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..ff7888ab41b17b4a2de0a599d782d107237ef4c3 100644
+index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..df18b7b13d301046ab7cbf2660f065f4a9466f54 100644
 --- a/arch/all-unix/hidd/unixio/unixio_class.c
 +++ b/arch/all-unix/hidd/unixio/unixio_class.c
-@@ -146,11 +146,19 @@ static int poll_fd(int fd, int req_mode, struct unixio_base *ud)
+@@ -146,11 +146,20 @@ static int poll_fd(int fd, int req_mode, struct unixio_base *ud)
   * handler: a handler may wait for another CPU (Signal() to a task there
   * waits for a free call entry when all of them are queued on that CPU),
   * and that CPU may be spinning for the lock with its interrupts disabled.
@@ -32,16 +31,17 @@ index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..ff7888ab41b17b4a2de0a599d782d107
 + * that one. Once RemInterrupt() has returned, the node's handler is not
 + * running and will not run, as on one CPU, so its owner may free it.
 + *
-+ * As on one CPU, a handler may add interrupts and remove any, its own
-+ * included: a removal on the walk's own CPU, while the walk is in the
-+ * node, comes from that node's handler, and does not wait.
++ * As on one CPU, a handler may remove interrupts, its own included (it
++ * may not add any: AddInterrupt waits for the host lock). A removal on the
++ * walk's own CPU, while the walk is in the node, comes from that node's
++ * handler, and does not wait.
 + *
 + * Only one CPU walks (the one that takes host device signals), and never
 + * twice at once (interrupt signals stay blocked while a handler runs).
   */
  #if defined(__AROSEXEC_SMP__)
  static void uio_LockInts(struct unixio_base *ud)
-@@ -165,10 +173,18 @@ static void uio_UnlockInts(struct unixio_base *ud)
+@@ -165,10 +174,18 @@ static void uio_UnlockInts(struct unixio_base *ud)
      KrnSpinUnLock(&ud->intLock);
  }
  
@@ -60,7 +60,7 @@ index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..ff7888ab41b17b4a2de0a599d782d107
      uio_UnlockInts(ud);
  }
  
-@@ -177,12 +193,15 @@ static void uio_LeaveInt(struct unixio_base *ud)
+@@ -177,12 +194,15 @@ static void uio_LeaveInt(struct unixio_base *ud)
  {
      uio_LockInts(ud);
      ud->intCurrent = NULL;
@@ -78,7 +78,7 @@ index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..ff7888ab41b17b4a2de0a599d782d107
      {
          uio_UnlockInts(ud);
          Enable();
-@@ -190,13 +209,17 @@ static void uio_WaitIntIdle(struct unixio_base *ud, struct uioInterrupt *intnode
+@@ -190,13 +210,17 @@ static void uio_WaitIntIdle(struct unixio_base *ud, struct uioInterrupt *intnode
          Disable();
          uio_LockInts(ud);
      }
@@ -97,7 +97,7 @@ index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..ff7888ab41b17b4a2de0a599d782d107
  #endif
  
  static void SigIO_IntServer(struct unixio_base *ud, void *unused)
-@@ -207,7 +230,7 @@ static void SigIO_IntServer(struct unixio_base *ud, void *unused)
+@@ -207,7 +231,7 @@ static void SigIO_IntServer(struct unixio_base *ud, void *unused)
  
      /* Walk through the list of installed handlers and de-multiplex our SIGIO */
      for (intnode = (struct uioInterrupt *)ud->intList.mlh_Head; intnode->Node.mln_Succ;
@@ -106,7 +106,7 @@ index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..ff7888ab41b17b4a2de0a599d782d107
      {
          int mode;
  
-@@ -991,9 +1014,7 @@ void UXIO__Hidd_UnixIO__RemInterrupt(OOP_Class *cl, OOP_Object *o, struct pHidd_
+@@ -991,9 +1015,7 @@ void UXIO__Hidd_UnixIO__RemInterrupt(OOP_Class *cl, OOP_Object *o, struct pHidd_
  
      Disable();
      uio_LockInts(data);
@@ -117,7 +117,7 @@ index c6a333d01eafd9a174bcca8f09e9fe1b789e15cf..ff7888ab41b17b4a2de0a599d782d107
  
      uio_UnlockInts(data);
      Enable();
-@@ -1272,6 +1293,8 @@ static int UXIO_Init(LIBBASETYPEPTR LIBBASE)
+@@ -1272,6 +1294,8 @@ static int UXIO_Init(LIBBASETYPEPTR LIBBASE)
  #if defined(__AROSEXEC_SMP__)
      KrnSpinInit(&LIBBASE->intLock);
      LIBBASE->intCurrent = NULL;

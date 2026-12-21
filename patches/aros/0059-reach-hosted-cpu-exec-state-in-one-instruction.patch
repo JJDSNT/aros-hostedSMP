@@ -1,0 +1,408 @@
+diff --git a/arch/all-unix/bootstrap/h1_worker.c b/arch/all-unix/bootstrap/h1_worker.c
+index a320b58c9b00c31c585a126975d0b027f8cbe0f8..e43547ce590e71574abe0a8732644acbfa8af1a7 100644
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -12,6 +12,7 @@
+ #include <signal.h>
+ #include <sched.h>
+ #include <stdatomic.h>
++#include <stddef.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -42,6 +43,12 @@ struct H1CPU
+     _Atomic(void (*)(void)) quantum_expire;
+ };
+ 
++/* The SMP kernel reaches these through GS */
++_Static_assert(offsetof(struct H1CPU, supervisor_depth) == HOSTED_CPU_SUPERVISOR,
++               "supervisor_depth is not where the kernel looks for it");
++_Static_assert(offsetof(struct H1CPU, exec) == HOSTED_CPU_EXEC,
++               "exec is not where the kernel looks for it");
++
+ struct H1Ready
+ {
+     char state;
+@@ -384,22 +391,42 @@ static void h2_wake(unsigned int cpu)
+         notify_secondary();
+ }
+ 
++/*
++ * The caller may be an AROS task, which a signal can move to the other
++ * thread. The thread's mask stack is only looked at while every signal is
++ * blocked; apart, so that its address is not taken any earlier.
++ */
++static __attribute__((noinline)) unsigned int push_mask(const sigset_t *mask)
++{
++    if (mask_depth == H2_MASK_DEPTH)
++        _Exit(EXIT_FAILURE);
++    masks[mask_depth] = *mask;
++    return mask_depth++;
++}
++
++static __attribute__((noinline)) void pop_mask(unsigned int flags, sigset_t *mask)
++{
++    if (flags + 1 != mask_depth)
++        _Exit(EXIT_FAILURE);
++    *mask = masks[flags];
++    mask_depth = flags;
++}
++
+ static unsigned int h2_disable(void)
+ {
+-    sigset_t all;
++    sigset_t all, previous;
+     sigfillset(&all);
+-    if (mask_depth == H2_MASK_DEPTH ||
+-        worker.mask(SIG_BLOCK, &all, &masks[mask_depth]) != 0)
++    if (worker.mask(SIG_BLOCK, &all, &previous) != 0)
+         _Exit(EXIT_FAILURE);
+-    return mask_depth++;
++    return push_mask(&previous);
+ }
+ 
+ static void h2_restore(unsigned int flags)
+ {
+-    if (flags + 1 != mask_depth ||
+-        worker.mask(SIG_SETMASK, &masks[flags], NULL) != 0)
++    sigset_t previous;
++    pop_mask(flags, &previous);
++    if (worker.mask(SIG_SETMASK, &previous, NULL) != 0)
+         _Exit(EXIT_FAILURE);
+-    mask_depth = flags;
+ }
+ 
+ static void h2_close(void)
+diff --git a/arch/all-unix/bootstrap/hostinterface.c b/arch/all-unix/bootstrap/hostinterface.c
+index 2b85f580f27d97b0c2ddd3d9ea9f4a2250c0813c..d076e4d564328f860018ffe57b814392678a8b64 100644
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -61,7 +61,7 @@ static struct HostInterface _HostIFace =
+ {
+     AROS_ARCHITECTURE,
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_ONLINE_STOP_VERSION,
++    HOSTINTERFACE_CPU_SLOT_VERSION,
+ #else
+     HOSTINTERFACE_VERSION,
+ #endif
+diff --git a/arch/all-unix/exec/exec_platform.h b/arch/all-unix/exec/exec_platform.h
+index 54dfd67d4d33b49d5838cf3a5e248e0cce96683d..a97a4c66fb6058a34e51c911dc748606380ee415 100644
+--- a/arch/all-unix/exec/exec_platform.h
++++ b/arch/all-unix/exec/exec_platform.h
+@@ -85,18 +85,65 @@ extern struct HostedExecState hosted_boot_exec;
+ #define HOSTED_EXEC_BOOT(field) SysBase->field
+ #endif
+ 
+-/* In the UP build CPU 0 uses the legacy fields. Secondaries have private slots while
+- * migration is disabled. A migratable path must use single GS accesses. */
++#if defined(__AROSEXEC_SMP__)
++/*
++ * With the CPUs' slots in use (hosted_exec_slots, which changes only while
++ * one CPU runs), each access is one GS-relative instruction: the task may be
++ * moved to another CPU right before or after it, not in the middle.
++ * There is no lvalue for a field on purpose, as its address could be used
++ * on another CPU. Before, and in a one-CPU fallback, the boot fields serve.
++ */
++#define HOSTED_EXEC_SLOTS __atomic_load_n(&hosted_exec_slots, __ATOMIC_ACQUIRE)
++#define HOSTED_EXEC_SLOT(field) \
++    HOSTED_CPU_SLOT(typeof(((struct HostedExecState *)0)->field), \
++        HOSTED_CPU_EXEC + __builtin_offsetof(struct HostedExecState, field))
++#define HOSTED_EXEC_GET(field) \
++    (HOSTED_EXEC_SLOTS ? HOSTED_EXEC_SLOT(field) : HOSTED_EXEC_BOOT(field))
++#define HOSTED_EXEC_SET(field, val) do { \
++    typeof(((struct HostedExecState *)0)->field) hostedVal = (val); \
++    if (HOSTED_EXEC_SLOTS) \
++        HOSTED_EXEC_SLOT(field) = hostedVal; \
++    else \
++        HOSTED_EXEC_BOOT(field) = hostedVal; \
++} while (0)
++#define HOSTED_EXEC_COUNT(field, insn) do { \
++    if (HOSTED_EXEC_SLOTS) \
++        asm volatile(insn " %0" : "+m"(HOSTED_EXEC_SLOT(field)) : : "cc", "memory"); \
++    else \
++        asm volatile(insn " %0" : "+m"(HOSTED_EXEC_BOOT(field)) : : "cc", "memory"); \
++} while (0)
++#define HOSTED_EXEC_FLAGS(insn, bits) do { \
++    unsigned short hostedBits = (unsigned short)(bits); \
++    if (HOSTED_EXEC_SLOTS) \
++        asm volatile(insn " %1, %0" : "+m"(HOSTED_EXEC_SLOT(SysFlags)) : "ri"(hostedBits) : "cc", "memory"); \
++    else \
++        asm volatile(insn " %1, %0" : "+m"(HOSTED_EXEC_BOOT(SysFlags)) : "ri"(hostedBits) : "cc", "memory"); \
++} while (0)
++#else
++/* In the UP build CPU 0 uses the legacy fields. Secondaries have private slots,
++ * and no task is moved between CPUs. */
+ #define HOSTED_EXEC_FIELD(field) (*({ \
+     struct HostedExecState *state = __atomic_load_n(&hosted_exec_slots, __ATOMIC_ACQUIRE) ? \
+         core_SecondaryExecState() : NULL; \
+     state ? &state->field : &HOSTED_EXEC_BOOT(field); \
+ }))
++#endif
+ #else
+ #define HOSTED_EXEC_FIELD(field) (SysBase->field)
+ #endif
+ 
+-#ifdef AROS_NO_ATOMIC_OPERATIONS
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++#define IDNESTCOUNT_INC                 HOSTED_EXEC_COUNT(IDNestCnt, "incb")
++#define IDNESTCOUNT_DEC                 HOSTED_EXEC_COUNT(IDNestCnt, "decb")
++#define TDNESTCOUNT_INC                 HOSTED_EXEC_COUNT(TDNestCnt, "incb")
++#define TDNESTCOUNT_DEC                 HOSTED_EXEC_COUNT(TDNestCnt, "decb")
++#define FLAG_SCHEDQUANTUM_CLEAR         HOSTED_EXEC_FLAGS("andw", ~SFF_QuantumOver)
++#define FLAG_SCHEDQUANTUM_SET           HOSTED_EXEC_FLAGS("orw", SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_CLEAR          HOSTED_EXEC_FLAGS("andw", ~SFF_AttnSwitch)
++#define FLAG_SCHEDSWITCH_SET            HOSTED_EXEC_FLAGS("orw", SFF_AttnSwitch)
++#define FLAG_SCHEDDISPATCH_CLEAR        AROS_ATOMIC_AND(SysBase->AttnResched, ~ARF_AttnDispatch)
++#define FLAG_SCHEDDISPATCH_SET          AROS_ATOMIC_OR(SysBase->AttnResched, ARF_AttnDispatch)
++#elif defined(AROS_NO_ATOMIC_OPERATIONS)
+ #define IDNESTCOUNT_INC                 HOSTED_EXEC_FIELD(IDNestCnt)++
+ #define IDNESTCOUNT_DEC                 HOSTED_EXEC_FIELD(IDNestCnt)--
+ #define TDNESTCOUNT_INC                 HOSTED_EXEC_FIELD(TDNestCnt)++
+@@ -119,6 +166,21 @@ extern struct HostedExecState hosted_boot_exec;
+ #define FLAG_SCHEDDISPATCH_CLEAR        AROS_ATOMIC_AND(SysBase->AttnResched, ~ARF_AttnDispatch)
+ #define FLAG_SCHEDDISPATCH_SET          AROS_ATOMIC_OR(SysBase->AttnResched, ARF_AttnDispatch)
+ #endif
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++#define SCHEDQUANTUM_SET(val)           HOSTED_EXEC_SET(Quantum, (val))
++#define SCHEDQUANTUM_GET                (HOSTED_EXEC_GET(Quantum))
++#define SCHEDELAPSED_SET(val)           HOSTED_EXEC_SET(Elapsed, (val))
++#define SCHEDELAPSED_GET                (HOSTED_EXEC_GET(Elapsed))
++#define IDNESTCOUNT_GET                 (HOSTED_EXEC_GET(IDNestCnt))
++#define IDNESTCOUNT_SET(val)            HOSTED_EXEC_SET(IDNestCnt, (val))
++#define TDNESTCOUNT_GET                 (HOSTED_EXEC_GET(TDNestCnt))
++#define TDNESTCOUNT_SET(val)            HOSTED_EXEC_SET(TDNestCnt, (val))
++#define FLAG_SCHEDQUANTUM_ISSET         (HOSTED_EXEC_GET(SysFlags) & SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_ISSET          (HOSTED_EXEC_GET(SysFlags) & SFF_AttnSwitch)
++#define FLAG_SCHEDDISPATCH_ISSET        (SysBase->AttnResched & ARF_AttnDispatch)
++
++#define GET_THIS_TASK                   (HOSTED_EXEC_GET(ThisTask))
++#else
+ #define SCHEDQUANTUM_SET(val)           (HOSTED_EXEC_FIELD(Quantum)=(val))
+ #define SCHEDQUANTUM_GET                (HOSTED_EXEC_FIELD(Quantum))
+ #define SCHEDELAPSED_SET(val)           (HOSTED_EXEC_FIELD(Elapsed)=(val))
+@@ -132,6 +194,7 @@ extern struct HostedExecState hosted_boot_exec;
+ #define FLAG_SCHEDDISPATCH_ISSET        (SysBase->AttnResched & ARF_AttnDispatch)
+ 
+ #define GET_THIS_TASK                   (HOSTED_EXEC_FIELD(ThisTask))
++#endif
+ #if defined(__AROSEXEC_SMP__)
+ #include <aros/types/spinlock_s.h>
+ 
+@@ -153,16 +216,16 @@ extern void Kernel_53_KrnSpinUnLock(spinlock_t *, void *);
+ /* Private SysFlags bits for the shared scheduler. */
+ #define HOSTED_SCHED_PARK (1U << 12)
+ #define HOSTED_SCHED_EVICT (1U << 11)
+-#define FLAG_SCHEDPARK_SET AROS_ATOMIC_OR(HOSTED_EXEC_FIELD(SysFlags), HOSTED_SCHED_PARK)
+-#define FLAG_SCHEDPARK_CLEAR AROS_ATOMIC_AND(HOSTED_EXEC_FIELD(SysFlags), ~HOSTED_SCHED_PARK)
+-#define FLAG_SCHEDPARK_ISSET (HOSTED_EXEC_FIELD(SysFlags) & HOSTED_SCHED_PARK)
+-#define FLAG_SCHEDEVICT_SET AROS_ATOMIC_OR(HOSTED_EXEC_FIELD(SysFlags), HOSTED_SCHED_EVICT)
+-#define FLAG_SCHEDEVICT_CLEAR AROS_ATOMIC_AND(HOSTED_EXEC_FIELD(SysFlags), ~HOSTED_SCHED_EVICT)
+-#define FLAG_SCHEDEVICT_ISSET (HOSTED_EXEC_FIELD(SysFlags) & HOSTED_SCHED_EVICT)
++#define FLAG_SCHEDPARK_SET HOSTED_EXEC_FLAGS("orw", HOSTED_SCHED_PARK)
++#define FLAG_SCHEDPARK_CLEAR HOSTED_EXEC_FLAGS("andw", ~HOSTED_SCHED_PARK)
++#define FLAG_SCHEDPARK_ISSET (HOSTED_EXEC_GET(SysFlags) & HOSTED_SCHED_PARK)
++#define FLAG_SCHEDEVICT_SET HOSTED_EXEC_FLAGS("orw", HOSTED_SCHED_EVICT)
++#define FLAG_SCHEDEVICT_CLEAR HOSTED_EXEC_FLAGS("andw", ~HOSTED_SCHED_EVICT)
++#define FLAG_SCHEDEVICT_ISSET (HOSTED_EXEC_GET(SysFlags) & HOSTED_SCHED_EVICT)
+ 
+ #define SET_THIS_TASK_LOCKED(task) do { \
+     struct Task *nextTask = (task); \
+-    HOSTED_EXEC_FIELD(ThisTask) = nextTask; \
++    HOSTED_EXEC_SET(ThisTask, nextTask); \
+     if (nextTask) \
+         AddHead(&PrivExecBase(SysBase)->TaskRunning, &nextTask->tc_Node); \
+ } while (0)
+diff --git a/arch/all-unix/kernel/hosted_exec_state.h b/arch/all-unix/kernel/hosted_exec_state.h
+index e9ac378ceb7eb6405cd129268d1b281757d07eaf..9e36daee3df2881814dbd1442810b99384df9d56 100644
+--- a/arch/all-unix/kernel/hosted_exec_state.h
++++ b/arch/all-unix/kernel/hosted_exec_state.h
+@@ -17,4 +17,23 @@ struct HostedExecState
+     signed char TDNestCnt;
+ };
+ 
++/*
++ * GS points at the bootstrap's record of the CPU, on both CPUs. These are
++ * the offsets in it that the SMP kernel uses (h1_worker.c checks them).
++ *
++ * A task can be moved to another CPU between any two instructions, so a
++ * task may not take the address of its CPU's state and use it afterwards:
++ * by then it can be another CPU's. Each access has to find the CPU and
++ * touch the state in one instruction, which a GS-relative operand does.
++ */
++#define HOSTED_CPU_SUPERVISOR 12
++#define HOSTED_CPU_EXEC       48
++
++#if defined(__AROSEXEC_SMP__)
++#ifndef __SEG_GS
++#error "hosted SMP needs GS-relative accesses (__seg_gs)"
++#endif
++#define HOSTED_CPU_SLOT(type, offset) (*(volatile __seg_gs type *)(unsigned long)(offset))
++#endif
++
+ #endif
+diff --git a/arch/all-unix/kernel/hostinterface.h b/arch/all-unix/kernel/hostinterface.h
+index 41fc78e7cfdad3da3de43b63d30049099b56bf3c..e48afa9bd197698c1c5a29da021bde1e66c7dace 100644
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -19,6 +19,8 @@
+ #define HOSTINTERFACE_OVERLAP_VERSION 19
+ #define HOSTINTERFACE_ONLINE_VERSION 20
+ #define HOSTINTERFACE_ONLINE_STOP_VERSION 21
++/* GS and the offsets in hosted_exec_state.h, for the boot CPU too */
++#define HOSTINTERFACE_CPU_SLOT_VERSION 22
+ 
+ struct HostedExecState;
+ 
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index a439d49dd23b22b35985051da8ef48261012d41c..8b80e4d34b23bbd500de5f18fae9715b70814d4e 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -275,10 +275,42 @@ unsigned int *core_LocalSupervisor(void)
+     return hosted_ipi->supervisor();
+ }
+ 
++#if defined(__AROSEXEC_SMP__)
++/*
++ * The boot CPU's Exec state moves to its slot when the slots come into use,
++ * and back when they go. Interrupts are off, and no other CPU is online.
++ * SFF_SoftInt is not a CPU's own and stays in SysBase->SysFlags.
++ */
++static void hosted_enter_exec_slot(void)
++{
++    HOSTED_EXEC_SLOT(ThisTask) = hosted_boot_exec.ThisTask;
++    HOSTED_EXEC_SLOT(Quantum) = hosted_boot_exec.Quantum;
++    HOSTED_EXEC_SLOT(Elapsed) = hosted_boot_exec.Elapsed;
++    HOSTED_EXEC_SLOT(IDNestCnt) = hosted_boot_exec.IDNestCnt;
++    HOSTED_EXEC_SLOT(TDNestCnt) = hosted_boot_exec.TDNestCnt;
++    HOSTED_EXEC_SLOT(SysFlags) = SysBase->SysFlags & ~SFF_SoftInt;
++}
++
++static void hosted_leave_exec_slot(void)
++{
++    hosted_boot_exec.ThisTask = HOSTED_EXEC_SLOT(ThisTask);
++    hosted_boot_exec.Quantum = HOSTED_EXEC_SLOT(Quantum);
++    hosted_boot_exec.Elapsed = HOSTED_EXEC_SLOT(Elapsed);
++    hosted_boot_exec.IDNestCnt = HOSTED_EXEC_SLOT(IDNestCnt);
++    hosted_boot_exec.TDNestCnt = HOSTED_EXEC_SLOT(TDNestCnt);
++    SysBase->SysFlags = (SysBase->SysFlags & SFF_SoftInt) | HOSTED_EXEC_SLOT(SysFlags);
++}
++#endif
++
+ static void hosted_stop_local_cpu(void)
+ {
+     struct KernelBase *KernelBase = getKernelBase();
+     UKB(KernelBase)->SupervisorCount = *core_LocalSupervisor();
++#if defined(__AROSEXEC_SMP__)
++    /* The bootstrap has every signal blocked here */
++    if (__atomic_load_n(&hosted_exec_slots, __ATOMIC_ACQUIRE))
++        hosted_leave_exec_slot();
++#endif
+     __atomic_store_n(&hosted_exec_slots, 0, __ATOMIC_RELEASE);
+     __atomic_store_n(&hosted_cpu_local, 0, __ATOMIC_RELEASE);
+ }
+@@ -1269,6 +1301,12 @@ static struct Task *hosted_create_task_with_stack(struct KernelBase *KernelBase,
+     return task;
+ }
+ 
++#if defined(__AROSEXEC_SMP__)
++#define HOSTED_OWN_FLAGS HOSTED_EXEC_GET(SysFlags)
++#else
++#define HOSTED_OWN_FLAGS SysBase->SysFlags
++#endif
++
+ static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL live,
+                                    ULONG capacity)
+ {
+@@ -1340,7 +1378,7 @@ static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL li
+ 
+     const struct HostedExecState boot = {
+         .ThisTask = GET_THIS_TASK, .Quantum = SCHEDQUANTUM_GET,
+-        .Elapsed = SCHEDELAPSED_GET, .SysFlags = SysBase->SysFlags,
++        .Elapsed = SCHEDELAPSED_GET, .SysFlags = HOSTED_OWN_FLAGS,
+         .IDNestCnt = IDNESTCOUNT_GET,
+         .TDNestCnt = TDNESTCOUNT_GET
+     };
+@@ -1383,7 +1421,7 @@ static BOOL hosted_exec_slots_test(int (*run)(void (*)(void *), void *), BOOL li
+     BOOL verified = rejected && selectors_ok && boot_excluded && ran && check.observed && boot.ThisTask == GET_THIS_TASK &&
+         boot.IDNestCnt == IDNESTCOUNT_GET && boot.TDNestCnt == TDNESTCOUNT_GET &&
+         boot.Quantum == SCHEDQUANTUM_GET && boot.Elapsed == SCHEDELAPSED_GET &&
+-        boot.SysFlags == SysBase->SysFlags;
++        boot.SysFlags == HOSTED_OWN_FLAGS;
+ #if defined(__AROSEXEC_SMP__)
+     if (!core_HostedCheckBootstrapRunning(task, FALSE))
+         return FALSE;
+@@ -1781,9 +1819,21 @@ int core_Start(void *libc)
+                 AROS_HOST_BARRIER
+                 *core_LocalSupervisor() = UKB(KernelBase)->SupervisorCount;
+                 __atomic_store_n(&hosted_cpu_local, 1, __ATOMIC_RELEASE);
++#if defined(__AROSEXEC_SMP__)
++                if (HostIFace->Version < HOSTINTERFACE_CPU_SLOT_VERSION)
++                {
++                    nbug("[SMP] bootstrap does not provide the CPU slots\n");
++                    return FALSE;
++                }
++                ULONG flags = krnIPIPortIntrDisable();
++                hosted_enter_exec_slot();
++                __atomic_store_n(&hosted_exec_slots, 1, __ATOMIC_RELEASE);
++                krnIPIPortIntrRestore(flags);
++#else
+                 if (HostIFace->Version >= HOSTINTERFACE_EXEC_STATE_VERSION &&
+                     hosted_ipi->exec_state)
+                     __atomic_store_n(&hosted_exec_slots, 1, __ATOMIC_RELEASE);
++#endif
+             }
+             BOOL ipi_ok = h2 > 0 && hosted_ipi_test(retain_endpoint, online);
+             if (!online)
+diff --git a/arch/all-unix/kernel/kernel_intr.c b/arch/all-unix/kernel/kernel_intr.c
+index 1baa2a745e4645893af5f2a5ec8d2e6e762aa5e3..ecfc93e118c3222fe98380e12d80838d1ce11ac9 100644
+--- a/arch/all-unix/kernel/kernel_intr.c
++++ b/arch/all-unix/kernel/kernel_intr.c
+@@ -140,7 +140,7 @@ void core_SysCall(int sig, regs_t *regs)
+ 
+     case TS_TOMBSTONED:
+         /* A self-removing task has already unlinked itself. */
+-        HOSTED_EXEC_FIELD(ThisTask) = NULL;
++        HOSTED_EXEC_SET(ThisTask, NULL);
+         __atomic_store_n(&task->tc_State, TS_INVALID, __ATOMIC_RELEASE);
+         /* Fall through */
+ #endif
+diff --git a/arch/all-unix/kernel/kernel_unix.h b/arch/all-unix/kernel/kernel_unix.h
+index 5089efd32eda312519a98341293c23af1450ab99..80360583722181da1ec8fbf38d583047cce880bb 100644
+--- a/arch/all-unix/kernel/kernel_unix.h
++++ b/arch/all-unix/kernel/kernel_unix.h
+@@ -23,13 +23,33 @@ extern unsigned int hosted_check_stack;
+ void core_CheckSignalStack(const void *address);
+ BOOL cpu_SetupLocalAccounting(void);
+ unsigned int *core_LocalSupervisor(void);
++#if defined(__AROSEXEC_SMP__)
++/* One GS-relative access each, for the reason in hosted_exec_state.h: tasks
++ * ask too (KrnIsSuper()), and must not read another CPU's count. */
++#include "hosted_exec_state.h"
++#define SUPERVISOR_LOCAL HOSTED_CPU_SLOT(unsigned int, HOSTED_CPU_SUPERVISOR)
++#define SUPERVISOR_COUNT(base) (__atomic_load_n(&hosted_cpu_local, __ATOMIC_ACQUIRE) ? \
++    SUPERVISOR_LOCAL : UKB(base)->SupervisorCount)
++#define SUPERVISOR_CHANGE(base, insn) do { \
++    if (__atomic_load_n(&hosted_cpu_local, __ATOMIC_ACQUIRE)) \
++        asm volatile(insn " %0" : "+m"(SUPERVISOR_LOCAL) : : "cc", "memory"); \
++    else \
++        asm volatile(insn " %0" : "+m"(UKB(base)->SupervisorCount) : : "cc", "memory"); \
++} while (0)
++#else
+ #define SUPERVISOR_COUNT(base) (*(__atomic_load_n(&hosted_cpu_local, __ATOMIC_ACQUIRE) ? \
+     core_LocalSupervisor() : &UKB(base)->SupervisorCount))
++#endif
+ #else
+ #define SUPERVISOR_COUNT(base) (UKB(base)->SupervisorCount)
+ #endif
+ 
+-#ifdef AROS_NO_ATOMIC_OPERATIONS
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++
++#define SUPERVISOR_ENTER SUPERVISOR_CHANGE(KernelBase, "incl")
++#define SUPERVISOR_LEAVE SUPERVISOR_CHANGE(KernelBase, "decl")
++
++#elif defined(AROS_NO_ATOMIC_OPERATIONS)
+ 
+ #define SUPERVISOR_ENTER SUPERVISOR_COUNT(KernelBase)++
+ #define SUPERVISOR_LEAVE SUPERVISOR_COUNT(KernelBase)--

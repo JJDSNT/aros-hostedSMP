@@ -59,3 +59,17 @@ AROS maintainers. Status values: *hosted-only*, *generic candidate*
 | Upstream SMP tests: MMap and IRQ 0 tests could report INVALID on ports without `KrnMapGlobal()` or a PIT; SmallPT needs libatomic; `exec/tasktest2` does not build for SMP | Suite run (`AI_context/evidence/H3/m2-upstream-suite-matrix.md`) | test-suite notes for discussion |
 | `krnIPICallAlloc()` waits without bound for a free entry, also from interrupt context; any lock held across `Signal()` in a handler can deadlock against a CPU spinning for it inside `Disable()` | Found while fixing D9 (0054) | generic candidate: shared `rom/kernel` code; the pattern applies to native drivers; not investigated on native |
 | tap.device and eth keep lists under `Disable()` only (D10) | Static review | hosted drivers; open, owner decision; tap is under active upstream development |
+
+## Shared code: contract or architecture (owner's rule, 2026-12-21)
+
+The aim is to enable and qualify hosted SMP, not to redesign Exec SMP. The
+maintainer's SMP architecture stands (21200a1a87 and the SMP-Corrections
+wiki page). Each patch that touches shared code states which it is:
+
+- **Contract fix**: names the documented contract and how it was violated.
+- **Architectural change**: is not consolidated before the owner has seen
+  the justification, the alternatives, and the effect on native SMP and its
+  scaling.
+
+A solution that fits the existing design is preferred. 0060 is a contract
+fix; its first version changed a locking decision and was withdrawn.

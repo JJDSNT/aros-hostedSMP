@@ -1,0 +1,31 @@
+== fix1 harness=0 guest=0 up.27oSmH
+unixio: churn cpu=1 rounds=578927 pumped=306871 handler_calls=1452926 calls_after_remove=0 wrong_cpu=0
+PASS: no unixio handler call after RemInterrupt() returned
+unixio: storm signals=80/80 blocker_rounds=20000 blocker_saw_storm=1
+PASS: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish
+unixio: handler removal phase starts
+unixio: handler removal rounds=185260 same_walk=185260 calls_after_remove=0 timeouts=0
+PASS: a handler removes itself and the next node, and the walk goes on
+unixio: failures=0
+== fix2 harness=0 guest=0 up.dPja2P
+unixio: churn cpu=1 rounds=535305 pumped=282585 handler_calls=1338251 calls_after_remove=0 wrong_cpu=0
+PASS: no unixio handler call after RemInterrupt() returned
+unixio: storm signals=80/80 blocker_rounds=20000 blocker_saw_storm=1
+PASS: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish
+unixio: handler removal phase starts
+unixio: handler removal rounds=177806 same_walk=177802 calls_after_remove=0 timeouts=0
+PASS: a handler removes itself and the next node, and the walk goes on
+unixio: failures=0
+== up1 harness=0 guest=0 up.5Zufw3
+unixio: churn cpu=0 rounds=245346 pumped=188791 handler_calls=927767 calls_after_remove=0 wrong_cpu=0
+PASS: no unixio handler call after RemInterrupt() returned
+unixio: handler removal phase starts
+unixio: handler removal rounds=145 same_walk=145 calls_after_remove=0 timeouts=0
+PASS: a handler removes itself and the next node, and the walk goes on
+unixio: failures=0
+== old harness=1 guest=124 up.3AoK8f
+unixio: churn cpu=1 rounds=532651 pumped=278118 handler_calls=1357330 calls_after_remove=0 wrong_cpu=0
+PASS: no unixio handler call after RemInterrupt() returned
+unixio: storm signals=80/80 blocker_rounds=20000 blocker_saw_storm=1
+PASS: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish
+unixio: handler removal phase starts
