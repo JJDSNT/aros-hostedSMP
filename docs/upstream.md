@@ -70,7 +70,7 @@ otherwise, runtime evidence is hosted x86_64 only.
 | eth.device passes on unfinished checksums from a local veth (`CHECKSUM_PARTIAL`) | none | upstream | finding | - | [m2e](../AI_context/evidence/H3/m2e-d10-network-drivers.md#arostcp-smoke-2026-12-21-final-0060); same on UP |
 | SMP tests: MMap and IRQ 0 could report INVALID; SmallPT needs libatomic; `tasktest2` does not build for SMP | none | upstream | finding | - | [suite](../AI_context/evidence/H3/m2-upstream-suite-matrix.md) |
 
-Patches 0001-0045 that touch shared code are not classified yet (C2).
+Patches 0001-0045 that touch shared code are not classified yet (after M4).
 
 ## Shared code: contract or architecture (owner's rule, 2026-12-21)
 
@@ -86,9 +86,12 @@ wiki page). Each patch that touches shared code states which it is:
 A solution that fits the existing design is preferred. 0060 is a contract
 fix; its first version changed a locking decision and was rejected.
 
-## Preparing the submissions (owner, 2026-12-21; done in gate C2)
+## Preparing the submissions (after milestone 4)
 
-Not started before M2 is accepted, and nothing goes to upstream (PR, issue
+Owner, 2026-12-21: the final consolidation, patch organisation and PR
+preparation come after milestone 4; gate C2 is a lean intermediate
+cleanup. Until then every new finding and fix keeps its rationale current
+in its evidence document and gets a row in the table above. Nothing goes to upstream (PR, issue
 or other contact) without the owner's approval.
 
 **Record per contribution.** The table above holds origin, kind and

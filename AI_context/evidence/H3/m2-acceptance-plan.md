@@ -1,5 +1,24 @@
 # M2 formal acceptance: plan (written before the run)
 
+## Final run (2026-12-21, written before it starts)
+
+Artifacts frozen in `~/aros-hostedsmp-runs-claude/artifacts-m2`: bootstrap
+`2f79f206` (0059), SMP kernel `93e2828e` (0060, AROS `f2a63386b7`), UP
+kernel `168dfe4b` (bit-identical since 0045), `fault-online.so`, upstream
+SMP tests. SMP guest layer `layers/smp-0060-tcp` (modules of the SMP build
+with 0050, 0053/0054/0058, 0056, 0057, plus AROSTCP). Harness frozen in
+`harness-m2`. Series A-D unchanged. Added, for the fixes made since the
+interrupted run, without load, `full` configuration:
+
+| Series | Program | Boots | Pass condition |
+|---|---|---|---|
+| E. D4 and D11 | guest-affmove, guest-thistask | 10 each | no wake-up later than 5 ms; a task holding its lock still moves; `FindTask(NULL)` never wrong |
+| F. Network drivers | guest-tap on tap.device and on eth.device (net-flood.sh) | 10 each | every request back exactly once in both phases |
+| G. AROSTCP smoke | guest-tcp on tap and eth (net-tcp.sh) | 3 each | every echoed byte matches, every server served; works on SMP, does not qualify the stack's concurrency |
+
+Zero failures and zero timeouts, as for A-D. About 3.5 hours in all.
+The earlier text below describes the interrupted run at 0053.
+
 **Run at 0053 interrupted on 2026-12-21 after 19 boots (19/19 PASS) of
 series A without load**: the owner's review found a deadlock in 0053 and a
 late kernel entry in D5, fixed by 0054 and 0055. The plan below is to be

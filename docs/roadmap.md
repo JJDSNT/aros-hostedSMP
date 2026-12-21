@@ -150,22 +150,25 @@ and development uses targeted tests.
 
 ## Consolidation gate C2 (between milestones 2 and 3)
 
-Mandatory, approved by the owner before milestone 3 starts:
+Mandatory, approved by the owner before milestone 3 starts. Owner,
+2026-12-21: a lean, intermediate consolidation, limited to the cleanup and
+stabilisation needed to enter milestone 3 safely. The final consolidation
+of the series, the patch organisation and the preparation of the PRs come
+after milestone 4; the technical rationale is kept current meanwhile.
 
-1. Architectural review of the patch series against the shared-scheduler
-   principle; generic fixes proposed upstream where applicable.
-2. Separation of diagnostics: kernel self-tests and diagnostic modes move
+1. Separation of diagnostics: kernel self-tests and diagnostic modes move
    to external tools or are removed from the production path.
-3. Reduction of `AROS_LINUX_HOSTED_IPI` conditionals in shared code to
-   port hooks or generic fixes.
+2. Reduction of `AROS_LINUX_HOSTED_IPI` conditionals in shared code to
+   port hooks or generic fixes, where milestone 3 needs it.
+3. Fold this series' own defects and their repairs where they would
+   otherwise be carried into milestone 3 (for example 0053, 0054, 0058).
 4. Documentation of the production design and of the remaining limits.
 5. Functional and performance requalification against the milestone 2
    baseline (milestone 2 suite, C-Ray timing, UP control).
-6. Preparation of the upstream contributions as set out in
-   [upstream.md](upstream.md#preparing-the-submissions-owner-2026-12-21-done-in-gate-c2):
-   classify every shared-code change of the series (0001-0045 included) by
-   origin and kind, fold our own repairs, and propose coherent series to
-   the owner. No contact with upstream without the owner's approval.
+
+Moved to after milestone 4: the architectural review of the whole series
+for upstream, the classification of 0001-0045, and the organisation of the
+contributions ([upstream.md](upstream.md#preparing-the-submissions-after-milestone-4)).
 
 ## Review gates
 

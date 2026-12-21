@@ -137,3 +137,9 @@ off transmit checksum offload on the host end (`ethtool -K peer0 tx off`,
 inside the namespace). eth.device could read `PACKET_AUXDATA` and
 complete such checksums; with a real NIC frames arrive complete. Recorded
 as a driver finding for upstream, not fixed.
+
+Owner, 2026-12-21: the smoke is enough for M2; eth.device's checksum
+handling is a potential upstream contribution independent of SMP, not to
+be fixed now. `guest-tcp` stays for M3 and M4. A pass shows that AROSTCP
+*works* with several CPUs; it does not qualify the stack's own concurrency
+safety (its internal locking under SMP), which would need its own tests.
