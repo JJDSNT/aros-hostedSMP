@@ -52,6 +52,19 @@ static void *cpu_mask(unsigned int cpu)
     return mask;
 }
 
+enum { MAX_WORKERS = 64 };
+
+/*
+ * Two contending workers per online CPU, so that a holder is also
+ * preempted by a waiter on its own CPU, and every CPU contends; four on
+ * one CPU. Two places stay free for the readers.
+ */
+static unsigned int workers_per_test(unsigned int one_cpu)
+{
+    unsigned int n = cpus > 1 ? 2 * cpus : one_cpu;
+    return n > MAX_WORKERS - 2 ? MAX_WORKERS - 2 : n;
+}
+
 static void spin_delay(unsigned int n)
 {
     for (unsigned int i = 0; i < n; i++)
@@ -60,7 +73,6 @@ static void spin_delay(unsigned int n)
 
 /* ---- worker bookkeeping ------------------------------------------------ */
 
-enum { MAX_WORKERS = 8 };
 static struct Task *workers[MAX_WORKERS];
 static unsigned int worker_count;
 static unsigned int workers_done;
@@ -192,8 +204,9 @@ static void check_spinlocks(void)
     BYTE old_pri = SetTaskPri(parent, 1);
     BOOL started = TRUE;
     /* Two writers per CPU, so a holder is also preempted by a waiter. */
-    for (unsigned int i = 0; i < SPIN_WRITERS; i++)
-        started = started && start_worker("M2 spin writer", spin_writer, i % 2, 0, SPIN_ITERATIONS);
+    unsigned int writers = workers_per_test(SPIN_WRITERS);
+    for (unsigned int i = 0; i < writers; i++)
+        started = started && start_worker("M2 spin writer", spin_writer, cpus > 1 ? i % cpus : 0, 0, SPIN_ITERATIONS);
     for (unsigned int i = 0; i < 2; i++)
         started = started && start_worker("M2 spin reader", spin_reader, i, 0, SPIN_ITERATIONS / 4);
     __atomic_store_n(&spin_go, 1, __ATOMIC_RELEASE);
@@ -207,7 +220,7 @@ static void check_spinlocks(void)
     BOOL finished = started && reap_workers(3000);
     SetTaskPri(parent, old_pri);
     __atomic_store_n(&spin_go, 0, __ATOMIC_RELAXED);
-    unsigned int minimum = SPIN_WRITERS * SPIN_ITERATIONS;
+    unsigned int minimum = writers * SPIN_ITERATIONS;
     printf("spinlock: writes=%u (min %u) a=%u b=%u reads=%u torn=%u contended=%u cross_cpu=%u (min %u) ticks=%u misplaced=%u\n",
            spin_total, minimum, spin_a, spin_b, spin_reads, spin_torn, spin_contended, spin_cross,
            SPIN_MIN_CROSS, ticks, worker_bad_cpu);
@@ -256,12 +269,13 @@ static void check_semaphores(void)
     InitSemaphore(&sem);
     sem_a = sem_b = 0;
     BOOL started = TRUE;
-    for (unsigned int i = 0; i < SEM_WRITERS; i++)
-        started = started && start_worker("M2 sem writer", sem_writer, i % 2, 0, SEM_ITERATIONS);
+    unsigned int writers = workers_per_test(SEM_WRITERS);
+    for (unsigned int i = 0; i < writers; i++)
+        started = started && start_worker("M2 sem writer", sem_writer, cpus > 1 ? i % cpus : 0, 0, SEM_ITERATIONS);
     for (unsigned int i = 0; i < 2; i++)
         started = started && start_worker("M2 sem reader", sem_reader, i, 0, SEM_ITERATIONS / 2);
     BOOL finished = started && reap_workers(3000);
-    unsigned int expected = SEM_WRITERS * SEM_ITERATIONS;
+    unsigned int expected = writers * SEM_ITERATIONS;
     printf("semaphore: writes=%u/%u reads=%u torn=%u attempted=%u misplaced=%u\n",
            sem_a, expected, sem_reads, sem_torn, sem_attempted, worker_bad_cpu);
     /* Every holder released it: a shared attempt must succeed now. */
@@ -318,7 +332,7 @@ static void check_message_ports(void)
     BOOL started = TRUE;
     unsigned int expected_sum = 0;
     for (unsigned int p = 0; p < MSG_PRODUCERS; p++) {
-        started = started && start_worker("M2 producer", msg_producer, p % 2, 0, p * 100000);
+        started = started && start_worker("M2 producer", msg_producer, cpus > 1 ? p % cpus : 0, 0, p * 100000);
         for (unsigned int i = 0; i < MSG_ROUNDS; i++)
             expected_sum += p * 100000 + i;
     }
@@ -618,12 +632,12 @@ static void dos_worker(void)
 {
     struct Process *me = (struct Process *)FindTask(NULL);
     unsigned int index = (unsigned int)(IPTR)me->pr_Task.tc_UserData;
-    unsigned int cpu = cpus > 1 ? index % 2 : 0;
+    unsigned int cpu = cpus > 1 ? index % cpus : 0;
     BOOL ok = TRUE;
 
     if (cpus > 1) {
         void *mask = cpu_mask(cpu);
-        /* A running process migrates itself here when cpu is 1. */
+        /* A running process migrates itself here when cpu is not 0. */
         ok = mask && SetTaskAffinity(NULL, mask);
         KrnFreeCPUMask(mask);
     }

@@ -8,6 +8,7 @@
 #include <resources/processor.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 APTR KernelBase;
@@ -332,17 +333,118 @@ static BOOL check_running_task_migration(void)
     return passed;
 }
 
+/*
+ * Every online CPU at once: one CPU-bound task pinned to each secondary,
+ * spinning and counting, while CPU 0 spins too. Passes when every task ran
+ * on its own CPU and every counter advanced inside one window that CPU 0
+ * spent running.
+ */
+static unsigned int every_arrived;
+static unsigned int every_stop;
+static unsigned int every_wrong;
+static unsigned long *every_progress;
+
+static void every_cpu_task(unsigned int cpu)
+{
+    if (KrnGetCPUNumber() != cpu)
+        __atomic_add_fetch(&every_wrong, 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&every_arrived, 1, __ATOMIC_RELEASE);
+    while (!__atomic_load_n(&every_stop, __ATOMIC_ACQUIRE)) {
+        __atomic_add_fetch(&every_progress[cpu], 1, __ATOMIC_RELAXED);
+        asm volatile("pause" ::: "memory");
+    }
+    if (KrnGetCPUNumber() != cpu)
+        __atomic_add_fetch(&every_wrong, 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&every_arrived, 1, __ATOMIC_RELEASE);
+    Wait(0);
+}
+
+static BOOL check_every_cpu(unsigned int cpus)
+{
+    struct Task **tasks = AllocVec(cpus * sizeof(*tasks), MEMF_CLEAR);
+    unsigned long *before = AllocVec(cpus * sizeof(*before), MEMF_CLEAR);
+    every_progress = AllocVec(cpus * sizeof(*every_progress), MEMF_CLEAR);
+    BOOL passed = tasks && before && every_progress;
+    unsigned int created = 0;
+
+    for (unsigned int cpu = 1; passed && cpu < cpus; cpu++) {
+        void *mask = KrnAllocCPUMask();
+        if (!mask) {
+            passed = FALSE;
+            break;
+        }
+        KrnGetCPUMask(cpu, mask);
+        /* TASKTAG_AFFINITY transfers the mask to the new task. */
+        tasks[cpu] = NewCreateTask(TASKTAG_NAME, "Hosted every-CPU task",
+            TASKTAG_PC, every_cpu_task, TASKTAG_STACKSIZE, 65536,
+            TASKTAG_AFFINITY, mask, TASKTAG_ARG1, cpu, TAG_DONE);
+        if (!tasks[cpu]) {
+            passed = FALSE;
+            break;
+        }
+        created++;
+    }
+
+    unsigned int spin;
+    for (spin = 0; passed && spin < 500000000 &&
+         __atomic_load_n(&every_arrived, __ATOMIC_ACQUIRE) < created; spin++)
+        asm volatile("pause" ::: "memory");
+    if (passed && __atomic_load_n(&every_arrived, __ATOMIC_ACQUIRE) < created) {
+        printf("FAIL: %u of %u pinned tasks started\n",
+               __atomic_load_n(&every_arrived, __ATOMIC_ACQUIRE), created);
+        passed = FALSE;
+    }
+
+    unsigned int stalled = 0;
+    if (passed) {
+        for (unsigned int cpu = 1; cpu < cpus; cpu++)
+            before[cpu] = __atomic_load_n(&every_progress[cpu], __ATOMIC_RELAXED);
+        for (spin = 0; spin < 20000000; spin++)
+            asm volatile("pause" ::: "memory");
+        for (unsigned int cpu = 1; cpu < cpus; cpu++)
+            if (__atomic_load_n(&every_progress[cpu], __ATOMIC_RELAXED) == before[cpu])
+                stalled++;
+    }
+
+    __atomic_store_n(&every_stop, 1, __ATOMIC_RELEASE);
+    for (spin = 0; spin < 500000000 &&
+         __atomic_load_n(&every_arrived, __ATOMIC_ACQUIRE) < 2 * created; spin++)
+        asm volatile("pause" ::: "memory");
+    BOOL finished = __atomic_load_n(&every_arrived, __ATOMIC_ACQUIRE) == 2 * created;
+    if (finished)
+        for (unsigned int cpu = 1; cpu < cpus; cpu++)
+            if (tasks[cpu])
+                RemTask(tasks[cpu]);
+    unsigned int wrong = __atomic_load_n(&every_wrong, __ATOMIC_RELAXED);
+    if (passed && (stalled || wrong || !finished))
+        printf("FAIL: every-CPU tasks stalled=%u wrong_cpu=%u finished=%d\n",
+               stalled, wrong, finished);
+    passed = passed && !stalled && !wrong && finished;
+    /* Tasks still running keep their memory */
+    if (finished) {
+        FreeVec(every_progress);
+        FreeVec(tasks);
+    }
+    FreeVec(before);
+    return passed;
+}
+
 int main(int argc, char **argv)
 {
+    /*
+     *   h0-up                     ordinary kernel, one CPU
+     *   h0-up expect-smp-one      SMP kernel on one CPU
+     *   h0-up expect-online N     SMP kernel with N >= 2 online CPUs
+     *   h0-up expect N            a count check only (negative control)
+     */
     unsigned int expected = 1;
-    BOOL online = argc == 2 && strcmp(argv[1], "expect-online-two") == 0;
-    BOOL runtime_ipi = argc == 2 && strcmp(argv[1], "expect-runtime-ipi") == 0;
-    BOOL smp = online || runtime_ipi || (argc == 2 && strcmp(argv[1], "expect-smp-one") == 0);
-    if (online || (argc == 2 && strcmp(argv[1], "expect-two") == 0))
-        expected = 2;
-    else if (argc == 2 && strcmp(argv[1], "expect-three") == 0)
-        expected = 3;
+    BOOL online = argc == 3 && strcmp(argv[1], "expect-online") == 0;
+    BOOL smp = online || (argc == 2 && strcmp(argv[1], "expect-smp-one") == 0);
+    if (argc == 3 && (online || strcmp(argv[1], "expect") == 0))
+        expected = strtoul(argv[2], NULL, 10);
     else if (argc != 1 && !smp)
+        return RETURN_FAIL;
+    if (!expected || (online && expected < 2))
         return RETURN_FAIL;
 
     KernelBase = OpenResource((CONST_STRPTR)"kernel.resource");
@@ -360,11 +462,10 @@ int main(int argc, char **argv)
         if (!check_scheduler_affinity(online))
             return RETURN_FAIL;
         puts("PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs");
-        if (runtime_ipi) {
-            KrnScheduleCPU((void *)TASKAFFINITY_ALL_BUT_SELF);
-            Delay(10);
-        }
         if (online) {
+            if (!check_every_cpu(expected))
+                return RETURN_FAIL;
+            printf("PASS: tasks pinned to each of the %u CPUs ran at the same time\n", expected);
             if (!check_secondary_dispatch())
                 return RETURN_FAIL;
             puts("PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup");

@@ -53,10 +53,12 @@ if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
 fi
 # Online mode with fewer than two eligible Linux CPUs must fall back to one
 # online guest CPU and keep booting (milestone 2 UP fallback criterion).
+# Milestone 3: one guest CPU per Linux CPU of the run's affinity mask.
 online=""
 fallback=""
+ncpus=$(python3 -c 'import os; print(len(os.sched_getaffinity(0)))')
 if [[ $h2 == online-signal ]]; then
-    if (( $(python3 -c 'import os; print(len(os.sched_getaffinity(0)))') < 2 )); then
+    if (( ncpus < 2 )); then
         fallback=1
     else
         online=1
@@ -142,7 +144,7 @@ mkdir "$run/"{upper,work,guest}
 # Overlayfs creates a private work subdirectory with mode 000.
 trap 'chmod u+rwx "$run/work/work" 2>/dev/null || true' EXIT
 
-unshare -rm$unshare_net --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" "$m2" "$online" "$smptest" "$layer" "$timer" "$program" <<'NAMESPACE'
+unshare -rm$unshare_net --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" "$m2" "$online" "$smptest" "$layer" "$timer" "$program" "$ncpus" <<'NAMESPACE'
 pair=$1
 run=$2
 kernel=$3
@@ -158,6 +160,7 @@ smptest=${12}
 layer=${13}
 timer=${14}
 program=${15}
+ncpus=${16}
 mount -t overlay overlay \
     -o "lowerdir=${layer:+$layer:}$pair/guest,upperdir=$run/upper,workdir=$run/work" "$run/guest"
 printf 'storage=overlayfs\n' >> "$run/manifest"
@@ -182,12 +185,10 @@ cat > S/h0-up <<'STARTUP'
 FailAt 21
 Version >SYS:out/version.log
 STARTUP
-negative=expect-two
+negative="expect 2"
 if [[ -n $online ]]; then
-    printf 'C:h0-up expect-online-two >SYS:out/positive.log\n' >> S/h0-up
-    negative=expect-three
-elif [[ $h2 == runtime-signal ]]; then
-    printf 'C:h0-up expect-runtime-ipi >SYS:out/positive.log\n' >> S/h0-up
+    printf 'C:h0-up expect-online %s >SYS:out/positive.log\n' "$ncpus" >> S/h0-up
+    negative="expect $((ncpus + 1))"
 else
     printf 'C:h0-up%s >SYS:out/positive.log\n' "${smp:+ expect-smp-one}" >> S/h0-up
 fi
@@ -209,7 +210,7 @@ STARTUP
 if [[ -n $m2 ]]; then
     m2_cpus=1
     if [[ -n $online ]]; then
-        m2_cpus=${AROS_HOSTEDSMP_M2_CPUS:-2}
+        m2_cpus=${AROS_HOSTEDSMP_M2_CPUS:-$ncpus}
     fi
     printf 'C:m2 expect-cpus %s >SYS:out/m2.log\n' "$m2_cpus" >> S/h0-up
     cat >> S/h0-up <<'STARTUP'
@@ -221,7 +222,7 @@ fi
 if [[ -n $timer ]]; then
     timer_cpus=1
     if [[ -n $online ]]; then
-        timer_cpus=${AROS_HOSTEDSMP_M2_CPUS:-2}
+        timer_cpus=${AROS_HOSTEDSMP_M2_CPUS:-$ncpus}
     fi
     printf 'C:timer expect-cpus %s %s >SYS:out/timer.log\n' "$timer_cpus" "$([[ $timer == strict ]] && echo strict)" >> S/h0-up
     cat >> S/h0-up <<'STARTUP'
@@ -233,7 +234,7 @@ fi
 if [[ -n $program ]]; then
     prog_cpus=1
     if [[ -n $online ]]; then
-        prog_cpus=${AROS_HOSTEDSMP_M2_CPUS:-2}
+        prog_cpus=${AROS_HOSTEDSMP_M2_CPUS:-$ncpus}
     fi
     progargs=""
     [[ $program == *" "* ]] && progargs=${program#* }
@@ -296,19 +297,24 @@ NAMESPACE
 
 out="$run/upper/out"
 grep -Fx 0 "$run/exit-status"
+linux_cpus=($(python3 -c 'import os; print(" ".join(map(str, sorted(os.sched_getaffinity(0)))))'))
 if [[ -n $h2 ]]; then
-    expected_host_cpu=$(python3 -c 'import os; cpus = sorted(os.sched_getaffinity(0)); print(cpus[min(1, len(cpus) - 1)])')
-    grep -Fx "[SMP] secondary guest CPU 1 pinned to Linux CPU $expected_host_cpu" "$run/serial.log"
     topology=$(grep -E '^\[SMP\] available host logical CPUs=[1-9][0-9]*$' "$run/serial.log")
     printf '%s\n' "$topology"
-    eligible=${topology##*=}
-    if [[ -n $online ]]; then
-        grep -Fx '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"
-    elif grep -Fxq '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"; then
-        exit 1
-    fi
-    grep -Fx '[SMP] secondary vCPU thread joined' "$run/serial.log"
-elif grep -Fq '[SMP] secondary' "$run/serial.log"; then
+    [[ ${topology##*=} == "$ncpus" ]]
+fi
+if [[ -n $online ]]; then
+    # Guest CPU k on the k-th Linux CPU of the mask, ascending
+    for ((k = 1; k < ncpus; k++)); do
+        grep -Fx "[SMP] guest CPU $k pinned to Linux CPU ${linux_cpus[k]}" "$run/serial.log"
+        grep -Fx "[SMP] CPU $k left the scheduler before shutdown" "$run/serial.log"
+    done
+    grep -Fx "[SMP] boot CPU 0 pinned to Linux CPU ${linux_cpus[0]}" "$run/serial.log"
+    grep -Fx "[SMP] secondary vCPU threads joined: $((ncpus - 1))" "$run/serial.log"
+    # Secondaries leave from the highest number down
+    order=$(grep -oE '^\[SMP\] CPU [0-9]+ left the scheduler' "$run/serial.log" | awk '{print $3}' | tr '\n' ' ')
+    [[ $order == "$(seq -s ' ' $((ncpus - 1)) -1 1) " ]]
+elif grep -Eq '^\[SMP\] (guest CPU|CPU [0-9]+ left|boot CPU|secondary vCPU)' "$run/serial.log"; then
     exit 1
 fi
 # No staged diagnostic is left in the production path
@@ -317,7 +323,7 @@ if grep -Eq '\[H[123]\]' "$run/serial.log"; then
 fi
 expected=1
 if [[ -n $online ]]; then
-    expected=2
+    expected=$ncpus
 fi
 if [[ -n $fallback ]]; then
     grep -Fx '[SMP] secondary CPU unavailable; continuing with one online CPU' "$run/serial.log"
@@ -325,14 +331,13 @@ fi
 grep -Fx "count=$expected cpu=0 expected=$expected" "$out/positive.log"
 if [[ -n $smp ]]; then
     if [[ -n $online ]]; then
-        grep -Fx '[SMP] Exec scheduler active on two online CPUs' "$run/serial.log"
+        grep -Fx "[SMP] Exec scheduler active on $expected online CPUs" "$run/serial.log"
+        grep -Fx "PASS: tasks pinned to each of the $expected CPUs ran at the same time" "$out/positive.log"
         grep -Fx 'PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup' "$out/positive.log"
         grep -Fx 'PASS: cross-CPU Wait/Signal completed 256 round trips' "$out/positive.log"
         grep -Fx 'PASS: parked Exec task migrated 64 times between CPUs 0 and 1' "$out/positive.log"
         grep -Fx 'PASS: running Exec task migrated between CPUs 1 and 0' "$out/positive.log"
         grep -Fx 'PASS: CPU 0 removed a running CPU 1 task inside Forbid' "$out/positive.log"
-        expected_boot_cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
-        grep -Fx "[SMP] online placement Linux CPUs $expected_boot_cpu and $expected_host_cpu" "$run/serial.log"
     else
         grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
     fi

@@ -5,6 +5,7 @@
 #   run-d5-injection.sh --bootstrap PATH --kernel PATH --preload SO
 #                       --guest-layer DIR --delays "300 2500 8000 -1"
 #                       [--repeat N] [--load none|cpu] [--log FILE]
+#                       [--cpu K]
 #
 # Per boot: the guest runs guest-m2 expecting 2 CPUs for 300 ms and 1 CPU
 # otherwise; the host thread count of AROSBootstrap is sampled every
@@ -13,22 +14,26 @@
 # fallback, and for a withdrawn request either a joined thread or a
 # thread abandoned and reported.
 #
-# The online request is the worker's first read from gate C2 on
-# (AROS_D5_READ, default 1); the milestone 2 binaries ran two self-test
-# round trips first and need AROS_D5_READ=3 (harness-m2 keeps that).
+# The online request of guest CPU K is the K-th worker read from
+# milestone 3 on (CPUs come online in order; --cpu K, default 1): a delay
+# past the kernel's bound leaves CPUs 0..K-1 online, and the CPUs from K
+# are given up. AROS_D5_READ overrides the read number (the milestone 2
+# binaries ran two self-test round trips first and need 3; harness-m2
+# keeps that).
 set -uo pipefail
-bootstrap="" kernel="" preload="" layer="" delays="300 2500 8000 -1" repeat=1 load=none log=/dev/stdout
+bootstrap="" kernel="" preload="" layer="" delays="300 2500 8000 -1" repeat=1 load=none log=/dev/stdout target=1
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --bootstrap) bootstrap=$2 ;; --kernel) kernel=$2 ;; --preload) preload=$2 ;;
         --guest-layer) layer=$2 ;; --delays) delays=$2 ;; --repeat) repeat=$2 ;;
-        --load) load=$2 ;; --log) log=$2 ;;
+        --load) load=$2 ;; --log) log=$2 ;; --cpu) target=$2 ;;
         *) echo "unknown argument $1" >&2; exit 2 ;;
     esac
     shift 2
 done
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-printf '# d5 %s delays=%s repeat=%s load=%s\n' "$(date -Is)" "$delays" "$repeat" "$load" >> "$log"
+ncpus=$(python3 -c 'import os; print(len(os.sched_getaffinity(0)))')
+printf '# d5 %s delays=%s repeat=%s load=%s cpu=%s of %s\n' "$(date -Is)" "$delays" "$repeat" "$load" "$target" "$ncpus" >> "$log"
 sha256sum "$bootstrap" "$kernel" "$preload" >> "$log"
 pass=0 fail=0
 for d in $delays; do
@@ -39,9 +44,9 @@ for d in $delays; do
                 taskset -c "$cpu" sh -c 'while :; do :; done' & hogs+=($!)
             done
         fi
-        expect=1; [[ $d == 300 ]] && expect=2
+        expect=$target; [[ $d == 300 ]] && expect=$ncpus
         out=$(mktemp)
-        AROS_HOSTEDSMP_PRELOAD=$preload AROS_FI_READ=${AROS_D5_READ:-1} AROS_FI_DELAY_MS=$d AROS_HOSTEDSMP_M2_CPUS=$expect \
+        AROS_HOSTEDSMP_PRELOAD=$preload AROS_FI_READ=${AROS_D5_READ:-$target} AROS_FI_DELAY_MS=$d AROS_HOSTEDSMP_M2_CPUS=$expect \
             timeout 400 bash "$here/run-guest-up.sh" --bootstrap "$bootstrap" --kernel "$kernel" \
             --exec-smp-one --h2 online-signal --guest-layer "$layer" --m2 > "$out" 2>&1 &
         job=$!
@@ -61,12 +66,23 @@ for d in $delays; do
         [[ $(cat "$run/exit-status" 2>/dev/null) == 0 ]] || ok=0
         grep -q "^m2: cpus=$expect " "$run/upper/out/m2.log" 2>/dev/null || ok=0
         grep -Fxq 'm2: failures=0' "$run/upper/out/m2.log" 2>/dev/null || ok=0
-        if [[ $expect == 1 ]]; then
-            grep -q 'Exec scheduler active on two online CPUs' "$serial" && ok=0
-            grep -q 'secondary CPU unavailable; continuing with one online CPU' "$serial" || ok=0
-            grep -Eq 'vCPU thread joined|abandoned' "$serial" || ok=0
+        if [[ $expect == "$ncpus" ]]; then
+            grep -Fq "Exec scheduler active on $ncpus online CPUs" "$serial" || ok=0
+        else
+            # CPU target given up with every CPU above it, the rest online
+            grep -Fq "[SMP] CPU $target unavailable; CPUs from $target on are not used" "$serial" || ok=0
+            if [[ $expect == 1 ]]; then
+                grep -q 'Exec scheduler active on' "$serial" && ok=0
+                grep -q 'secondary CPU unavailable; continuing with one online CPU' "$serial" || ok=0
+            else
+                grep -Fq "Exec scheduler active on $expect online CPUs" "$serial" || ok=0
+            fi
+            grep -Eq "guest CPU $target .*(vCPU thread joined|abandoned)" "$serial" || ok=0
+            for ((k = target + 1; k < ncpus; k++)); do
+                grep -Eq "guest CPU $k released; vCPU thread (joined|held)" "$serial" || ok=0
+            done
         fi
-        how=$(grep -oE 'withdrawn before it was taken; vCPU thread joined|returned; vCPU thread joined|abandoned|Exec scheduler active on two online CPUs' "$serial" | head -1)
+        how=$(grep -oE 'withdrawn before it was taken; vCPU thread joined|returned; vCPU thread joined|abandoned|Exec scheduler active on [0-9]+ online CPUs' "$serial" | head -1)
         if [[ $ok == 1 ]]; then v=PASS; pass=$((pass + 1)); else v=FAIL; fail=$((fail + 1)); fi
         printf '%s delay=%s #%d load=%s threads=%s [%s] %s\n' "$v" "$d" "$i" "$load" "$threads" "$how" "$run" >> "$log"
         rm -f "$out"

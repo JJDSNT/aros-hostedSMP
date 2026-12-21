@@ -51,6 +51,8 @@ static ULONG wake_sig;
 static volatile UQUAD t_signal, t_move, t_run;
 static volatile UQUAD last_on[2];
 static void *mask_of[2];
+/* The two CPUs of the test: CPU 0 and the highest online CPU */
+static unsigned int cpu_of[2];
 static double tsc_per_us;
 static unsigned int hist[6], worst;     /* <100us <1ms <5ms <20ms <80ms more */
 
@@ -94,7 +96,7 @@ static void waiter_task(unsigned int unused, unsigned int unused2)
         for (;;) {
             Disable();
             BOOL after = __atomic_load_n(&moved, __ATOMIC_ACQUIRE) == go;
-            BOOL there = KrnGetCPUNumber() == target;
+            BOOL there = KrnGetCPUNumber() == cpu_of[target];
             Enable();
             early = !after && !there;
             if (stop || there || early)
@@ -164,7 +166,7 @@ static void locker_task(unsigned int unused, unsigned int unused2)
     (void)unused2;
     while (!stop) {
         Disable();
-        last_on[KrnGetCPUNumber() & 1] = rdtsc();
+        last_on[KrnGetCPUNumber() == cpu_of[1]] = rdtsc();
         Enable();
         for (unsigned int i = 0; i < 8; i++)
             FreeSignal(AllocSignal(-1));
@@ -176,7 +178,7 @@ static struct Task *start(const char *name, APTR pc, unsigned int cpu, BYTE pri)
 {
     void *mask = KrnAllocCPUMask();
     KrnClearCPUMask(mask);
-    KrnGetCPUMask(cpu, mask);
+    KrnGetCPUMask(cpu_of[cpu], mask);
     struct TagItem tags[] = {
         { TASKTAG_NAME, (IPTR)name }, { TASKTAG_PC, (IPTR)pc },
         { TASKTAG_STACKSIZE, 65536 }, { TASKTAG_PRI, pri },
@@ -225,7 +227,7 @@ static unsigned int phase_a(unsigned int scpu)
         Delay(1);
     stop = 1;
     BOOL ok = reap(3, t, 3) && !failed_moves && signalled == ROUNDS && counted > ROUNDS / 20;
-    sprintf(what, "wake against move, signaller on CPU %u", scpu);
+    sprintf(what, "wake against move, signaller on CPU %u", cpu_of[scpu]);
     unsigned int late = show(what, counted);
     printf("affmove: rounds=%u of %u, woken before the move=%u\n", signalled, ROUNDS, signalled - counted);
     ok = ok && !late;
@@ -291,10 +293,12 @@ int main(int argc, char **argv)
     SetTaskPri(parent, 2);
     BYTE bit = AllocSignal(-1);
     done_signal = 1UL << bit;
+    cpu_of[0] = 0;
+    cpu_of[1] = cpus - 1;
     for (unsigned int i = 0; i < 2; i++) {
         mask_of[i] = KrnAllocCPUMask();
         KrnClearCPUMask(mask_of[i]);
-        KrnGetCPUMask(i, mask_of[i]);
+        KrnGetCPUMask(cpu_of[i], mask_of[i]);
     }
 
     struct host_timespec a, b;

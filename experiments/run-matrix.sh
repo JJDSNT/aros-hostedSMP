@@ -47,6 +47,14 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 all=$(python3 -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0)))))')
 first=${all%%,*}
 last=${all##*,}
+# Milestone 3 subsets of the run's mask: lane = the first half; pair = the
+# first two; sparse = the first and every other one from the fourth (on
+# 0-7: 0,3,5,7), so the guest numbers CPUs across gaps at both ends.
+read -r lane pair sparse < <(python3 -c '
+import os
+c = sorted(os.sched_getaffinity(0))
+j = lambda l: ",".join(map(str, l))
+print(j(c[:max(1, len(c) // 2)]), j(c[:2]), j([c[0]] + c[3::2]))')
 
 {
     printf '# matrix %s repeat=%s load=%s m2=%s timer=%s program=%s layer=%s configs=%s\n' "$(date -Is)" "$repeat" "$load" "${m2:-off}" "${timer:-off}" "${program:-off}" "${layer:-none}" "$configs"
@@ -58,7 +66,9 @@ pass=0 fail=0
 for config in ${configs//,/ }; do
     case $config in
         full) cpuset=$all; args=(--kernel "$smp_kernel" --exec-smp-one --h2 online-signal) ;;
-        sparse) cpuset=$first,$last; args=(--kernel "$smp_kernel" --exec-smp-one --h2 online-signal) ;;
+        sparse) cpuset=$sparse; args=(--kernel "$smp_kernel" --exec-smp-one --h2 online-signal) ;;
+        lane) cpuset=$lane; args=(--kernel "$smp_kernel" --exec-smp-one --h2 online-signal) ;;
+        pair) cpuset=$pair; args=(--kernel "$smp_kernel" --exec-smp-one --h2 online-signal) ;;
         fallback) cpuset=$first; args=(--kernel "$smp_kernel" --exec-smp-one --h2 online-signal) ;;
         smp-one) cpuset=$all; args=(--kernel "$smp_kernel" --exec-smp-one) ;;
         up) cpuset=$all; args=(--kernel "$up_kernel") ;;

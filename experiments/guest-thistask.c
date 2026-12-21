@@ -29,6 +29,8 @@ static struct Task *volatile self;
 static struct Task *volatile wrong_task;
 static volatile UQUAD calls;
 static volatile unsigned int wrong, moves, seen[2];
+/* Moves go between CPU 0 and the highest online CPU */
+static unsigned int last_cpu;
 static void *mask_of[2];
 
 static void walker(void)
@@ -41,7 +43,7 @@ static void walker(void)
             wrong++;
         }
         calls++;
-        seen[KrnGetCPUNumber() & 1]++;
+        seen[KrnGetCPUNumber() == last_cpu]++;
     }
     done = 1;
     for (;;)
@@ -71,15 +73,16 @@ int main(int argc, char **argv)
     unsigned int failures = expected && cpus != expected;
     printf("thistask: cpus=%u expected=%u\n", cpus, expected);
     void *first = NULL;
+    last_cpu = cpus > 1 ? cpus - 1 : 0;
     for (unsigned int i = 0; cpus > 1 && i < 2; i++) {
         mask_of[i] = KrnAllocCPUMask();
         KrnClearCPUMask(mask_of[i]);
-        KrnGetCPUMask(i, mask_of[i]);
+        KrnGetCPUMask(i ? last_cpu : 0, mask_of[i]);
     }
     if (cpus > 1) {
         first = KrnAllocCPUMask();
         KrnClearCPUMask(first);
-        KrnGetCPUMask(1, first);
+        KrnGetCPUMask(last_cpu, first);
     }
     Forbid();
     struct Task *w = start("tt walker", walker, first);
@@ -101,8 +104,8 @@ int main(int argc, char **argv)
         Delay(1);
     if (w)
         RemTask(w);
-    printf("thistask: calls=%lu moves=%u wrong=%u last_wrong=%p self=%p seen cpu0=%u cpu1=%u\n",
-           (unsigned long)calls, moves, wrong, (void *)wrong_task, (void *)w, seen[0], seen[1]);
+    printf("thistask: calls=%lu moves=%u wrong=%u last_wrong=%p self=%p seen cpu0=%u cpu%u=%u\n",
+           (unsigned long)calls, moves, wrong, (void *)wrong_task, (void *)w, seen[0], last_cpu, seen[1]);
     BOOL ok = w && done && calls && !wrong && (cpus < 2 || (moves == 1000 && seen[0] && seen[1]));
     printf("%s: FindTask(NULL) returns the caller while it is moved\n", ok ? "PASS" : "FAIL");
     failures += !ok;
