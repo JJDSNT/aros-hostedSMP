@@ -1,0 +1,48 @@
+=== delay=300 expect=2 boot_exit=0 /home/jaime/aros-hostedsmp-runs-claude/up.JNVNrI
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] online placement Linux CPUs 0 and 1
+[FI] holding read 3 for 300 ms
+[FI] released read 3
+[SMP] Exec scheduler active on two online CPUs
+[SMP] secondary left the scheduler before shutdown
+threads:      28 threads=2 
+m2: cpus=2 expected=2 cpu=0
+m2: failures=0
+=== delay=2500 expect=1 boot_exit=0 /home/jaime/aros-hostedsmp-runs-claude/up.t2uKbg
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] online placement Linux CPUs 0 and 1
+[FI] holding read 3 for 2500 ms
+[FI] released read 3
+[SMP] secondary request withdrawn before it was taken; vCPU thread joined, its stack released
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[SMP] Exec scheduler affinity active on one online CPU
+threads:       5 threads=2      12 threads=1 
+m2: cpus=1 expected=1 cpu=0
+m2: failures=0
+=== delay=8000 expect=1 boot_exit=0 /home/jaime/aros-hostedsmp-runs-claude/up.mFjqMc
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] online placement Linux CPUs 0 and 1
+[FI] holding read 3 for 8000 ms
+[SMP] secondary request withdrawn; vCPU thread held in the host, abandoned
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[SMP] Exec scheduler affinity active on one online CPU
+[FI] released read 3
+[SMP] secondary vCPU thread still held in the host; not joined
+threads:      16 threads=2       2 threads=1 
+m2: cpus=1 expected=1 cpu=0
+m2: failures=0
+=== delay=-1 expect=1 boot_exit=0 /home/jaime/aros-hostedsmp-runs-claude/up.9Mt8CO
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] online placement Linux CPUs 0 and 1
+[FI] holding read 3 for -1 ms
+[SMP] secondary request withdrawn; vCPU thread held in the host, abandoned
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[SMP] Exec scheduler affinity active on one online CPU
+[SMP] secondary vCPU thread still held in the host; not joined
+threads:      18 threads=2 
+m2: cpus=1 expected=1 cpu=0
+m2: failures=0

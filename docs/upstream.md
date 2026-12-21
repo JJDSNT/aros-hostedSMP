@@ -52,3 +52,8 @@ AROS maintainers. Status values: *hosted-only*, *generic candidate*
 | Hosted `KrnScheduleCPU()` switched the caller inside `Forbid()`/`Disable()` | Inherited hosted series (D1) | hosted-only: native x86 SMP uses a self-IPI and is correct; fixed in 0046 |
 | `SetTaskAffinity()`: reschedule only CPUs concerned, kick the source CPU, fence between mask rewrite and state read | 0047 | generic candidate: shared task.resource code; native not built or run here |
 | Scheduler port hooks `KRN_SCHED_LEAVE_EXCLUDED_CPU` / `KRN_SCHED_NOTIFY_MIGRATION()` | 0048 | generic candidate for native after investigating its migration latency |
+| UNIX-hosted `timer.device` never allocated its SMP list and clock locks | 0050 (D6) | hosted-only (`arch/all-unix/timer`); native PC timer already allocates them |
+| Hosted secondary slice on the thread CPU clock, no idle tick | 0051 (D8) | hosted-only |
+| Atomic claim and withdrawal of the hosted online start; bounded worker join | 0052 (D5) | hosted-only (bootstrap) |
+| unixio.hidd interrupt list protected only by `Disable()` against the SIGIO walk | 0053 (D9) | hosted-only module; the pattern (driver lists under `Disable()` shared with an interrupt on another CPU) is worth a review of native drivers, not investigated |
+| Upstream SMP tests: MMap and IRQ 0 tests could report INVALID on ports without `KrnMapGlobal()` or a PIT; SmallPT needs libatomic; `exec/tasktest2` does not build for SMP | Suite run (`AI_context/evidence/H3/m2-upstream-suite-matrix.md`) | test-suite notes for discussion |

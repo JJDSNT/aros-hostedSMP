@@ -1,0 +1,8 @@
+# matrix 2026-12-21T00:10:55-03:00 repeat=1 load=cpu m2=--m2 configs=full,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+c312e8cfcd5992c674ca7d940ba9685372da90f6b1ddaa9bad5eb982f1c1cfe8  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+51817b0c87f420a4efa267dde6c65da4301620ad8bcdb5e5585c23cfca9582a7  /home/jaime/aros-build-hostedsmp-smp-claude/bin/linux-x86_64-smp/AROS/boot/linux-smp/kernel
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/kernel
+PASS full #1 cpus=0,1,2,3,4,5,6,7 load=cpu 31.8s /home/jaime/aros-hostedsmp-runs-claude/up.TV5J9m
+PASS up #1 cpus=0,1,2,3,4,5,6,7 load=cpu 24.2s /home/jaime/aros-hostedsmp-runs-claude/up.w9ZTZq
+# total pass=2 fail=0

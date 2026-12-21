@@ -1,0 +1,15 @@
+smp-0053  /home/jaime/aros-hostedsmp-runs-claude/up.lnzPDi
+smp-0053 unixio: churn cpu=1 rounds=657073 pumped=451069 handler_calls=2198250 calls_after_remove=0 wrong_cpu=0 PASS: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.0Qdb5R
+ unixio: churn cpu=0 rounds=374437 pumped=326951 handler_calls=1600458 calls_after_remove=0 wrong_cpu=0 PASS: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.74BPBR
+smp-0053 unixio: churn cpu=1 rounds=667740 pumped=458740 handler_calls=2238309 calls_after_remove=0 wrong_cpu=0 PASS: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.7z0LBj
+smp-0051 unixio: churn cpu=1 rounds=736622 pumped=468151 handler_calls=2276826 calls_after_remove=1072 wrong_cpu=0 FAIL: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.5Kc4Bk
+smp-0051 unixio: churn cpu=1 rounds=722807 pumped=458448 handler_calls=2231417 calls_after_remove=979 wrong_cpu=0 FAIL: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.vGc5qC
+smp-0053 unixio: churn cpu=1 rounds=620603 pumped=425836 handler_calls=2077425 calls_after_remove=0 wrong_cpu=0 PASS: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.CoVAID
+smp-0053 unixio: churn cpu=1 rounds=670251 pumped=460995 handler_calls=2251401 calls_after_remove=0 wrong_cpu=0 PASS: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.epl98O
+smp-0053 unixio: churn cpu=1 rounds=659444 pumped=460127 handler_calls=2241287 calls_after_remove=0 wrong_cpu=0 PASS: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.qo0Zo8
+smp-0051 unixio: churn cpu=1 rounds=595517 pumped=380006 handler_calls=1850158 calls_after_remove=785 wrong_cpu=0 FAIL: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.dacDjp
+ unixio: churn cpu=0 rounds=263949 pumped=229371 handler_calls=1121259 calls_after_remove=0 wrong_cpu=0 PASS: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.8x6Q6B
+smp-0051 unixio: churn cpu=1 rounds=618654 pumped=426427 handler_calls=0 calls_after_remove=0 wrong_cpu=0 FAIL: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.IsVT1v
+ unixio: churn cpu=0 rounds=248514 pumped=272191 handler_calls=0 calls_after_remove=0 wrong_cpu=0 FAIL: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.skuuaW
+smp-0051 unixio: churn cpu=1 rounds=707255 handler_calls=0 calls_after_remove=0 wrong_cpu=0 FAIL: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.zCkVOa
+ unixio: churn cpu=0 rounds=725620 handler_calls=0 calls_after_remove=0 wrong_cpu=0 FAIL: no unixio handler call after RemInterrupt() returned  /home/jaime/aros-hostedsmp-runs-claude/up.6vu8NS

@@ -3,7 +3,8 @@
 #
 #   run-matrix.sh --bootstrap PATH --smp-kernel PATH --up-kernel PATH
 #                 [--repeat N] [--load none|cpu] [--m2] [--configs LIST]
-#                 [--log FILE]
+#                 [--guest-layer DIR] [--timer normal|strict]
+#                 [--program "NAME [ARGS]"] [--log FILE]
 #
 # Configurations (comma-separated in --configs, default all but fallback):
 #   full      SMP kernel, online mode, the whole Linux affinity mask
@@ -14,10 +15,13 @@
 #
 # --load cpu starts one busy host process per CPU of the run's mask for
 # the whole run, so guest vCPU threads compete with Linux load.
+# --guest-layer stacks an SMP module layer (make-smp-layer.sh) under the
+# configurations that boot the SMP kernel; the UP control keeps the pair's
+# own modules. --timer and --program are passed to every boot.
 # Each run's verdict, duration and run directory go to the log.
 set -uo pipefail
 
-bootstrap="" smp_kernel="" up_kernel="" repeat=1 load=none m2="" log=""
+bootstrap="" smp_kernel="" up_kernel="" repeat=1 load=none m2="" log="" layer="" timer="" program=""
 configs=full,sparse,smp-one,up
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -28,6 +32,9 @@ while [[ $# -gt 0 ]]; do
         --load) load=$2; shift 2 ;;
         --m2) m2=--m2; shift ;;
         --configs) configs=$2; shift 2 ;;
+        --guest-layer) layer=$2; shift 2 ;;
+        --timer) timer=$2; shift 2 ;;
+        --program) program=$2; shift 2 ;;
         --log) log=$2; shift 2 ;;
         *) echo "unknown argument $1" >&2; exit 2 ;;
     esac
@@ -42,7 +49,7 @@ first=${all%%,*}
 last=${all##*,}
 
 {
-    printf '# matrix %s repeat=%s load=%s m2=%s configs=%s\n' "$(date -Is)" "$repeat" "$load" "${m2:-off}" "$configs"
+    printf '# matrix %s repeat=%s load=%s m2=%s timer=%s program=%s layer=%s configs=%s\n' "$(date -Is)" "$repeat" "$load" "${m2:-off}" "${timer:-off}" "${program:-off}" "${layer:-none}" "$configs"
     printf '# host %s, %s, affinity %s\n' "$(uname -srm)" "$(getconf GNU_LIBC_VERSION)" "$all"
     sha256sum "$bootstrap" "$smp_kernel" "$up_kernel"
 } >> "$log"
@@ -57,6 +64,11 @@ for config in ${configs//,/ }; do
         up) cpuset=$all; args=(--kernel "$up_kernel") ;;
         *) echo "unknown config $config" >&2; exit 2 ;;
     esac
+    if [[ -n $layer && $config != up ]]; then
+        args+=(--guest-layer "$layer")
+    fi
+    [[ -n $timer ]] && args+=(--timer "$timer")
+    [[ -n $program ]] && args+=(--program "$program")
     for ((i = 1; i <= repeat; i++)); do
         hogs=()
         if [[ $load == cpu ]]; then

@@ -1,0 +1,4 @@
+yield: cpus=2 expected=2
+INFO: cpu 0: signals=80812 wakeups=132 (66 per second) ratio=0.00 wrong_cpu=0
+INFO: cpu 1: signals=81198 wakeups=25 (12 per second) ratio=0.00 wrong_cpu=0
+yield: failures=0

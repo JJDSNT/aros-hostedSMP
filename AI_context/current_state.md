@@ -223,3 +223,13 @@ research and development staging repository for Linux hosted SMP.
   hangs the process (open). D4 open; observation O1 open. Next: D5
   claim/exit fix, spinlock contention, driver coverage matrix, formal
   acceptance matrix, then gate C2. Native SMP not built or claimed.
+- [M2 part C](evidence/H3/m2c-d5-d9-o1-spinlock.md): 0052 qualifies D5
+  by fault injection (withdrawal, thread release, no late entry); 0053
+  fixes D9 (unixio.hidd interrupt list, found by the
+  [driver coverage matrix](evidence/H3/m2-driver-coverage.md)); O1
+  explained; spinlock test measures cross-CPU contention. Consolidated
+  [upstream suite matrix](evidence/H3/m2-upstream-suite-matrix.md).
+  [Global timer on CPU 0](research/global-timer-cpu0.md): analysed,
+  option A (keep, as native) recommended, awaiting the owner. Formal
+  acceptance at 0053 is running per
+  [the plan](evidence/H3/m2-acceptance-plan.md). D4 stays open.

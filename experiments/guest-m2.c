@@ -124,27 +124,43 @@ static BOOL reap_workers(unsigned int ticks)
 
 /* ---- spinlock contention ----------------------------------------------- */
 
-enum { SPIN_ITERATIONS = 100000, SPIN_WRITERS = 4 };
+/*
+ * Contention only counts when the holder is on the other CPU: two tasks
+ * of one CPU contend whenever one is preempted inside the lock, which says
+ * nothing about exclusion between CPUs. Under host load the two vCPUs may
+ * seldom run at the same time, so the writers run past their iterations
+ * until SPIN_MIN_CROSS cross-CPU contentions have been seen, or the time
+ * cap passes, which fails the check.
+ */
+enum { SPIN_ITERATIONS = 100000, SPIN_WRITERS = 4, SPIN_MIN_CROSS = 1000, SPIN_CAP_TICKS = 1000 };
 static spinlock_t spin_lock;
-static volatile unsigned int spin_a, spin_b;
-static unsigned int spin_contended, spin_torn, spin_reads;
-static unsigned int spin_go;
+static volatile unsigned int spin_a, spin_b, spin_holder;
+static unsigned int spin_contended, spin_cross, spin_torn, spin_reads, spin_total;
+static unsigned int spin_go, spin_stop;
 
 static void spin_writer(unsigned int iterations, unsigned int cpu)
 {
+    unsigned int written = 0;
     while (!__atomic_load_n(&spin_go, __ATOMIC_ACQUIRE))
         asm volatile("pause" ::: "memory");
-    for (unsigned int i = 0; i < iterations; i++) {
+    while (written < iterations || !__atomic_load_n(&spin_stop, __ATOMIC_ACQUIRE)) {
         if (!KrnSpinTryLock(&spin_lock, SPINLOCK_MODE_WRITE)) {
+            unsigned int holder = spin_holder;
             __atomic_add_fetch(&spin_contended, 1, __ATOMIC_RELAXED);
+            if (holder && holder - 1 != KrnGetCPUNumber())
+                __atomic_add_fetch(&spin_cross, 1, __ATOMIC_RELAXED);
             KrnSpinLock(&spin_lock, NULL, SPINLOCK_MODE_WRITE);
         }
+        spin_holder = KrnGetCPUNumber() + 1;
         unsigned int a = spin_a;
         spin_delay(4);
         spin_a = a + 1;
         spin_b = spin_b + 1;
+        spin_holder = 0;
         KrnSpinUnLock(&spin_lock);
+        written++;
     }
+    __atomic_add_fetch(&spin_total, written, __ATOMIC_RELAXED);
     worker_finish(cpu);
 }
 
@@ -169,7 +185,11 @@ static void check_spinlocks(void)
         return;
     }
     KrnSpinInit(&spin_lock);
-    spin_a = spin_b = 0;
+    spin_a = spin_b = spin_holder = 0;
+    spin_contended = spin_cross = spin_torn = spin_reads = spin_total = 0;
+    spin_stop = 0;
+    /* The writers never wait: stay above them to stop and reap them. */
+    BYTE old_pri = SetTaskPri(parent, 1);
     BOOL started = TRUE;
     /* Two writers per CPU, so a holder is also preempted by a waiter. */
     for (unsigned int i = 0; i < SPIN_WRITERS; i++)
@@ -177,14 +197,23 @@ static void check_spinlocks(void)
     for (unsigned int i = 0; i < 2; i++)
         started = started && start_worker("M2 spin reader", spin_reader, i, 0, SPIN_ITERATIONS / 4);
     __atomic_store_n(&spin_go, 1, __ATOMIC_RELEASE);
+    unsigned int ticks = 0;
+    while (started && ticks < SPIN_CAP_TICKS &&
+           __atomic_load_n(&spin_cross, __ATOMIC_RELAXED) < SPIN_MIN_CROSS) {
+        Delay(5);
+        ticks += 5;
+    }
+    __atomic_store_n(&spin_stop, 1, __ATOMIC_RELEASE);
     BOOL finished = started && reap_workers(3000);
+    SetTaskPri(parent, old_pri);
     __atomic_store_n(&spin_go, 0, __ATOMIC_RELAXED);
-    unsigned int expected = SPIN_WRITERS * SPIN_ITERATIONS;
-    printf("spinlock: writes=%u/%u reads=%u torn=%u contended=%u misplaced=%u\n",
-           spin_a, expected, spin_reads, spin_torn, spin_contended, worker_bad_cpu);
-    report(finished && spin_a == expected && spin_b == expected && !spin_torn &&
-           spin_contended > 0 && !worker_bad_cpu,
-           "kernel spinlock write/read exclusion under two-CPU contention");
+    unsigned int minimum = SPIN_WRITERS * SPIN_ITERATIONS;
+    printf("spinlock: writes=%u (min %u) a=%u b=%u reads=%u torn=%u contended=%u cross_cpu=%u (min %u) ticks=%u misplaced=%u\n",
+           spin_total, minimum, spin_a, spin_b, spin_reads, spin_torn, spin_contended, spin_cross,
+           SPIN_MIN_CROSS, ticks, worker_bad_cpu);
+    report(finished && spin_total >= minimum && spin_a == spin_total && spin_b == spin_total &&
+           !spin_torn && spin_cross >= SPIN_MIN_CROSS && !worker_bad_cpu,
+           "kernel spinlock write/read exclusion under measured cross-CPU contention");
 }
 
 /* ---- Exec semaphore contention ----------------------------------------- */
