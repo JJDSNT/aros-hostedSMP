@@ -1,0 +1,32 @@
+== st-smp-0051 layers/smp-0051 exit=0
+unixio: cpus=2 expected=2
+unixio: churn cpu=1 rounds=560764 pumped=354826 handler_calls=1726561 calls_after_remove=1149 wrong_cpu=0
+FAIL: no unixio handler call after RemInterrupt() returned
+unixio: storm signals=80/80 blocker_rounds=20000 blocker_saw_storm=1
+PASS: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish
+unixio: failures=1
+== st-smp-0053 layers/smp-0053 exit=124
+unixio: cpus=2 expected=2
+unixio: churn cpu=1 rounds=513806 pumped=351377 handler_calls=1712725 calls_after_remove=0 wrong_cpu=0
+PASS: no unixio handler call after RemInterrupt() returned
+== v-0-3 layers/smp-0054 exit=0
+unixio: cpus=2 expected=2
+unixio: churn cpu=1 rounds=727461 pumped=383608 handler_calls=1873028 calls_after_remove=0 wrong_cpu=0
+PASS: no unixio handler call after RemInterrupt() returned
+unixio: storm signals=80/80 blocker_rounds=20000 blocker_saw_storm=1
+PASS: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish
+unixio: failures=0
+== n-0-3 layers/smp-0054-nowait exit=0
+unixio: cpus=2 expected=2
+unixio: churn cpu=1 rounds=578812 pumped=300625 handler_calls=1445869 calls_after_remove=21717 wrong_cpu=0
+FAIL: no unixio handler call after RemInterrupt() returned
+unixio: storm signals=80/80 blocker_rounds=20000 blocker_saw_storm=1
+PASS: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish
+unixio: failures=1
+== n-4-7 layers/smp-0054-nowait exit=0
+unixio: cpus=2 expected=2
+unixio: churn cpu=1 rounds=551473 pumped=284380 handler_calls=1367705 calls_after_remove=19830 wrong_cpu=0
+FAIL: no unixio handler call after RemInterrupt() returned
+unixio: storm signals=80/80 blocker_rounds=20000 blocker_saw_storm=1
+PASS: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish
+unixio: failures=1

@@ -1,0 +1,12 @@
+wakelat: cpus=2 expected=2 tsc=2034 MHz
+INFO: local, higher pri            s=0 w=0 pri=1 busy=0 n=200 median=     8 us p90=     9 us p99=    27 us max=    69 us wrong_cpu=0
+INFO: local, equal pri             s=0 w=0 pri=0 busy=0 n=200 median= 19799 us p90= 20056 us p99= 20233 us max= 20811 us wrong_cpu=0
+INFO: local, higher pri            s=1 w=1 pri=1 busy=0 n=200 median=    13 us p90=    16 us p99=    73 us max=    99 us wrong_cpu=0
+INFO: local, equal pri             s=1 w=1 pri=0 busy=0 n= 50 median= 80018 us p90= 80028 us p99= 80059 us max= 80059 us wrong_cpu=0
+INFO: remote, idle target          s=0 w=1 pri=0 busy=0 n=200 median=    14 us p90=    18 us p99=    67 us max=   133 us wrong_cpu=0
+INFO: remote, idle target          s=1 w=0 pri=0 busy=0 n=200 median=    54 us p90=    83 us p99=   173 us max=   222 us wrong_cpu=0
+INFO: remote, busy, higher pri     s=0 w=1 pri=1 busy=1 n=200 median=    15 us p90=    17 us p99=    39 us max=    64 us wrong_cpu=0
+INFO: remote, busy, higher pri     s=1 w=0 pri=1 busy=1 n=200 median=    11 us p90=    12 us p99=    34 us max=    52 us wrong_cpu=0
+INFO: remote, busy, equal pri      s=0 w=1 pri=0 busy=1 n= 49 median= 80027 us p90= 80055 us p99= 80103 us max= 80103 us wrong_cpu=0
+INFO: remote, busy, equal pri      s=1 w=0 pri=0 busy=1 n=200 median= 15172 us p90= 20028 us p99= 20316 us max= 20830 us wrong_cpu=0
+wakelat: failures=0

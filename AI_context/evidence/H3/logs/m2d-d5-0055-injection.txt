@@ -1,0 +1,68 @@
+# d5 2026-12-21T00:49:15-03:00 delays=300 2500 8000 -1 repeat=1 load=none
+c0346b3315e6b6fb1c6a2ad7eb19da2d2996ce090575c70ebdd91091ed038eeb  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+51817b0c87f420a4efa267dde6c65da4301620ad8bcdb5e5585c23cfca9582a7  artifacts-0053/kernel-smp
+d96c644ad7a49b8709e0d005f30b702fe0974824901a9e82952efe32c73573c8  artifacts-0053/fault-online.so
+PASS delay=300 #1 load=none threads=2 [Exec scheduler active on two online CPUs] up.2qXQEV
+PASS delay=2500 #1 load=none threads=2>1 [withdrawn before it was taken; vCPU thread joined] up.28AnRP
+PASS delay=8000 #1 load=none threads=2 [abandoned] up.gzOrv6
+PASS delay=-1 #1 load=none threads=2 [abandoned] up.Uh1ZXy
+# total pass=4 fail=0
+# d5 2026-12-21T00:52:40-03:00 delays=4000 5000 repeat=1 load=none
+d903cb4dd810817773a4b068b266cb41ef112e8e23e029b714faca518bb3f95a  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+51817b0c87f420a4efa267dde6c65da4301620ad8bcdb5e5585c23cfca9582a7  artifacts-0053/kernel-smp
+d96c644ad7a49b8709e0d005f30b702fe0974824901a9e82952efe32c73573c8  artifacts-0053/fault-online.so
+PASS delay=4000 #1 load=none threads=2>1 [abandoned] up.KckD2z
+PASS delay=5000 #1 load=none threads=2>1 [abandoned] up.sBbPMm
+# total pass=2 fail=0
+# d5 2026-12-21T00:53:10-03:00 delays=-1 repeat=1 load=none
+d903cb4dd810817773a4b068b266cb41ef112e8e23e029b714faca518bb3f95a  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+51817b0c87f420a4efa267dde6c65da4301620ad8bcdb5e5585c23cfca9582a7  artifacts-0053/kernel-smp
+d96c644ad7a49b8709e0d005f30b702fe0974824901a9e82952efe32c73573c8  artifacts-0053/fault-online.so
+PASS delay=-1 #1 load=none threads=2 [abandoned] up.v6ursH
+# total pass=1 fail=0
+== up.2qXQEV
+[FI] holding read 3 for 300 ms
+[FI] released read 3
+[SMP] Exec scheduler active on two online CPUs
+[H1] cpu=1 joined; alternate stack released
+== up.28AnRP
+[FI] holding read 3 for 2500 ms
+[FI] released read 3
+[SMP] secondary request withdrawn before it was taken; vCPU thread joined, its stack released
+[SMP] secondary CPU unavailable; continuing with one online CPU
+== up.gzOrv6
+[FI] holding read 3 for 8000 ms
+[SMP] secondary request withdrawn; vCPU thread held in the host, abandoned
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[SMP] secondary vCPU thread still held in the host; not joined
+[H1] cpu=1 joined; alternate stack released
+== up.Uh1ZXy
+[FI] holding read 3 for -1 ms
+[SMP] secondary request withdrawn; vCPU thread held in the host, abandoned
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[SMP] secondary vCPU thread still held in the host; not joined
+[H1] cpu=1 joined; alternate stack released
+== up.KckD2z
+[FI] read 1 tid=3203488 fd=5 bytes=1 t=41413635 ms
+[FI] read 2 tid=3203488 fd=5 bytes=1 t=41413635 ms
+[FI] read 3 tid=3203488 fd=5 bytes=1 t=41413652 ms
+[FI] holding read 3 for 4000 ms
+[SMP] secondary request withdrawn; vCPU thread held in the host, abandoned
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[FI] released read 3
+[H1] cpu=1 joined; alternate stack released
+== up.sBbPMm
+[FI] read 1 tid=3203758 fd=5 bytes=1 t=41424059 ms
+[FI] read 2 tid=3203758 fd=5 bytes=1 t=41424059 ms
+[FI] read 3 tid=3203758 fd=5 bytes=1 t=41424077 ms
+[FI] holding read 3 for 5000 ms
+[SMP] secondary request withdrawn; vCPU thread held in the host, abandoned
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[FI] released read 3
+[H1] cpu=1 joined; alternate stack released
+== up.v6ursH
+[FI] holding read 3 for -1 ms
+[SMP] secondary request withdrawn; vCPU thread held in the host, abandoned
+[SMP] secondary CPU unavailable; continuing with one online CPU
+[SMP] secondary vCPU thread still held in the host; not joined
+[H1] cpu=1 not joined; the process exits with its thread held in the host

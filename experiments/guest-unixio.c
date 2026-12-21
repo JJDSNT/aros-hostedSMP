@@ -18,6 +18,16 @@
  * call on a dead node is a violation. Four permanent nodes make each
  * walk longer. The pipe is made through hostlib, so the program needs a
  * UNIX-hosted guest.
+ *
+ * Second phase, two CPUs only: liveness of a handler that waits for the
+ * other CPU. Signal() from a handler queues a call to the CPU that owns
+ * the task, and waits for a free call entry when all of its CPU's
+ * entries are still queued there. A "storm" handler signals 80 distinct
+ * (task, bit) pairs on tasks of CPU 1, more than one CPU's entries, while
+ * a task on CPU 1 adds and removes a node inside Disable(), where CPU 1
+ * takes no calls. The storm can only finish once CPU 1 leaves Disable();
+ * if adding or removing a node waits for the storm, neither ever does and
+ * the guest stops here (the harness timeout is the failure).
  */
 #include <dos/dos.h>
 #include <exec/memory.h>
@@ -58,11 +68,89 @@ static ULONG done_signal;
 static int devnull_fd;
 static struct node *ring;
 
+enum { RECEIVERS = 5, STORM_BITS = 16 };
+static struct Task *receivers[RECEIVERS];
+static unsigned int storm_armed, storm_started, storm_signals, blocker_ready, blocker_rounds, blocker_saw_storm;
+static struct node storm_node, blocker_node;
+
+static void storm_handler(int fd, int mode, void *data)
+{
+    (void)fd;
+    (void)mode;
+    (void)data;
+    if (!__atomic_exchange_n(&storm_armed, 0, __ATOMIC_ACQ_REL))
+        return;
+    __atomic_store_n(&storm_started, 1, __ATOMIC_RELEASE);
+    for (unsigned int r = 0; r < RECEIVERS; r++)
+        for (unsigned int b = 0; b < STORM_BITS; b++) {
+            Signal(receivers[r], 1UL << (16 + b));
+            __atomic_add_fetch(&storm_signals, 1, __ATOMIC_RELEASE);
+        }
+}
+
+static void receiver(unsigned int cpu, unsigned int unused)
+{
+    (void)cpu;
+    (void)unused;
+    Wait(SIGBREAKF_CTRL_C);
+    __atomic_add_fetch(&done, 1, __ATOMIC_RELEASE);
+    Signal(parent, done_signal);
+    Wait(0);
+}
+
+/* On CPU 1: adds and removes a node inside one Disable() for the storm. */
+static void blocker(unsigned int cpu, unsigned int unused)
+{
+    (void)cpu;
+    (void)unused;
+    unsigned long long guard = 0;
+    Disable();
+    __atomic_store_n(&blocker_ready, 1, __ATOMIC_RELEASE);
+    while (!__atomic_load_n(&storm_started, __ATOMIC_ACQUIRE) && ++guard < 400000000ULL)
+        asm volatile("pause" ::: "memory");
+    blocker_saw_storm = __atomic_load_n(&storm_started, __ATOMIC_ACQUIRE);
+    for (unsigned int i = 0; i < 20000; i++) {
+        Hidd_UnixIO_AddInterrupt(unixio, &blocker_node.irq);
+        Hidd_UnixIO_RemInterrupt(unixio, &blocker_node.irq);
+        blocker_rounds++;
+    }
+    Enable();
+    __atomic_add_fetch(&done, 1, __ATOMIC_RELEASE);
+    Signal(parent, done_signal);
+    Wait(0);
+}
+
+static void storm_pump(unsigned int cpu, unsigned int unused)
+{
+    (void)cpu;
+    (void)unused;
+    char byte = 0;
+    while (!__atomic_load_n(&blocker_ready, __ATOMIC_ACQUIRE))
+        asm volatile("pause" ::: "memory");
+    __atomic_store_n(&storm_armed, 1, __ATOMIC_RELEASE);
+    while (!__atomic_load_n(&storm_started, __ATOMIC_ACQUIRE) && !__atomic_load_n(&stop, __ATOMIC_ACQUIRE)) {
+        Disable();
+        host_write(pipe_fd[1], &byte, 1);
+        Enable();
+        for (unsigned int s = 0; s < 2000; s++)
+            asm volatile("pause" ::: "memory");
+        Disable();
+        host_read(pipe_fd[0], &byte, 1);
+        Enable();
+    }
+    __atomic_add_fetch(&done, 1, __ATOMIC_RELEASE);
+    Signal(parent, done_signal);
+    Wait(0);
+}
+
 static void handler(int fd, int mode, void *data)
 {
     (void)fd;
     (void)mode;
     struct node *n = data;
+    /* A handler that takes a while widens the window for a removal */
+    for (unsigned int s = 0; s < 200; s++)
+        asm volatile("pause" ::: "memory");
     if (n->magic == DEAD)
         __atomic_add_fetch(&late, 1, __ATOMIC_RELAXED);
     else
@@ -207,6 +295,54 @@ int main(int argc, char **argv)
     BOOL ok = finished && rounds > 0 && calls > 0 && !late && !wrong_cpu;
     printf("%s: no unixio handler call after RemInterrupt() returned\n", ok ? "PASS" : "FAIL");
     failures += !ok;
+
+    if (cpus > 1) {
+        Disable();
+        host_read(pipe_fd[0], &(char){0}, 1);
+        Enable();
+        __atomic_store_n(&stop, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&done, 0, __ATOMIC_RELEASE);
+        storm_node.magic = LIVE;
+        storm_node.irq.fd = devnull_fd;
+        storm_node.irq.mode = vHidd_UnixIO_Read;
+        storm_node.irq.handler = storm_handler;
+        storm_node.irq.handlerData = &storm_node;
+        blocker_node.irq = storm_node.irq;
+        blocker_node.irq.handler = handler;
+        blocker_node.irq.handlerData = &blocker_node;
+        blocker_node.magic = LIVE;
+        for (unsigned int r = 0; r < RECEIVERS; r++)
+            receivers[r] = start("unixio receiver", receiver, 1);
+        Delay(5);
+        Hidd_UnixIO_AddInterrupt(unixio, &storm_node.irq);
+        struct Task *bt = start("unixio blocker", blocker, 1);
+        struct Task *sp = start("unixio storm pump", storm_pump, 0);
+        for (unsigned int tick = 0; bt && sp && tick < 500 && __atomic_load_n(&done, __ATOMIC_ACQUIRE) < 2; tick++)
+            Delay(1);
+        __atomic_store_n(&stop, 1, __ATOMIC_RELEASE);
+        BOOL storm_done = bt && sp && __atomic_load_n(&done, __ATOMIC_ACQUIRE) >= 2;
+        for (unsigned int tick = 0; tick < 100 && __atomic_load_n(&done, __ATOMIC_ACQUIRE) < 2; tick++)
+            Delay(1);
+        Hidd_UnixIO_RemInterrupt(unixio, &storm_node.irq);
+        for (unsigned int r = 0; r < RECEIVERS; r++)
+            if (receivers[r])
+                Signal(receivers[r], SIGBREAKF_CTRL_C);
+        for (unsigned int tick = 0; tick < 100 && __atomic_load_n(&done, __ATOMIC_ACQUIRE) < 2 + RECEIVERS; tick++)
+            Delay(1);
+        Delay(2);
+        if (bt)
+            RemTask(bt);
+        if (sp)
+            RemTask(sp);
+        for (unsigned int r = 0; r < RECEIVERS; r++)
+            if (receivers[r])
+                RemTask(receivers[r]);
+        printf("unixio: storm signals=%u/%u blocker_rounds=%u blocker_saw_storm=%u\n",
+               storm_signals, RECEIVERS * STORM_BITS, blocker_rounds, blocker_saw_storm);
+        ok = storm_done && storm_signals == RECEIVERS * STORM_BITS && blocker_rounds == 20000 && blocker_saw_storm;
+        printf("%s: a handler that waits for CPU 1 and a CPU 1 caller inside Disable() both finish\n", ok ? "PASS" : "FAIL");
+        failures += !ok;
+    }
     FreeSignal(bit);
     printf("unixio: failures=%u\n", failures);
     return failures ? RETURN_FAIL : RETURN_OK;

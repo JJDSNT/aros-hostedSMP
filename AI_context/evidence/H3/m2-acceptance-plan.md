@@ -1,5 +1,11 @@
 # M2 formal acceptance: plan (written before the run)
 
+**Run at 0053 interrupted on 2026-12-21 after 19 boots (19/19 PASS) of
+series A without load**: the owner's review found a deadlock in 0053 and a
+late kernel entry in D5, fixed by 0054 and 0055. The plan below is to be
+run again unchanged on the final artifacts, with guest-unixio's storm
+phase and guest-wakelat (measurement only) added to series A.
+
 Claude, 2026-12-21. Artifacts frozen at patch 0053 in
 `~/aros-hostedsmp-runs-claude/artifacts-0053` (bootstrap 0052, SMP kernel
 0051, UP kernel unchanged since 0045 plus inert hosted changes, SMP guest

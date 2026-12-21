@@ -229,7 +229,16 @@ research and development staging repository for Linux hosted SMP.
   [driver coverage matrix](evidence/H3/m2-driver-coverage.md)); O1
   explained; spinlock test measures cross-CPU contention. Consolidated
   [upstream suite matrix](evidence/H3/m2-upstream-suite-matrix.md).
-  [Global timer on CPU 0](research/global-timer-cpu0.md): analysed,
-  option A (keep, as native) recommended, awaiting the owner. Formal
-  acceptance at 0053 is running per
-  [the plan](evidence/H3/m2-acceptance-plan.md). D4 stays open.
+  [Global timer on CPU 0](research/global-timer-cpu0.md): option A
+  recorded (equivalent to native; five limitations documented).
+- [M2 part D, owner's checks](evidence/H3/m2d-owner-checks.md): 0053 had
+  introduced a deadlock (handler `Signal()` waiting on an exhausted IPI
+  pool while the other CPU spins for the list lock in `Disable()`),
+  reproduced and fixed by 0054; D5 hardened by 0055 (a released vCPU
+  thread runs no kernel code); fallback versus error exits tabulated; O1
+  refined with wake-up latency (preemptive wake-ups equivalent; equal
+  priority 20 ms on CPU 0, 80 ms on CPU 1). New D10 (tap/eth lists under
+  `Disable()` only; static; owner decision). The acceptance run at 0053
+  was stopped after 19/19 boots and must be rerun on the final code.
+  **D4 stays open.** Next: owner decisions (D10 scope), then the formal
+  acceptance per [the plan](evidence/H3/m2-acceptance-plan.md), then C2.

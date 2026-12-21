@@ -1,0 +1,5 @@
+wakelat: cpus=1 expected=1 tsc=2034 MHz
+INFO: local, higher pri            s=0 w=0 pri=1 busy=0 n=200 median=     7 us p90=     8 us p99=    11 us max=    20 us wrong_cpu=0
+INFO: local, equal pri             s=0 w=0 pri=0 busy=0 n=200 median= 19756 us p90= 20035 us p99= 20150 us max= 20204 us wrong_cpu=0
+INFO: local, busy, higher pri      s=0 w=0 pri=1 busy=1 n=200 median=     9 us p90=    13 us p99=    24 us max=    30 us wrong_cpu=0
+wakelat: failures=0

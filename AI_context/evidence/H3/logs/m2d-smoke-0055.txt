@@ -1,0 +1,11 @@
+# matrix 2026-12-21T00:50:00-03:00 repeat=1 load=none m2=--m2 timer=off program=guest-unixio layer=layers/smp-0054 configs=full,sparse,fallback,smp-one,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+c0346b3315e6b6fb1c6a2ad7eb19da2d2996ce090575c70ebdd91091ed038eeb  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+51817b0c87f420a4efa267dde6c65da4301620ad8bcdb5e5585c23cfca9582a7  artifacts-0053/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  artifacts-0053/kernel-up
+PASS full #1 cpus=0,1,2,3,4,5,6,7 load=none 22.4s up.bBgby1
+PASS sparse #1 cpus=0,7 load=none 24.4s up.OlZup6
+PASS fallback #1 cpus=0 load=none 18.0s up.QWOQUi
+PASS smp-one #1 cpus=0,1,2,3,4,5,6,7 load=none 17.3s up.dgBQcW
+PASS up #1 cpus=0,1,2,3,4,5,6,7 load=none 18.0s up.X3Wuz4
+# total pass=5 fail=0

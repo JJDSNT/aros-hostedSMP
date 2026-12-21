@@ -1,7 +1,9 @@
 # M2 qualification, part C: D5 recovery, D9, O1, spinlock contention
 
 Claude, 2026-12-21. Patches 0052 (D5) and 0053 (D9). Development
-checkpoints; the formal results are in `m2-acceptance-results.md`.
+checkpoints. **Superseded in part by `m2d-owner-checks.md`**: 0053 introduced
+a deadlock (fixed by 0054), 0055 hardens D5, and O1 is refined with
+wake-up latency measurements.
 
 ## D5: online start fault injection (0052)
 
