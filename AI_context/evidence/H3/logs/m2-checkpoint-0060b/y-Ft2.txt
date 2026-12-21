@@ -1,0 +1,5 @@
+== Ft2 harness=0 guest=0 up.IVRQDH
+thistask: cpus=2 expected=2
+thistask: calls=1213209972 moves=1000 wrong=0 last_wrong=0000000000000000 self=00000000499be820 seen cpu0=1212940954 cpu1=269018
+PASS: FindTask(NULL) returns the caller while it is moved
+thistask: failures=0

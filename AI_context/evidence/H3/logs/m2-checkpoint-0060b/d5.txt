@@ -1,0 +1,9 @@
+# d5 2026-12-21T18:08:08-03:00 delays=300 2500 4000 -1 repeat=1 load=none
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+d96c644ad7a49b8709e0d005f30b702fe0974824901a9e82952efe32c73573c8  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/fault-online.so
+PASS delay=300 #1 load=none threads=2 [Exec scheduler active on two online CPUs] /home/jaime/aros-hostedsmp-runs-claude/up.SpHe4q
+PASS delay=2500 #1 load=none threads=2>1 [withdrawn before it was taken; vCPU thread joined] /home/jaime/aros-hostedsmp-runs-claude/up.oMpLQP
+PASS delay=4000 #1 load=none threads=2>1 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.6D2xPB
+PASS delay=-1 #1 load=none threads=2 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.FHqq9n
+# total pass=4 fail=0

@@ -1,0 +1,11 @@
+== F1 harness=0 guest=0 up.AVBwDa
+affmove: cpus=2 expected=2
+affmove: wake against move, signaller on CPU 0 n=6267 <100us=6264 <1ms=3 <5ms=0 <20ms=0 <80ms=0 more=0 worst=133 us
+affmove: rounds=12000 of 12000, woken before the move=5733
+PASS: wake against move, signaller on CPU 0: no wake-up left for a tick
+affmove: wake against move, signaller on CPU 1 n=11848 <100us=11844 <1ms=4 <5ms=0 <20ms=0 <80ms=0 more=0 worst=342 us
+affmove: rounds=12000 of 12000, woken before the move=152
+PASS: wake against move, signaller on CPU 1: no wake-up left for a tick
+affmove: moving a task that holds its task lock n=80 <100us=80 <1ms=0 <5ms=0 <20ms=0 <80ms=0 more=0 worst=1 us
+PASS: a running task leaves an excluded CPU without waiting for a tick
+affmove: failures=0

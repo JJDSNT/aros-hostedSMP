@@ -62,8 +62,12 @@ later milestone and gate, not only to the current one.
    - *smoke*: one boot per configuration after each change (about 1 min);
    - *checkpoint*: five boots per configuration without load before a
      patch is recorded (about 5 min);
-   - *acceptance*: the repeated, loaded matrix of the milestone criteria,
-     run only when a milestone or gate is closed.
+   - *acceptance*: incremental (owner, 2026-12-21). A result obtained on
+     the same artifacts under the same conditions counts; the formal step
+     only completes what is not yet covered, with repetitions where races
+     and failure paths are, and is expected to take tens of minutes, not
+     hours. No fixed boot count is a goal; the goal is enough confidence
+     to close the milestone. Applies to every later milestone.
 3. **Independent qualification programs.** Guest tests stay outside the
    production kernel and Exec, in `experiments/`, and form a permanent
    regression suite. They use only public Exec, kernel.resource,

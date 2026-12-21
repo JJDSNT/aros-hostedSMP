@@ -1,0 +1,26 @@
+# smp-suite 2026-12-21T18:02:07-03:00 mode=online cpus=4,5,6,7 timeout=180s layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+SMP-Preempt        ok      boot=0      10.9s /home/jaime/aros-hostedsmp-runs-claude/up.zfeDzx 
+SMP-Affinity       ok      boot=0       7.7s /home/jaime/aros-hostedsmp-runs-claude/up.yLQuaL 
+SMP-Sched          ok      boot=0      10.9s /home/jaime/aros-hostedsmp-runs-claude/up.7FoWS3 
+SMP-Sem            ok      boot=0       7.7s /home/jaime/aros-hostedsmp-runs-claude/up.hr7PHJ 
+SMP-SigRace        ok      boot=0      18.5s /home/jaime/aros-hostedsmp-runs-claude/up.a4MND0 
+SMP-RemRun         ok      boot=0       9.1s /home/jaime/aros-hostedsmp-runs-claude/up.h6GWEo 
+SMP-MultiWake      ok      boot=0      18.1s /home/jaime/aros-hostedsmp-runs-claude/up.x7E1kC 
+SMP-Lists          ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.Rf1Ti2 
+SMP-Proc           ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.0N3oCH 
+SMP-DoIO           ok      boot=0       8.4s /home/jaime/aros-hostedsmp-runs-claude/up.511ccO 
+SMP-Timer          ok      boot=0      69.9s /home/jaime/aros-hostedsmp-runs-claude/up.7NrYac 
+SMP-SoftInt        ok      boot=0      27.2s /home/jaime/aros-hostedsmp-runs-claude/up.UiodDp 
+SMP-IntCtx         ok      boot=0       8.7s /home/jaime/aros-hostedsmp-runs-claude/up.bLngw6 
+SMP-MMap           fail    boot=0       8.0s /home/jaime/aros-hostedsmp-runs-claude/up.L2BkFf 
+SMP-PThreads       ok      boot=0       9.4s /home/jaime/aros-hostedsmp-runs-claude/up.pMBhZy 
+SMP-Stress         ok      boot=0      26.1s /home/jaime/aros-hostedsmp-runs-claude/up.akzlGs 
+SMP-Trace          ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.QqEyoQ 
+SMP-Net            ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.abkA48 
+SMP-PThreads-Net   ok      boot=0       7.0s /home/jaime/aros-hostedsmp-runs-claude/up.EwLwK8 
+SMP-IrqChurn       ok      boot=0      18.5s /home/jaime/aros-hostedsmp-runs-claude/up.Rh5DkW 
+SMP-IrqAffinity    ok      boot=0       8.0s /home/jaime/aros-hostedsmp-runs-claude/up.jQPcjo 
+SMP-MsiAffinity    ok      boot=0       6.9s /home/jaime/aros-hostedsmp-runs-claude/up.iI3oBF 
+SMP-Crash          ok      boot=0      20.2s /home/jaime/aros-hostedsmp-runs-claude/up.Yl8cfY 

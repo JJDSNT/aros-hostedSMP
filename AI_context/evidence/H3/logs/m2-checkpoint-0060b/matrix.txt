@@ -1,0 +1,24 @@
+# matrix 2026-12-21T18:00:09-03:00 repeat=5 load=none m2=--m2 timer=normal program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058 configs=full,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-up
+PASS full #1 cpus=0,1,2,3 load=none 46.6s /home/jaime/aros-hostedsmp-runs-claude/up.Mb9Wxc
+PASS full #2 cpus=0,1,2,3 load=none 44.8s /home/jaime/aros-hostedsmp-runs-claude/up.UH84KB
+PASS full #3 cpus=0,1,2,3 load=none 45.9s /home/jaime/aros-hostedsmp-runs-claude/up.FY1k7l
+PASS full #4 cpus=0,1,2,3 load=none 46.3s /home/jaime/aros-hostedsmp-runs-claude/up.UNe2yl
+PASS full #5 cpus=0,1,2,3 load=none 47.7s /home/jaime/aros-hostedsmp-runs-claude/up.hbiDSu
+PASS up #1 cpus=0,1,2,3 load=none 40.1s /home/jaime/aros-hostedsmp-runs-claude/up.S2vgMJ
+PASS up #2 cpus=0,1,2,3 load=none 40.0s /home/jaime/aros-hostedsmp-runs-claude/up.ZNhK0T
+PASS up #3 cpus=0,1,2,3 load=none 39.5s /home/jaime/aros-hostedsmp-runs-claude/up.gKsoad
+PASS up #4 cpus=0,1,2,3 load=none 40.3s /home/jaime/aros-hostedsmp-runs-claude/up.pRNDHE
+PASS up #5 cpus=0,1,2,3 load=none 40.8s /home/jaime/aros-hostedsmp-runs-claude/up.6TotRQ
+# total pass=10 fail=0
+# matrix 2026-12-21T18:07:21-03:00 repeat=1 load=none m2=--m2 timer=off program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058 configs=fallback,smp-one
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-up
+PASS fallback #1 cpus=0 load=none 23.2s /home/jaime/aros-hostedsmp-runs-claude/up.s9vxZZ
+PASS smp-one #1 cpus=0,1,2,3 load=none 23.1s /home/jaime/aros-hostedsmp-runs-claude/up.GA3Y5t
+# total pass=2 fail=0

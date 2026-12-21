@@ -1,0 +1,5 @@
+== Ft3 harness=0 guest=0 up.xhz8vO
+thistask: cpus=2 expected=2
+thistask: calls=1242341346 moves=1000 wrong=0 last_wrong=0000000000000000 self=0000000043879310 seen cpu0=1242265994 cpu1=75352
+PASS: FindTask(NULL) returns the caller while it is moved
+thistask: failures=0

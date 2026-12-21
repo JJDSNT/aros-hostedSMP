@@ -24,6 +24,37 @@ did not find the guest sources (no guest ran). Harness moved to
 `harness-m2/experiments`, unchanged; log kept in
 `logs/m2-acceptance-aborted-harness-path`. Restarted from the beginning.
 
+## Incremental acceptance (owner, 2026-12-21; supersedes the revision below)
+
+The owner judged even 129 boots excessive. Qualification is incremental:
+a result counts when it was obtained on the same binaries under the same
+conditions; only what is not yet covered runs now. Pass conditions are
+unchanged. The revised run was stopped after one more boot (fallback,
+PASS); the boot in progress then was interrupted on purpose and does not
+count. Driver: `run-m2-acceptance-complement.sh` (about 30 minutes).
+
+**Equivalence.** Bootstrap `2f79f206`, SMP kernel `93e2828e`, UP kernel
+`168dfe4b` in every row. Layer `smp-0058` differs from `smp-0060-tcp`
+only by `System/Network` (AROSTCP), which no test outside series G loads.
+
+| Category | Already on these binaries | Complement now |
+|---|---|---|
+| A full, sparse, no load, strict timer | 10 + 8 (acceptance) | none |
+| A fallback, smp-one, up, no load | fallback 2 (1 acceptance, 1 checkpoint), smp-one 1, up 5 (checkpoint, normal timer) | smp-one, up once each with the strict timer |
+| A under host CPU load | none | full 2, sparse, fallback, smp-one, up once each |
+| B. H4 | none | 1 without and 1 under load |
+| C. Upstream suite | 1 complete pass (checkpoint): 22 ok, SMP-MMap the known limit | none |
+| D. Start-up failure | 300, 2500, 4000 ms and never, once each (checkpoint) | 300, 2500, 8000 ms and never, 3 each; 2500 ms under load twice |
+| E. D4 | guest-affmove 3 (checkpoint) | 5 more |
+| E. D11 | guest-thistask 3 (checkpoint) | 4 more |
+| F. tap, eth | guest-tap 3 + 3 | none |
+| G. AROSTCP | 1 each on SMP and UP, tap and eth | none |
+
+Races and failure paths get the repetitions; a path already passed on
+these binaries is not repeated for the formal step. Limit: one or two
+boots of a configuration only show it works; rare failures there rest on
+the earlier checkpoints of nearby artifacts, not on this run.
+
 ## Revision 2026-12-21 (owner): proportional counts
 
 Asked by the owner at 18:38, after 18 boots of series A without load (full
