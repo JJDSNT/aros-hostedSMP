@@ -12,6 +12,9 @@
  *   AROS_FI_LOG=1          print each numbered read (thread, fd, time)
  *   AROS_FI_READ=K         delay the K-th such read before returning it
  *   AROS_FI_DELAY_MS=D     by D milliseconds; D < 0 never returns
+ *   AROS_FI_CREATE=K       make the K-th thrd_create() fail (thrd_nomem):
+ *                          the bootstrap creates one vCPU thread per guest
+ *                          CPU in order, so K is guest CPU K
  *
  * The delay holds the worker after the request reached it and before it
  * acts on it: the boot thread sees a secondary that is slow to come
@@ -20,6 +23,7 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdatomic.h>
+#include <threads.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/syscall.h>
@@ -63,4 +67,20 @@ ssize_t read(int fd, void *buf, size_t count)
         fprintf(stderr, "[FI] released read %u\n", index);
     }
     return result;
+}
+
+static int (*real_create)(thrd_t *, thrd_start_t, void *);
+static atomic_uint created;
+
+int thrd_create(thrd_t *thread, thrd_start_t func, void *arg)
+{
+    if (!real_create)
+        real_create = (int (*)(thrd_t *, thrd_start_t, void *))dlsym(RTLD_NEXT, "thrd_create");
+    unsigned int index = atomic_fetch_add(&created, 1) + 1;
+    const char *target = getenv("AROS_FI_CREATE");
+    if (target && (unsigned int)atoi(target) == index) {
+        fprintf(stderr, "[FI] failing thrd_create %u\n", index);
+        return thrd_nomem;
+    }
+    return real_create(thread, func, arg);
 }
