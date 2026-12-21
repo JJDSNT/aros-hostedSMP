@@ -43,8 +43,8 @@ Boots in this run, plus earlier ones on the same binaries in brackets.
 | F. D10 (guest-tap) | tap / eth | [3 + 3 PASS] | - |
 | G. AROSTCP smoke (guest-tcp) | tap, eth; SMP and UP | [4 PASS] | - |
 
-51 boots in this run (18 + 1 of the stopped runs, 32 of the complement)
-and 50 earlier on the same binaries.
+52 boots in this run (18 + 1 of the stopped runs, 33 of the complement)
+and 55 earlier on the same binaries (23 of them the upstream suite).
 
 Figures worth keeping:
 - **D4**: no wake-up late beyond 5 ms in 8 boots; worst 1.3 ms with the
