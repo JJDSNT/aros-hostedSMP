@@ -98,7 +98,8 @@ later milestone and gate, not only to the current one.
 
 ## Milestone 2 acceptance criteria
 
-Draft for owner approval, 2026-12-20. Configurations: SMP kernel with the
+Direction approved by the owner on 2026-12-20, with the complements below.
+Earlier wording kept for traceability; the complements take precedence. Configurations: SMP kernel with the
 full Linux mask, SMP kernel with a sparse two-CPU mask, SMP kernel in
 online mode with a one-CPU mask (UP fallback), SMP kernel in one-CPU mode
 and the ordinary UP kernel as control.
@@ -115,10 +116,37 @@ and the ordinary UP kernel as control.
 | Affinity | No transiently empty mask is acted on; migration wakeups are not lost; no syscall is issued while a scheduler spinlock is held. |
 | Hosted services | DOS file I/O on the host filesystem, the allocator and timer.device run from processes on each CPU without errors or misplacement. |
 | UP fallback | Online mode with fewer than two eligible host CPUs, or a secondary that does not come online, continues with one CPU and reports it. |
-| Repetition | 20 boots per SMP configuration without load and 20 under host CPU contention, plus 20 UP control boots: zero failures and zero timeouts. |
+| Repetition | At a formal close, at least 10 boots per configuration without load and 10 under host CPU contention (more for race and recovery tests), plus UP control boots: zero failures and zero timeouts. |
 
 Defects found in the inherited series are recorded separately from
 regressions introduced by new patches.
+
+Owner complements (2026-12-20):
+
+1. **Upstream SMP suite.** Run `developer/debug/test/smp` on hosted and
+   record each incompatibility, limitation and behavioural divergence.
+2. **Global timer.** Qualify rate, precision and stability, and show that
+   no timer event is duplicated or lost with two CPUs.
+3. **Blocking host calls (H4).** Show whether a blocking host operation
+   stops the other CPU, the scheduler or system responsiveness.
+4. **Hosted drivers.** Keep a coverage matrix of the hosted drivers and
+   services and mark those that need SMP-specific qualification.
+5. **D4 stays open** until every read and write path of a task's affinity
+   mask is shown to preserve the required invariants. Fences and
+   try-locks alone are not proof.
+6. **D5 timeout path** is qualified with a controlled fault injection,
+   preferably outside the production kernel.
+7. **Spinlock contention** must reach an effective, measured level of
+   contention; a low-contention run is not evidence.
+8. **Native SMP** validation of shared changes remains a pending
+   requirement. No compatibility is claimed without native build and
+   run evidence.
+
+Repetition: ten runs per configuration are the reference for a formal
+close, not a ceiling. Concurrency, race and fault-recovery tests get a
+load proportional to the identified risk. The 200-run matrix at 0049 is
+kept as evidence; the comprehensive matrix is reserved for formal gates,
+and development uses targeted tests.
 
 ## Consolidation gate C2 (between milestones 2 and 3)
 

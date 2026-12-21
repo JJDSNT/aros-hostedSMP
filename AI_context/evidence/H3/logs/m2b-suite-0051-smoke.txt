@@ -1,0 +1,11 @@
+# smp-suite 2026-12-20T23:41:45-03:00 mode=online cpus=0,1,2,3 timeout=150s layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0051
+b9d3618ac7dbf9c73cc39f31028aaf83521e98563290cacda501b0b84e6336fe  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+51817b0c87f420a4efa267dde6c65da4301620ad8bcdb5e5585c23cfca9582a7  /home/jaime/aros-build-hostedsmp-smp-claude/bin/linux-x86_64-smp/AROS/boot/linux-smp/kernel
+SMP-Preempt        ok      boot=0      11.4s /home/jaime/aros-hostedsmp-runs-claude/up.zhW5U4 
+SMP-Sched          ok      boot=0       9.7s /home/jaime/aros-hostedsmp-runs-claude/up.xtzfsc 
+SMP-SigRace        ok      boot=0      18.3s /home/jaime/aros-hostedsmp-runs-claude/up.hcgxSt 
+SMP-MultiWake      ok      boot=0      16.2s /home/jaime/aros-hostedsmp-runs-claude/up.0KcWbL 
+SMP-Timer          ok      boot=0      37.6s /home/jaime/aros-hostedsmp-runs-claude/up.WGDGeI args=30
+SMP-Stress         ok      boot=0      24.6s /home/jaime/aros-hostedsmp-runs-claude/up.ZfQbJd 
+SMP-SoftInt        ok      boot=0      26.7s /home/jaime/aros-hostedsmp-runs-claude/up.9KOE5y 
+SMP-Affinity       ok      boot=0       6.3s /home/jaime/aros-hostedsmp-runs-claude/up.XEZ6sW 

@@ -1,0 +1,14 @@
+h4: cpus=2 expected=2
+h4 plain on cpu 0: blocked 1000 ms | other cpu 1: max spin gap 0 ms (122150 iter), max Delay(1) 25 ms (66) | same cpu: max spin gap 20 ms | wrong_cpu=0
+PASS: plain host block on CPU 0 leaves CPU 1 running and timed
+h4 Disable() on cpu 0: blocked 1010 ms | other cpu 1: max spin gap 0 ms (132567 iter), max Delay(1) 1000 ms (21) | same cpu: max spin gap 1000 ms | wrong_cpu=0
+INFO: Disable() host block on CPU 0 leaves CPU 1 running and timed: no
+h4 HostLib_Lock() on cpu 0: blocked 1004 ms | other cpu 1: max spin gap 0 ms (123476 iter), max Delay(1) 25 ms (64) | same cpu: max spin gap 20 ms | wrong_cpu=0
+INFO: HostLib_Lock() host block on CPU 0 leaves CPU 1 running and timed: yes
+h4 plain on cpu 1: blocked 1000 ms | other cpu 0: max spin gap 0 ms (171974 iter), max Delay(1) 25 ms (72) | same cpu: max spin gap 80 ms | wrong_cpu=0
+PASS: plain host block on CPU 1 leaves CPU 0 running and timed
+h4 Disable() on cpu 1: blocked 1080 ms | other cpu 0: max spin gap 1 ms (174878 iter), max Delay(1) 25 ms (74) | same cpu: max spin gap 1000 ms | wrong_cpu=0
+INFO: Disable() host block on CPU 1 leaves CPU 0 running and timed: yes
+h4 HostLib_Lock() on cpu 1: blocked 1000 ms | other cpu 0: max spin gap 2 ms (196849 iter), max Delay(1) 25 ms (70) | same cpu: max spin gap 80 ms | wrong_cpu=0
+INFO: HostLib_Lock() host block on CPU 1 leaves CPU 0 running and timed: yes
+h4: failures=0

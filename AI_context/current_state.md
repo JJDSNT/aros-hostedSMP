@@ -213,3 +213,13 @@ research and development staging repository for Linux hosted SMP.
   `KrnScheduleCPU()` broke `Forbid()` and `Disable()` on the calling CPU.
   The new `experiments/guest-m2.c` suite and `run-matrix.sh` passed 200/200
   at patch 0049. Testing is now tiered (smoke, checkpoint, acceptance).
+- [M2 part B](evidence/H3/m2b-suite-timer-h4.md), checkpoints only:
+  the upstream SMP suite runs 21/23 on a full SMP guest layer (MMap is a
+  hosted limitation); the qualification guest was a hybrid (D7). Fixed
+  D6 (hosted timer.device without SMP locks, patch 0050) and D8 (CPU 1
+  slice on the thread CPU clock, no idle tick; patch 0051). guest-timer
+  and guest-hostblock (H4) pass on UP and SMP. D5 fault injection: late
+  secondary falls back to one CPU; a secondary that never answers still
+  hangs the process (open). D4 open; observation O1 open. Next: D5
+  claim/exit fix, spinlock contention, driver coverage matrix, formal
+  acceptance matrix, then gate C2. Native SMP not built or claimed.

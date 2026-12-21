@@ -484,6 +484,101 @@ static void check_self_migration_contract(BOOL disable)
                    : "a task leaving its CPU inside Forbid() moves only after Permit()");
 }
 
+/* ---- affinity rewrite against Signal() (D4) ----------------------------- */
+
+/*
+ * SetTaskAffinity() rewrites a mask in place (clear, then set). A Signal()
+ * that reads the mask in that window may route the wake-up to a CPU the
+ * task cannot use, which makes it ready without waking the CPU that can.
+ * W and X ping-pong on CPU 1 while CPU 0 rewrites W's mask to the same
+ * value; a ping-pong that stops after a rewrite is a stranded wake-up.
+ */
+enum { RACE_REWRITES = 3000, RACE_WINDOW = 4000000 };
+static unsigned int race_rounds, race_stop;
+static struct Task *race_w, *race_x;
+static ULONG race_sig_w, race_sig_x;
+
+static void race_w_task(unsigned int unused, unsigned int cpu)
+{
+    (void)unused;
+    BYTE bit = AllocSignal(-1);
+    race_sig_w = bit >= 0 ? 1UL << bit : 0;
+    while (!__atomic_load_n(&race_stop, __ATOMIC_ACQUIRE)) {
+        Wait(race_sig_w);
+        if (race_x)
+            Signal(race_x, race_sig_x);
+    }
+    worker_finish(cpu);
+}
+
+static void race_x_task(unsigned int unused, unsigned int cpu)
+{
+    (void)unused;
+    BYTE bit = AllocSignal(-1);
+    race_sig_x = bit >= 0 ? 1UL << bit : 0;
+    __atomic_store_n(&race_x, FindTask(NULL), __ATOMIC_RELEASE);
+    while (!__atomic_load_n(&race_stop, __ATOMIC_ACQUIRE)) {
+        Signal(race_w, race_sig_w);
+        Wait(race_sig_x);
+        __atomic_add_fetch(&race_rounds, 1, __ATOMIC_RELEASE);
+    }
+    worker_finish(cpu);
+}
+
+static void check_affinity_signal_race(void)
+{
+    if (cpus < 2) {
+        puts("SKIP: affinity rewrite against Signal() needs two CPUs");
+        return;
+    }
+    race_rounds = race_stop = 0;
+    race_x = NULL;
+    void *one = cpu_mask(1);
+    BOOL ok = one && start_worker("M2 race W", race_w_task, 1, 0, 0);
+    race_w = ok ? workers[0] : NULL;
+    for (unsigned int tick = 0; ok && !race_sig_w && tick < 100; tick++)
+        Delay(1);
+    ok = ok && race_sig_w && start_worker("M2 race X", race_x_task, 1, 0, 0);
+    for (unsigned int tick = 0; ok && !__atomic_load_n(&race_rounds, __ATOMIC_ACQUIRE) && tick < 100; tick++)
+        Delay(1);
+    ok = ok && __atomic_load_n(&race_rounds, __ATOMIC_ACQUIRE);
+
+    unsigned int stalls = 0, rewrites = 0, worst = 0;
+    for (unsigned int i = 0; ok && i < RACE_REWRITES; i++) {
+        unsigned int before = __atomic_load_n(&race_rounds, __ATOMIC_ACQUIRE);
+        if (!SetTaskAffinity(race_w, one)) {
+            ok = FALSE;
+            break;
+        }
+        rewrites++;
+        unsigned int spin = 0;
+        while (__atomic_load_n(&race_rounds, __ATOMIC_ACQUIRE) == before && spin < RACE_WINDOW) {
+            asm volatile("pause" ::: "memory");
+            spin++;
+        }
+        if (spin > worst)
+            worst = spin;
+        if (spin == RACE_WINDOW)
+            stalls++; /* the next rewrite wakes CPU 1 again */
+        spin_delay(i % 97 * 31);
+    }
+    __atomic_store_n(&race_stop, 1, __ATOMIC_RELEASE);
+    /* Release both from their waits; the masks no longer change. */
+    for (unsigned int tick = 0; tick < 20 && __atomic_load_n(&workers_done, __ATOMIC_ACQUIRE) < worker_count; tick++) {
+        if (race_w)
+            Signal(race_w, race_sig_w);
+        if (race_x)
+            Signal(race_x, race_sig_x);
+        Delay(1);
+    }
+    BOOL finished = reap_workers(200);
+    KrnFreeCPUMask(one);
+    printf("affinity/signal race: rewrites=%u rounds=%u stalls=%u worst_spin=%u\n",
+           rewrites, race_rounds, stalls, worst);
+    report(ok && finished && rewrites == RACE_REWRITES && !stalls,
+           "no wake-up stranded by an in-place affinity rewrite");
+}
+
 /* ---- hosted services from both CPUs ------------------------------------ */
 
 enum { DOS_WORKERS = 4, DOS_ROUNDS = 24, DOS_BYTES = 4096 };
@@ -616,6 +711,7 @@ int main(int argc, char **argv)
     else
         puts("SKIP: inversion relief by an idle CPU needs two CPUs");
     check_hosted_services();
+    check_affinity_signal_race();
 
     FreeSignal(bit);
     printf("m2: failures=%u\n", failures);

@@ -9,6 +9,10 @@ renderer=""
 scene=""
 smp=""
 m2=""
+smptest=""
+layer=""
+timer=""
+program=""
 while [[ $# -gt 0 ]]; do
     if [[ $1 == --m2 ]]; then
         m2=1
@@ -27,8 +31,12 @@ while [[ $# -gt 0 ]]; do
         --h2:queue|--h2:signal|--h2:runtime-signal|--h2:online-signal) h2=$2 ;;
         --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
         --scene:?*) scene=$(realpath -e -- "$2") ;;
+        --smp-test:?*) smptest=$2 ;;
+        --guest-layer:?*) layer=$(realpath -e -- "$2") ;;
+        --timer:normal|--timer:strict) timer=$2 ;;
+        --program:?*) program=$2 ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--m2] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal|online-signal] [--c-ray PATH --scene PATH]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--m2] [--smp-test "PATH [ARGS]"] [--guest-layer DIR] [--timer normal|strict] [--program "NAME [ARGS]"] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal|online-signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
@@ -72,11 +80,33 @@ printf 'h1=%s\n' "${h1:-off}" >> "$run/manifest"
 printf 'h2=%s\n' "${h2:-off}" >> "$run/manifest"
 printf 'exec_smp_one=%s\n' "${smp:-off}" >> "$run/manifest"
 printf 'm2=%s\n' "${m2:-off}" >> "$run/manifest"
+printf 'timer=%s\n' "${timer:-off}" >> "$run/manifest"
+printf 'program=%s\n' "${program:-off}" >> "$run/manifest"
+# Host-side fault injection (experiments/fault-online.c), never in production.
+if [[ -n ${AROS_HOSTEDSMP_PRELOAD:-} ]]; then
+    AROS_HOSTEDSMP_PRELOAD=$(realpath -e -- "$AROS_HOSTEDSMP_PRELOAD")
+    printf 'preload=%s fi_read=%s fi_delay_ms=%s\n' "$AROS_HOSTEDSMP_PRELOAD" "${AROS_FI_READ:-}" "${AROS_FI_DELAY_MS:-}" >> "$run/manifest"
+    export AROS_HOSTEDSMP_PRELOAD
+fi
+if [[ -n $program ]]; then
+    progsrc="$project/experiments/${program%% *}.c"
+    sha256sum "$progsrc" >> "$run/manifest"
+    "$pair/bin/x86_64-aros-gcc" -std=gnu11 -O2 -Wall -Wextra -Werror "$progsrc" -o "$run/program"
+fi
+printf 'smp_test=%s\n' "${smptest:-off}" >> "$run/manifest"
+if [[ -n $layer ]]; then
+    printf 'guest_layer=%s manifest_sha256=%s\n' "$layer" "$(sha256sum < "$layer/MANIFEST" | cut -d' ' -f1)" >> "$run/manifest"
+fi
+if [[ -n $smptest ]]; then
+    smpbin=$(realpath -e -- "${smptest%% *}")
+    sha256sum "$smpbin" >> "$run/manifest"
+    cp "$smpbin" "$run/smp-test"
+fi
 uname -srmo >> "$run/manifest"
 getconf GNU_LIBC_VERSION >> "$run/manifest"
 "$pair/bin/x86_64-aros-gcc" -dumpfullversion >> "$run/manifest"
 sha256sum "$pair/guest/boot/linux/"{AROSBootstrap,kernel} \
-    "$project/experiments/"{guest-up,guest-context,guest-m2}.c >> "$run/manifest"
+    "$project/experiments/"{guest-up,guest-context,guest-m2,guest-timer}.c >> "$run/manifest"
 if [[ -n $kernel ]]; then
     printf 'kernel_override=%s\n' "$kernel" >> "$run/manifest"
     sha256sum "$kernel" >> "$run/manifest"
@@ -95,11 +125,13 @@ fi
     "$project/experiments/guest-context.c" -o "$run/h3-context"
 "$pair/bin/x86_64-aros-gcc" -std=gnu11 -O2 -Wall -Wextra -Werror \
     "$project/experiments/guest-m2.c" -o "$run/m2"
+"$pair/bin/x86_64-aros-gcc" -std=gnu11 -O2 -Wall -Wextra -Werror \
+    "$project/experiments/guest-timer.c" -o "$run/timer"
 mkdir "$run/"{upper,work,guest}
 # Overlayfs creates a private work subdirectory with mode 000.
 trap 'chmod u+rwx "$run/work/work" 2>/dev/null || true' EXIT
 
-unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" "$m2" "$online" <<'NAMESPACE'
+unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" "$m2" "$online" "$smptest" "$layer" "$timer" "$program" <<'NAMESPACE'
 pair=$1
 run=$2
 kernel=$3
@@ -111,8 +143,12 @@ scene=$8
 smp=$9
 m2=${10}
 online=${11}
+smptest=${12}
+layer=${13}
+timer=${14}
+program=${15}
 mount -t overlay overlay \
-    -o "lowerdir=$pair/guest,upperdir=$run/upper,workdir=$run/work" "$run/guest"
+    -o "lowerdir=${layer:+$layer:}$pair/guest,upperdir=$run/upper,workdir=$run/work" "$run/guest"
 printf 'storage=overlayfs\n' >> "$run/manifest"
 cd "$run/guest"
 if [[ -n $kernel ]]; then
@@ -121,7 +157,7 @@ fi
 if [[ -n $bootstrap ]]; then
     cp "$bootstrap" boot/linux/AROSBootstrap
 fi
-cp "$run/"{h0-up,h3-context,m2} C/
+cp "$run/"{h0-up,h3-context,m2,timer} C/
 mkdir out
 if [[ -n $renderer ]]; then
     cp "$renderer" C/c-ray
@@ -171,6 +207,55 @@ If NOT WARN
 EndIf
 STARTUP
 fi
+if [[ -n $timer ]]; then
+    timer_cpus=1
+    if [[ -n $online ]]; then
+        timer_cpus=${AROS_HOSTEDSMP_M2_CPUS:-2}
+    fi
+    printf 'C:timer expect-cpus %s %s >SYS:out/timer.log\n' "$timer_cpus" "$([[ $timer == strict ]] && echo strict)" >> S/h0-up
+    cat >> S/h0-up <<'STARTUP'
+If NOT WARN
+    Echo >SYS:out/timer-status.log accepted
+EndIf
+STARTUP
+fi
+if [[ -n $program ]]; then
+    prog_cpus=1
+    if [[ -n $online ]]; then
+        prog_cpus=${AROS_HOSTEDSMP_M2_CPUS:-2}
+    fi
+    progargs=""
+    [[ $program == *" "* ]] && progargs=${program#* }
+    cp "$run/program" C/program
+    printf 'C:program expect-cpus %s %s >SYS:out/program.log\n' "$prog_cpus" "$progargs" >> S/h0-up
+    cat >> S/h0-up <<'STARTUP'
+If NOT WARN
+    Echo >SYS:out/program-status.log accepted
+EndIf
+STARTUP
+fi
+if [[ -n $smptest ]]; then
+    smpname=$(basename -- "${smptest%% *}")
+    smpargs=""
+    [[ $smptest == *" "* ]] && smpargs=${smptest#* }
+    cp "$run/smp-test" "C/$smpname"
+    printf 'C:%s %s >SYS:out/smp-test.log\n' "$smpname" "$smpargs" >> S/h0-up
+    cat >> S/h0-up <<'STARTUP'
+If FAIL
+    Echo >SYS:out/smp-test-status.log fail
+Else
+    If ERROR
+        Echo >SYS:out/smp-test-status.log error
+    Else
+        If WARN
+            Echo >SYS:out/smp-test-status.log warn
+        Else
+            Echo >SYS:out/smp-test-status.log ok
+        EndIf
+    EndIf
+EndIf
+STARTUP
+fi
 if [[ -n $renderer ]]; then
     cat >> S/h0-up <<'STARTUP'
 C:c-ray SYS:out/render-scene.json -j 1 -s 16 -d 128x128 -t 32x32 -c 0 -o SYS:out/render-one/sphere.png >SYS:out/render-one.log
@@ -187,7 +272,7 @@ cat >> S/h0-up <<'STARTUP'
 Shutdown
 STARTUP
 status=0
-AROS_HOSTED_H1="$h1" AROS_HOSTED_H2="$h2" timeout "$([[ -n $m2 ]] && echo 240s || echo 60s)" xvfb-run -a boot/linux/AROSBootstrap \
+AROS_HOSTED_H1="$h1" AROS_HOSTED_H2="$h2" timeout "${AROS_HOSTEDSMP_TIMEOUT:-$([[ -n $m2 || -n $smptest || -n $timer || -n $program ]] && echo 240s || echo 60s)}" xvfb-run -a ${AROS_HOSTEDSMP_PRELOAD:+env LD_PRELOAD=$AROS_HOSTEDSMP_PRELOAD} boot/linux/AROSBootstrap \
     > "$run/serial.log" 2>&1 || status=$?
 printf '%s\n' "$status" > "$run/exit-status"
 NAMESPACE
@@ -315,6 +400,26 @@ grep -Fx "count=$expected cpu=0 expected=$((expected + 1))" "$out/negative.log"
 grep -Fx rejected "$out/negative-status.log"
 grep -Fx 'Exec preemption, XMM15 and errno: worker A=1 worker B=1' "$out/context.log"
 grep -Fx accepted "$out/context-status.log"
+if [[ -n $smptest ]]; then
+    printf 'smp-test status: %s\n' "$(cat "$out/smp-test-status.log" 2>/dev/null || echo missing)"
+    grep -Fx ok "$out/smp-test-status.log"
+fi
+if [[ -n $program ]]; then
+    cat "$out/program.log"
+    grep -Eq '^[a-z0-9]+: failures=0$' "$out/program.log"
+    grep -Fx accepted "$out/program-status.log"
+    if grep -q '^FAIL' "$out/program.log"; then
+        exit 1
+    fi
+fi
+if [[ -n $timer ]]; then
+    cat "$out/timer.log"
+    grep -Fx 'timer: failures=0' "$out/timer.log"
+    grep -Fx accepted "$out/timer-status.log"
+    if grep -q '^FAIL' "$out/timer.log"; then
+        exit 1
+    fi
+fi
 if [[ -n $m2 ]]; then
     cat "$out/m2.log"
     grep -Fx 'm2: failures=0' "$out/m2.log"

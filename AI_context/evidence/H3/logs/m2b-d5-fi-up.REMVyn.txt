@@ -1,0 +1,17 @@
+[SMP] available host logical CPUs=8
+[SMP] secondary guest CPU 1 pinned to Linux CPU 1
+[SMP] CPU 1 thread timer expired its Exec quantum
+[SMP] overlap placement Linux CPUs 0 and 1; boot affinity restored
+[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context
+[SMP] CPU 0 and CPU 1 bootstrap tasks overlapped on distinct Linux CPUs
+[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal
+[SMP] kernel CPU queries tracked secondary admission and withdrawal
+[SMP] enabling guest interrupts kept host device signals blocked on CPU 1
+[SMP] online placement Linux CPUs 0 and 1
+[FI] holding read 3 for 300 ms
+[FI] released read 3
+[SMP] Exec scheduler active on two online CPUs
+[SMP] Exec context switch uses the boot CPU alternate stack
+[SMP] hosted idle has no current Exec task
+[SMP] secondary left the scheduler before shutdown
+preload=/home/jaime/aros-hostedsmp-runs-claude/fault-online.so fi_read=3 fi_delay_ms=300
