@@ -120,10 +120,21 @@ index 5a01a321b108c8d2ae306056acf4e192465a8155..b9135650ab8328f933886da3ae79c5cf
          KrnSpinUnLock(&PrivExecBase(SysBase)->TaskReadySpinLock);
  #endif
 diff --git a/rom/task/SetTaskAffinity.c b/rom/task/SetTaskAffinity.c
-index 6bd979aae26fed37ab143360eaf52797984fef4a..e45f81af381572bd06a8ee482496bd43c5b85927 100644
+index 6bd979aae26fed37ab143360eaf52797984fef4a..ed29c40b5fc263dfe379792e8426a06f077a54e6 100644
 --- a/rom/task/SetTaskAffinity.c
 +++ b/rom/task/SetTaskAffinity.c
-@@ -131,9 +131,9 @@
+@@ -122,7 +122,9 @@
+     }
+     else if (fresh)
+     {
+-        iet->iet_CpuAffinity = cur = fresh;
++        /* After its contents, for a reader that finds it by the pointer */
++        cur = fresh;
++        __atomic_store_n(&iet->iet_CpuAffinity, cur, __ATOMIC_RELEASE);
+         fresh = NULL;
+     }
+     else
+@@ -131,9 +133,9 @@
      /*
       * The mask was rewritten in place above and lock-free readers may have
       * seen it partly written. Publish it before reading the task's state:
@@ -136,7 +147,7 @@ index 6bd979aae26fed37ab143360eaf52797984fef4a..e45f81af381572bd06a8ee482496bd43
       */
      __atomic_thread_fence(__ATOMIC_SEQ_CST);
      {
-@@ -157,15 +157,17 @@
+@@ -157,15 +159,18 @@
          KrnFreeCPUMask(fresh);
  
      /*
@@ -150,8 +161,9 @@ index 6bd979aae26fed37ab143360eaf52797984fef4a..e45f81af381572bd06a8ee482496bd43
 +     * outside the mask concerns those the new mask allows, and its source
 +     * CPU, which has to switch it out. A task that was ready may since have
 +     * been started under the old mask, by any CPU that allowed, so all are
-+     * asked. A waiting task needs nothing: whoever makes it ready compares
-+     * its CPU with the new mask. KrnScheduleCPU() is an interrupt-style
++     * asked. A waiting task is asked for by nobody here: the CPU that makes
++     * it ready has to compare itself with the new mask, as
++     * exec_x86_resched.inc does. KrnScheduleCPU() is an interrupt-style
 +     * request, so a Forbid() or Disable() of the caller is honoured on its
 +     * own CPU.
       */
@@ -161,3 +173,13 @@ index 6bd979aae26fed37ab143360eaf52797984fef4a..e45f81af381572bd06a8ee482496bd43
      if (kickSource)
      {
          void *sourceMask = KrnAllocCPUMask();
+@@ -175,6 +180,9 @@
+             KrnScheduleCPU(sourceMask);
+             KrnFreeCPUMask(sourceMask);
+         }
++        else
++            /* The request must not be lost: ask every CPU */
++            KrnScheduleCPU((APTR)TASKAFFINITY_ANY);
+     }
+ 
+     return TRUE;

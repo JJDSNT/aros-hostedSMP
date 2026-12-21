@@ -161,6 +161,11 @@ Mandatory, approved by the owner before milestone 3 starts:
 4. Documentation of the production design and of the remaining limits.
 5. Functional and performance requalification against the milestone 2
    baseline (milestone 2 suite, C-Ray timing, UP control).
+6. Preparation of the upstream contributions as set out in
+   [upstream.md](upstream.md#preparing-the-submissions-owner-2026-12-21-done-in-gate-c2):
+   classify every shared-code change of the series (0001-0045 included) by
+   origin and kind, fold our own repairs, and propose coherent series to
+   the owner. No contact with upstream without the owner's approval.
 
 ## Review gates
 

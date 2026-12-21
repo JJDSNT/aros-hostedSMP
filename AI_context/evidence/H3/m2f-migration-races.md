@@ -28,8 +28,8 @@ Analysis, rejected alternative and argument:
 
 **Shared or hosted?** G1 is in shared code (`rom/exec/signal.c`,
 `rom/task/SetTaskAffinity.c`, the reschedule path) and by reading exists
-on every native SMP port, where a periodic tick on each CPU should bound
-it. Hosted makes it long, as an idle secondary looks again only once a
+on every native SMP port. On pc a heartbeat on each CPU should bound it; on
+the others that was not established. Hosted makes it long, as an idle secondary looks again only once a
 slice. G2 was ours: a check only hosted enables. Reproduced on hosted only.
 
 ## D11: a task could use another CPU's Exec state (patch 0059, hosted only)
@@ -63,6 +63,14 @@ not come back, but the exact interleaving was not traced.
 `logs/m2f-checkpoint-variant-A.txt` was taken with 0059 and the withdrawn
 D4 variant: 5/5 SMP, 5/5 UP, fallback, one CPU and 4/4 D5 cases pass; the
 upstream suite passes but for SMP-MMap (known: no MMU control on hosted).
-With the final 0060: the D4 and D11 tests and SMP-Affinity, SMP-SigRace,
-SMP-Sched pass (`m2f-suite-0060.txt`). **The full checkpoint has not been
-repeated on the final 0060.**
+With the final 0060 (`bc584b309f`, SMP kernel `93e2828e`): running; the
+result is added when it ends. 0060 is not qualified before that.
+
+## SMP-MMap: not a regression
+
+`KrnMapGlobal()` on hosted is still the generic stub
+(`rom/kernel/mapglobal.c`: `return 0`), and no commit of this series
+touches it or the test. The failure is the same, message for message, as
+in the two runs at 0049: phase 1 "returned failure", phase 2 0 maps and
+3200 errors per worker. The memory management is outside M2. Reporting
+INVALID on such ports remains an upstream suggestion for the test.

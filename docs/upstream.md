@@ -44,21 +44,32 @@ independent proposal; the owner approves before any contact with the
 AROS maintainers. Status values: *hosted-only*, *generic candidate*
 (needs native investigation), *proposed* (owner-approved for discussion).
 
-| Topic | Origin | Status |
-|---|---|---|
-| Running-task migration when the source CPU has no other ready task (`core_Schedule` keeps a task whose affinity excludes its CPU) | Static reading of the shared x86 scheduler; hosted fix in patch 0045 | generic candidate: native latency/liveness not yet investigated |
-| Lost migration wakeup: destination kicked before the source publishes the task on TaskReady | Patch 0045 | generic candidate: native CPUs have a periodic local timer, so native impact may be latency only |
-| In-place rewrite of a task's affinity mask can be observed empty by lock-free readers | Review of 0045 | generic candidate |
-| Hosted `KrnScheduleCPU()` switched the caller inside `Forbid()`/`Disable()` | Inherited hosted series (D1) | hosted-only: native x86 SMP uses a self-IPI and is correct; fixed in 0046 |
-| `SetTaskAffinity()`: reschedule only CPUs concerned, kick the source CPU, fence between mask rewrite and state read | 0047 | generic candidate: shared task.resource code; native not built or run here |
-| Scheduler port hooks `KRN_SCHED_LEAVE_EXCLUDED_CPU` / `KRN_SCHED_NOTIFY_MIGRATION()` | 0048 | generic candidate for native after investigating its migration latency |
-| UNIX-hosted `timer.device` never allocated its SMP list and clock locks | 0050 (D6) | hosted-only (`arch/all-unix/timer`); native PC timer already allocates them |
-| Hosted secondary slice on the thread CPU clock, no idle tick | 0051 (D8) | hosted-only |
-| Atomic claim and withdrawal of the hosted online start; bounded worker join; a released worker runs no kernel code | 0052, 0055 (D5) | hosted-only (bootstrap) |
-| unixio.hidd interrupt list protected only by `Disable()` against the SIGIO walk | 0053 + 0054 (D9; 0054 fixes 0053's deadlock: never hold a spinlock across a call that may wait for another CPU, such as `Signal()` with an exhausted IPI pool) | hosted-only module; the pattern (driver lists under `Disable()` shared with an interrupt on another CPU) is worth a review of native drivers, not investigated |
-| Upstream SMP tests: MMap and IRQ 0 tests could report INVALID on ports without `KrnMapGlobal()` or a PIT; SmallPT needs libatomic; `exec/tasktest2` does not build for SMP | Suite run (`AI_context/evidence/H3/m2-upstream-suite-matrix.md`) | test-suite notes for discussion |
-| `krnIPICallAlloc()` waits without bound for a free entry, also from interrupt context; any lock held across `Signal()` in a handler can deadlock against a CPU spinning for it inside `Disable()` | Found while fixing D9 (0054) | generic candidate: shared `rom/kernel` code; the pattern applies to native drivers; not investigated on native |
-| tap.device and eth keep lists under `Disable()` only (D10) | Static review | hosted drivers; open, owner decision; tap is under active upstream development |
+*Origin* says who made the defect: **upstream** (there before this
+series), **exposed** (upstream hosted code, correct on one CPU, wrong once
+hosted SMP runs it) or **ours**. *Kind*: **contract** fix, **platform**
+adaptation, **architecture** change, or **finding** (no patch). Details
+stay in the linked evidence; D numbers are in
+[ISSUE-0002](../AI_context/issues/ISSUE-0002.md). Unless a row says
+otherwise, runtime evidence is hosted x86_64 only.
+
+| Topic | Patches | Origin | Kind | Depends on | Evidence, open points |
+|---|---|---|---|---|---|
+| D4/G1, G3: a task woken or started while its affinity changes | 0060, with 0047 | upstream, found by reading; reproduced on hosted | contract | none by design; to be split from the hosted hooks | [analysis](../AI_context/research/d4-affinity-mask-paths.md); **finding only** for arm, aarch64, riscv |
+| D4/G2: exclusion request lost to a try-lock | 0045, 0048, 0060 | ours | fold into the hook patch | scheduler hooks | same |
+| Port hooks `KRN_SCHED_LEAVE_EXCLUDED_CPU`, `KRN_SCHED_NOTIFY_MIGRATION()` | 0048, 0060 | ours; whether native needs them is not investigated | platform | shared x86 scheduler | same |
+| D1: hosted `KrnScheduleCPU()` switched inside `Forbid()`/`Disable()` | 0046 | ours | fold | hosted series | native is correct |
+| D5: secondary start, withdrawal, fallback | 0049, 0052, 0055 | ours | platform | hosted bootstrap | [m2d](../AI_context/evidence/H3/m2d-owner-checks.md) |
+| D6: hosted `timer.device` had no SMP locks | 0050 | exposed | platform | none | native PC timer has them |
+| D8: secondary slice and idle tick | 0051 | ours | platform | hosted bootstrap | [global timer](../AI_context/research/global-timer-cpu0.md) |
+| D9: unixio interrupt list under `Disable()` only | 0053, 0054, 0058 (one change: 0054 and 0058 repair 0053) | exposed | platform | none | [m2d](../AI_context/evidence/H3/m2d-owner-checks.md), [m2f](../AI_context/evidence/H3/m2f-migration-races.md); native drivers with the pattern not reviewed |
+| D10: tap.device and eth.device lists | 0056, 0057 | exposed | platform (hosted drivers) | none | [m2e](../AI_context/evidence/H3/m2e-d10-network-drivers.md) |
+| D11: another CPU's Exec state used after a move | 0059 | ours | fold into the hosted CPU-state patches | hosted bootstrap | [m2f](../AI_context/evidence/H3/m2f-migration-races.md) |
+| `krnIPICallAlloc()` waits without bound; a lock held across `Signal()` can deadlock | none | upstream | finding | - | [m2d](../AI_context/evidence/H3/m2d-owner-checks.md); not investigated on native |
+| O2: Open/Close/Expunge vectors under a CPU-local `Forbid()` | none | upstream | finding | - | [m2e](../AI_context/evidence/H3/m2e-d10-network-drivers.md); static |
+| `SetTaskPri()` asks CPUs by an unlocked mask | none | upstream | finding | - | [analysis](../AI_context/research/d4-affinity-mask-paths.md); static |
+| SMP tests: MMap and IRQ 0 could report INVALID; SmallPT needs libatomic; `tasktest2` does not build for SMP | none | upstream | finding | - | [suite](../AI_context/evidence/H3/m2-upstream-suite-matrix.md) |
+
+Patches 0001-0045 that touch shared code are not classified yet (C2).
 
 ## Shared code: contract or architecture (owner's rule, 2026-12-21)
 
@@ -72,4 +83,39 @@ wiki page). Each patch that touches shared code states which it is:
   scaling.
 
 A solution that fits the existing design is preferred. 0060 is a contract
-fix; its first version changed a locking decision and was withdrawn.
+fix; its first version changed a locking decision and was rejected.
+
+## Preparing the submissions (owner, 2026-12-21; done in gate C2)
+
+Not started before M2 is accepted, and nothing goes to upstream (PR, issue
+or other contact) without the owner's approval.
+
+**Record per contribution.** The table above holds origin, kind and
+dependencies. The linked evidence must answer the rest: problem and
+consequence; code and architectures affected; why this solution;
+alternatives and why not; experiments, negative controls and limits. A gap
+is filled in the evidence document, not copied here.
+
+**Strength of evidence** is always named: *run* (port and configuration),
+*model* (protocol only), *compiled* or *syntax check*, *reading*. Only the
+first is experimental proof.
+
+**Our own defects are not presented as upstream fixes.** What this series
+broke and repaired is folded into the patch that introduced it; the history
+stays in this repository.
+
+**Series to evaluate** (preliminary, no fixed number of patches or PRs):
+general Exec SMP fixes; hosted SMP infrastructure; timing and scheduling;
+hosted driver concurrency; tests and qualification tools. The final split
+follows independence, dependencies and ease of review. General fixes should
+be reviewable, and useful, without hosted SMP.
+
+**Tone.** Collaborative: the maintainer may know constraints and history we
+have not found. Solutions are proposals, and questions beyond hosted may be
+offered as findings without an implementation.
+
+**D4** needs the fullest rationale. It is kept in one place,
+[d4-affinity-mask-paths.md](../AI_context/research/d4-affinity-mask-paths.md):
+the races, the protocol, the rejected `TaskReadySpinLock` variant, the RC11
+model with its controls and limits, and the state of each port. The hosted
+reproduction is in [m2f](../AI_context/evidence/H3/m2f-migration-races.md).

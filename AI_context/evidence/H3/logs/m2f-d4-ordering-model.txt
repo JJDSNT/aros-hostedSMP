@@ -1,0 +1,12 @@
+PASS: G1 ready (wake, unspin, new, switched out): 4 executions, 4 outcomes, bad unreachable
+PASS:   control: no fence when made ready: 6 executions, 6 outcomes, bad reachable
+PASS:   control: no fence in the writer: 6 executions, 6 outcomes, bad reachable
+PASS:   control: release/acquire instead of fences: 6 executions, 6 outcomes, bad reachable
+PASS: G1 switched out, then taken by a third CPU: 16 executions, 16 outcomes, bad unreachable
+PASS:   control: mask read before ready is written: 6 executions, 6 outcomes, bad reachable
+PASS: G3 started under the old mask: CPU known, asked, sees new: 27 executions, 27 outcomes, bad unreachable
+PASS:   control: TS_RUN written without release: 36 executions, 36 outcomes, bad reachable
+PASS: G2 a CPU that takes the request reads the new mask: 4 executions, 4 outcomes, bad unreachable
+PASS:   control: relaxed pending word, no fence: 6 executions, 6 outcomes, bad reachable
+PASS: first mask published by pointer: 5 executions, 5 outcomes, bad unreachable
+model: failures=0
