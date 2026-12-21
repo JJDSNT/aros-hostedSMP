@@ -1,4 +1,4 @@
-# AROS branch commit messages (base 4bdb4827f9 .. f2a63386b7)
+# AROS branch commit messages (base 4bdb4827f9 .. f2a63386b7, then gate C2 .. 2c3ff69fe6)
 
 Copied from the fork branch so that the rationale stays in this project. Oldest first.
 
@@ -584,4 +584,73 @@ native port; arm, aarch64 and riscv lack the check when a task is made
 ready. The one-CPU kernel is unchanged, bit for bit.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+
+# Gate C2 (f2a63386b7 .. 2c3ff69fe6, branch claude/hosted-smp-c2)
+
+## 3eb6a81663 linux-x86_64: build hosted SMP only into the SMP variant
+
+Author: Jaime Dias, 2026-12-21
+
+AROS_LINUX_HOSTED_IPI was set for every linux-x86_64 kernel and Exec build,
+so the ordinary uniprocessor kernel carried the hosted IPI port, the CPU
+slots and the affinity masks. Set it only when AROS_TARGET_SUFFIX is -smp.
+The ordinary build is again the upstream uniprocessor kernel; unifdef of
+the shared sources without the macro and without __AROSEXEC_SMP__ matches
+the upstream base, apart from behaviour-preserving refactors listed in the
+project's gate C2 report.
+
+With the macro now implying __AROSEXEC_SMP__, the ETask field kept for
+non-SMP hosted builds is dead and goes, and the comment on the ETask-owned
+mask says why EXECF_CPUAffinity does not decide who owns it.
+
+Kind: platform adaptation (build configuration).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+
+## 510dd05976 hosted: take the staged bring-up diagnostics out of the production path
+
+Author: Jaime Dias, 2026-12-21
+
+Hosted SMP came up through staged modes (AROS_HOSTED_H1/H2: park, queue,
+signal, runtime-signal, online-signal) and a battery of boot self-tests
+(IPI round trip, cancellation, spinlock exclusion, reschedule IPI, signal
+return, quantum expiry, exec slots, stack checks, dispatch probes) whose
+results the harness read from the serial log. They were the evidence of
+milestones 1-2; they are not part of the kernel.
+
+Bring-up now has one path: the kernel asks the bootstrap for the IPI
+signal and the directed wake (start_with_return), sets the CPU slots and
+the IPI call capacity, and starts CPU 1 when the host gives at least two
+eligible CPUs, falling back to one online CPU otherwise.
+AROS_HOSTED_SMP=0 keeps one CPU. Host interface versions 7-22 were the
+staged steps and are no longer accepted; HOSTINTERFACE_SMP_VERSION 23
+carries the trimmed struct HostedIPI. The shared scheduler drops the
+hosted probes and calls the x86 scheduler bodies directly; without
+AROS_LINUX_HOSTED_IPI it is the upstream file. The properties the
+self-tests checked are covered by guest tests, listed in the project's
+gate C2 report.
+
+Kind: platform adaptation (hosted bring-up); no shared contract change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+
+## 2c3ff69fe6 hosted: move the CPU mask and CPU number bodies to unix overrides
+
+Author: Jaime Dias, 2026-12-21
+
+The hosted SMP bodies of AllocCPUMask, ClearCPUMask, CPUInMask,
+FreeCPUMask, GetCPUMask, GetCPUCount and GetCPUNumber sat in rom/kernel
+under AROS_LINUX_HOSTED_IPI. Move them to arch/all-unix/kernel overrides,
+as arch/all-pc does for its own, and restore the generic rom/kernel files
+to upstream. No code change.
+
+Kind: platform adaptation (file placement).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
 

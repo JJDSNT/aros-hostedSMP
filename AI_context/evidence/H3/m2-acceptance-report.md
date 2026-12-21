@@ -85,5 +85,5 @@ Figures worth keeping:
 | `SetTaskPri()` reads the mask unlocked | a priority change can act a tick late | finding |
 | AROSTCP | works on SMP; its own concurrency safety is not qualified | for M3/M4 |
 | eth.device and veth checksums | TCP fails over a local veth unless offload is off (UP too) | upstream finding |
-| Diagnostics and `AROS_LINUX_HOSTED_IPI` conditionals in the production path | upstream reviewability | gate C2 |
+| Diagnostics and `AROS_LINUX_HOSTED_IPI` conditionals in the production path | upstream reviewability | gate C2: done, see `../C2/c2-report.md` |
 | AROS commits 0058-0060 and project commits since `93d981f` | not pushed | waiting for the owner |

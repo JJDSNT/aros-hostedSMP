@@ -1,0 +1,729 @@
+From 2c3ff69fe6e8d99fd177a7dbef2036db044e9a9d Mon Sep 17 00:00:00 2001
+From: Jaime Dias <jaimejosediasnt@gmail.com>
+Date: Mon, 21 Dec 2026 19:28:18 -0300
+Subject: [PATCH 63/63] hosted: move the CPU mask and CPU number bodies to unix
+ overrides
+
+The hosted SMP bodies of AllocCPUMask, ClearCPUMask, CPUInMask,
+FreeCPUMask, GetCPUMask, GetCPUCount and GetCPUNumber sat in rom/kernel
+under AROS_LINUX_HOSTED_IPI. Move them to arch/all-unix/kernel overrides,
+as arch/all-pc does for its own, and restore the generic rom/kernel files
+to upstream. No code change.
+
+Kind: platform adaptation (file placement).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+---
+ arch/all-unix/kernel/alloccpumask.c | 68 +++++++++++++++++++++++++
+ arch/all-unix/kernel/clearcpumask.c | 63 +++++++++++++++++++++++
+ arch/all-unix/kernel/cpuinmask.c    | 77 +++++++++++++++++++++++++++++
+ arch/all-unix/kernel/freecpumask.c  | 62 +++++++++++++++++++++++
+ arch/all-unix/kernel/getcpucount.c  | 58 ++++++++++++++++++++++
+ arch/all-unix/kernel/getcpumask.c   | 64 ++++++++++++++++++++++++
+ arch/all-unix/kernel/getcpunumber.c | 59 ++++++++++++++++++++++
+ arch/all-unix/kernel/mmakefile.src  |  1 +
+ rom/kernel/alloccpumask.c           | 11 +----
+ rom/kernel/clearcpumask.c           | 10 +---
+ rom/kernel/cpuinmask.c              | 18 +------
+ rom/kernel/freecpumask.c            |  9 ----
+ rom/kernel/getcpucount.c            |  5 --
+ rom/kernel/getcpumask.c             |  8 +--
+ rom/kernel/getcpunumber.c           |  5 --
+ 15 files changed, 456 insertions(+), 62 deletions(-)
+ create mode 100644 arch/all-unix/kernel/alloccpumask.c
+ create mode 100644 arch/all-unix/kernel/clearcpumask.c
+ create mode 100644 arch/all-unix/kernel/cpuinmask.c
+ create mode 100644 arch/all-unix/kernel/freecpumask.c
+ create mode 100644 arch/all-unix/kernel/getcpucount.c
+ create mode 100644 arch/all-unix/kernel/getcpumask.c
+ create mode 100644 arch/all-unix/kernel/getcpunumber.c
+
+diff --git a/arch/all-unix/kernel/alloccpumask.c b/arch/all-unix/kernel/alloccpumask.c
+new file mode 100644
+index 0000000000..7f35447877
+--- /dev/null
++++ b/arch/all-unix/kernel/alloccpumask.c
+@@ -0,0 +1,68 @@
++/*
++    Copyright (C) 2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#include <proto/exec.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH0(void *, KrnAllocCPUMask,
++
++/*  SYNOPSIS */
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 42, Kernel)
++
++/*  FUNCTION
++        Allocate a zero-initialized CPU affinity mask.
++
++    INPUTS
++
++    RESULT
++        Pointer to the allocated mask, or NULL if allocation fails (or the
++        platform has no CPU masks, as on uniprocessor builds).
++
++    NOTES
++        Masks are a fixed size for the lifetime of the boot, large enough
++        for every CPU the platform can number, so a mask stays valid as
++        CPUs come online.
++        A NULL mask is not valid: no CPU is ever selected by it. The
++        TASKAFFINITY_ANY and TASKAFFINITY_ALL_BUT_SELF values are sentinels
++        rather than mask storage.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnFreeCPUMask(), KrnGetCPUNumber(), KrnClearCPUMask(),
++        KrnGetCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG cpus = core_HostedAffinityCapacity();
++    if (cpus)
++        return AllocMem((IPTR)krnCPUMaskWords(cpus) * sizeof(ULONG),
++                        MEMF_PUBLIC | MEMF_CLEAR);
++#endif
++    return NULL;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/clearcpumask.c b/arch/all-unix/kernel/clearcpumask.c
+new file mode 100644
+index 0000000000..c73bfc58ab
+--- /dev/null
++++ b/arch/all-unix/kernel/clearcpumask.c
+@@ -0,0 +1,63 @@
++/*
++    Copyright (C) 2017-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH1(void, KrnClearCPUMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 44, Kernel)
++
++/*  FUNCTION
++        Clear all CPU selections in an affinity mask.
++
++    INPUTS
++        mask - CPU affinity mask allocated by KrnAllocCPUMask().
++
++    RESULT
++        None.
++
++    NOTES
++        NULL and the TASKAFFINITY_* sentinels are ignored.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnGetCPUNumber(), KrnAllocCPUMask(), KrnFreeCPUMask(),
++        KrnGetCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG words = krnCPUMaskWords(core_HostedAffinityCapacity());
++    if (krnCPUMaskIsStorage(mask))
++        for (ULONG i = 0; i < words; i++)
++            ((ULONG *)mask)[i] = 0;
++#endif
++    return;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/cpuinmask.c b/arch/all-unix/kernel/cpuinmask.c
+new file mode 100644
+index 0000000000..a9ada3b18d
+--- /dev/null
++++ b/arch/all-unix/kernel/cpuinmask.c
+@@ -0,0 +1,77 @@
++/*
++    Copyright (C) 2017-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#include <kernel_ipiport.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH2(BOOL, KrnCPUInMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(uint32_t, id, D0),
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 46, Kernel)
++
++/*  FUNCTION
++        Determine whether a CPU is selected in an affinity mask.
++
++    INPUTS
++        id   - CPU number to test.
++        mask - CPU affinity mask allocated by KrnAllocCPUMask().
++
++    RESULT
++        TRUE if the CPU is selected; FALSE otherwise. TRUE for any CPU
++        with TASKAFFINITY_ANY, and for any CPU but the caller's with
++        TASKAFFINITY_ALL_BUT_SELF.
++
++    NOTES
++        A NULL mask is not valid and selects no CPU, so FALSE is returned
++        for it on SMP platforms. This generic uniprocessor version, where
++        KrnAllocCPUMask() returns NULL and affinity is never in force,
++        returns TRUE.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnGetCPUNumber(), KrnAllocCPUMask(), KrnClearCPUMask(), KrnGetCPUMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG cpus = core_HostedAffinityCapacity();
++    if (cpus)
++    {
++        if (id >= cpus || !mask)
++            return FALSE;
++        if ((IPTR)mask == TASKAFFINITY_ANY)
++            return TRUE;
++        if ((IPTR)mask == TASKAFFINITY_ALL_BUT_SELF)
++            return id != krnIPIPortThisCPU();
++        return krnCPUMaskTestBit(mask, id);
++    }
++#endif
++    return TRUE;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/freecpumask.c b/arch/all-unix/kernel/freecpumask.c
+new file mode 100644
+index 0000000000..5597997a3a
+--- /dev/null
++++ b/arch/all-unix/kernel/freecpumask.c
+@@ -0,0 +1,62 @@
++/*
++    Copyright (C) 2017-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#include <proto/exec.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH1(void, KrnFreeCPUMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 43, Kernel)
++
++/*  FUNCTION
++        Release storage used by a CPU affinity mask.
++
++    INPUTS
++        mask - CPU affinity mask returned by KrnAllocCPUMask().
++
++    RESULT
++        NULL.
++
++    NOTES
++        NULL and the TASKAFFINITY_* sentinels are ignored.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnAllocCPUMask(), KrnGetCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG cpus = core_HostedAffinityCapacity();
++    if (cpus && krnCPUMaskIsStorage(mask))
++        FreeMem(mask, (IPTR)krnCPUMaskWords(cpus) * sizeof(ULONG));
++#endif
++    return;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/getcpucount.c b/arch/all-unix/kernel/getcpucount.c
+new file mode 100644
+index 0000000000..340e86dca5
+--- /dev/null
++++ b/arch/all-unix/kernel/getcpucount.c
+@@ -0,0 +1,58 @@
++/*
++    Copyright (C) 1995-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH0(unsigned int, KrnGetCPUCount,
++
++/*  SYNOPSIS */
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 40, Kernel)
++
++/*  FUNCTION
++        Return the number of processors running AROS
++
++    INPUTS
++        None
++
++    RESULT
++        Number of running CPUs in this system, at least 1. It grows while
++        secondary CPUs are brought up, then stays fixed; CPUs the
++        hardware describes but that are not running are not counted.
++
++    NOTES
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++    /* The implementation of this function is architecture-specific */
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    extern ULONG core_HostedOnlineCPUCount(void);
++    return core_HostedOnlineCPUCount();
++#else
++    return 1;
++#endif
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/getcpumask.c b/arch/all-unix/kernel/getcpumask.c
+new file mode 100644
+index 0000000000..f8b51d6f16
+--- /dev/null
++++ b/arch/all-unix/kernel/getcpumask.c
+@@ -0,0 +1,64 @@
++/*
++    Copyright (C) 2015-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH2(void, KrnGetCPUMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(uint32_t, id, D0),
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 45, Kernel)
++
++/*  FUNCTION
++        Add a CPU to an affinity mask.
++
++    INPUTS
++        id   - CPU number to select.
++        mask - CPU affinity mask allocated by KrnAllocCPUMask().
++
++    RESULT
++        None.
++
++    NOTES
++        The CPU is added to whatever the mask already selects, so a set
++        of CPUs is built with repeated calls. NULL, the TASKAFFINITY_*
++        sentinels and out-of-range CPU numbers are ignored.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnGetCPUNumber(), KrnAllocCPUMask(), KrnClearCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (id < core_HostedAffinityCapacity() && krnCPUMaskIsStorage(mask))
++        krnCPUMaskSetBit(mask, id);
++#endif
++    return;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/getcpunumber.c b/arch/all-unix/kernel/getcpunumber.c
+new file mode 100644
+index 0000000000..0ee4910e63
+--- /dev/null
++++ b/arch/all-unix/kernel/getcpunumber.c
+@@ -0,0 +1,59 @@
++/*
++    Copyright (C) 1995-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH0(uint32_t, KrnGetCPUNumber,
++
++/*  SYNOPSIS */
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 41, Kernel)
++
++/*  FUNCTION
++        Return number of the caller CPU
++
++    INPUTS
++        None
++
++    RESULT
++        Number of the CPU on which the function is called: a logical
++        number from 0 to KrnGetCPUCount() - 1, the boot CPU being 0. CPU
++        masks and KrnGetCPUAttr() are indexed by it; the hardware id
++        behind it is KrnGetCPUAttr(KATTR_CPUHardwareID, n).
++
++    NOTES
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++    /* The actual implementation is entirely architecture-specific */
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    extern ULONG core_HostedOnlineCPUNumber(void);
++    return core_HostedOnlineCPUNumber();
++#else
++    return 0;
++#endif
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/mmakefile.src b/arch/all-unix/kernel/mmakefile.src
+index 3dafb2c6b0..0c7dae84df 100644
+--- a/arch/all-unix/kernel/mmakefile.src
++++ b/arch/all-unix/kernel/mmakefile.src
+@@ -45,6 +45,7 @@ ifneq ($(AROS_TARGET_VARIANT),)
+ endif
+ 
+ FUNCS := cause cli issuper kernel_debug maygetchar sti setprotection schedulecpu \
++	 alloccpumask clearcpumask cpuinmask freecpumask getcpumask getcpucount getcpunumber \
+ 	 obtaininput releaseinput getpagesize allockernelbase \
+ 	 allocpages freepages
+ FILES := kernel_startup kernel kernel_cpu kernel_intr cpu_$(CPU)
+diff --git a/rom/kernel/alloccpumask.c b/rom/kernel/alloccpumask.c
+index 7f35447877..139cc373fe 100644
+--- a/rom/kernel/alloccpumask.c
++++ b/rom/kernel/alloccpumask.c
+@@ -8,10 +8,6 @@
+ #include <aros/libcall.h>
+ 
+ #include <kernel_base.h>
+-#ifdef AROS_LINUX_HOSTED_IPI
+-#include <kernel_cpumask.h>
+-#include <proto/exec.h>
+-#endif
+ 
+ /*****************************************************************************
+ 
+@@ -56,12 +52,7 @@
+ {
+     AROS_LIBFUNC_INIT
+ 
+-#ifdef AROS_LINUX_HOSTED_IPI
+-    ULONG cpus = core_HostedAffinityCapacity();
+-    if (cpus)
+-        return AllocMem((IPTR)krnCPUMaskWords(cpus) * sizeof(ULONG),
+-                        MEMF_PUBLIC | MEMF_CLEAR);
+-#endif
++    /* The actual implementation is entirely architecture-specific */
+     return NULL;
+ 
+     AROS_LIBFUNC_EXIT
+diff --git a/rom/kernel/clearcpumask.c b/rom/kernel/clearcpumask.c
+index c73bfc58ab..161b45f97b 100644
+--- a/rom/kernel/clearcpumask.c
++++ b/rom/kernel/clearcpumask.c
+@@ -8,9 +8,6 @@
+ #include <aros/libcall.h>
+ 
+ #include <kernel_base.h>
+-#ifdef AROS_LINUX_HOSTED_IPI
+-#include <kernel_cpumask.h>
+-#endif
+ 
+ /*****************************************************************************
+ 
+@@ -51,12 +48,7 @@
+ {
+     AROS_LIBFUNC_INIT
+ 
+-#ifdef AROS_LINUX_HOSTED_IPI
+-    ULONG words = krnCPUMaskWords(core_HostedAffinityCapacity());
+-    if (krnCPUMaskIsStorage(mask))
+-        for (ULONG i = 0; i < words; i++)
+-            ((ULONG *)mask)[i] = 0;
+-#endif
++    /* The actual implementation is entirely architecture-specific */
+     return;
+ 
+     AROS_LIBFUNC_EXIT
+diff --git a/rom/kernel/cpuinmask.c b/rom/kernel/cpuinmask.c
+index a9ada3b18d..47deee6f1b 100644
+--- a/rom/kernel/cpuinmask.c
++++ b/rom/kernel/cpuinmask.c
+@@ -8,10 +8,6 @@
+ #include <aros/libcall.h>
+ 
+ #include <kernel_base.h>
+-#ifdef AROS_LINUX_HOSTED_IPI
+-#include <kernel_cpumask.h>
+-#include <kernel_ipiport.h>
+-#endif
+ 
+ /*****************************************************************************
+ 
+@@ -58,19 +54,7 @@
+ {
+     AROS_LIBFUNC_INIT
+ 
+-#ifdef AROS_LINUX_HOSTED_IPI
+-    ULONG cpus = core_HostedAffinityCapacity();
+-    if (cpus)
+-    {
+-        if (id >= cpus || !mask)
+-            return FALSE;
+-        if ((IPTR)mask == TASKAFFINITY_ANY)
+-            return TRUE;
+-        if ((IPTR)mask == TASKAFFINITY_ALL_BUT_SELF)
+-            return id != krnIPIPortThisCPU();
+-        return krnCPUMaskTestBit(mask, id);
+-    }
+-#endif
++    /* The actual implementation is entirely architecture-specific */
+     return TRUE;
+ 
+     AROS_LIBFUNC_EXIT
+diff --git a/rom/kernel/freecpumask.c b/rom/kernel/freecpumask.c
+index 5597997a3a..1f0425c897 100644
+--- a/rom/kernel/freecpumask.c
++++ b/rom/kernel/freecpumask.c
+@@ -8,10 +8,6 @@
+ #include <aros/libcall.h>
+ 
+ #include <kernel_base.h>
+-#ifdef AROS_LINUX_HOSTED_IPI
+-#include <kernel_cpumask.h>
+-#include <proto/exec.h>
+-#endif
+ 
+ /*****************************************************************************
+ 
+@@ -51,11 +47,6 @@
+ {
+     AROS_LIBFUNC_INIT
+ 
+-#ifdef AROS_LINUX_HOSTED_IPI
+-    ULONG cpus = core_HostedAffinityCapacity();
+-    if (cpus && krnCPUMaskIsStorage(mask))
+-        FreeMem(mask, (IPTR)krnCPUMaskWords(cpus) * sizeof(ULONG));
+-#endif
+     return;
+ 
+     AROS_LIBFUNC_EXIT
+diff --git a/rom/kernel/getcpucount.c b/rom/kernel/getcpucount.c
+index 340e86dca5..b41647e71c 100644
+--- a/rom/kernel/getcpucount.c
++++ b/rom/kernel/getcpucount.c
+@@ -47,12 +47,7 @@
+     AROS_LIBFUNC_INIT
+ 
+     /* The implementation of this function is architecture-specific */
+-#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
+-    extern ULONG core_HostedOnlineCPUCount(void);
+-    return core_HostedOnlineCPUCount();
+-#else
+     return 1;
+-#endif
+ 
+     AROS_LIBFUNC_EXIT
+ }
+diff --git a/rom/kernel/getcpumask.c b/rom/kernel/getcpumask.c
+index f8b51d6f16..c81c6a97b7 100644
+--- a/rom/kernel/getcpumask.c
++++ b/rom/kernel/getcpumask.c
+@@ -8,9 +8,6 @@
+ #include <aros/libcall.h>
+ 
+ #include <kernel_base.h>
+-#ifdef AROS_LINUX_HOSTED_IPI
+-#include <kernel_cpumask.h>
+-#endif
+ 
+ /*****************************************************************************
+ 
+@@ -54,10 +51,7 @@
+ {
+     AROS_LIBFUNC_INIT
+ 
+-#ifdef AROS_LINUX_HOSTED_IPI
+-    if (id < core_HostedAffinityCapacity() && krnCPUMaskIsStorage(mask))
+-        krnCPUMaskSetBit(mask, id);
+-#endif
++    /* The actual implementation is entirely architecture-specific */
+     return;
+ 
+     AROS_LIBFUNC_EXIT
+diff --git a/rom/kernel/getcpunumber.c b/rom/kernel/getcpunumber.c
+index 0ee4910e63..9f2650db9f 100644
+--- a/rom/kernel/getcpunumber.c
++++ b/rom/kernel/getcpunumber.c
+@@ -48,12 +48,7 @@
+     AROS_LIBFUNC_INIT
+ 
+     /* The actual implementation is entirely architecture-specific */
+-#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
+-    extern ULONG core_HostedOnlineCPUNumber(void);
+-    return core_HostedOnlineCPUNumber();
+-#else
+     return 0;
+-#endif
+ 
+     AROS_LIBFUNC_EXIT
+ }
+-- 
+2.43.0
+

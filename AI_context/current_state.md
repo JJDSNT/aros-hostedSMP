@@ -264,3 +264,15 @@ research and development staging repository for Linux hosted SMP.
   digest in `patches/aros/README.md` (the project alone rebuilds the AROS
   side: `experiments/verify-aros-series.sh`). C2 (lean) approved and
   started; no upstream contact.
+- **Gate C2 done (2026-12-21)**, awaiting the owner's review:
+  [report](evidence/C2/c2-report.md).
+  - The ordinary build no longer compiles the hosted SMP code.
+  - Bring-up has one production path, with no self-tests or staged modes.
+  - The CPU-mask bodies are in unix overrides.
+  - The design is in docs/hosted-smp-design.md.
+  - AROS branch `claude/hosted-smp-c2` `2c3ff69fe6`; patches 0061-0063,
+    with the digest in patches/aros/README.md.
+  - Requalification: 46 boots on frozen artifacts (bootstrap 52660535,
+    SMP kernel 813e7de4, UP kernel 37a5e11f), all PASS, except SMP-MMap
+    (known limit).
+  - M3 not started. Nothing pushed since the M2 push.

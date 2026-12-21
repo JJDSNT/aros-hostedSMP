@@ -1,5 +1,7 @@
 # Candidate architecture
 
+The design as built after gate C2 is in [hosted-smp-design.md](hosted-smp-design.md).
+
 Status: research, not adopted ABI. Target Linux hosted x86_64 first. The
 native SMP model, not a private alternative Exec, is the semantic authority.
 

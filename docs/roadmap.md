@@ -173,6 +173,12 @@ after milestone 4; the technical rationale is kept current meanwhile.
 5. Functional and performance requalification against the milestone 2
    baseline (milestone 2 suite, C-Ray timing, UP control).
 
+Done 2026-12-21 ([report](../AI_context/evidence/C2/c2-report.md), patches
+0061-0063): items 1, 2 (the macro only in the SMP variant; CPU-mask bodies
+moved to unix overrides), 4 ([hosted-smp-design.md](hosted-smp-design.md))
+and 5 (incremental, 46 boots; no C-Ray baseline exists before M4). Item 3
+was deferred by plan: no repair of ours blocks milestone 3.
+
 Moved to after milestone 4: the architectural review of the whole series
 for upstream, the classification of 0001-0045, and the organisation of the
 contributions ([upstream.md](upstream.md#preparing-the-submissions-after-milestone-4)).

@@ -6,14 +6,14 @@ base below and these patches, the tree is rebuilt without any fork.
 - **Upstream base**: `aros-development-team/AROS` commit
   `4bdb4827f9d4103be334f62381a2b6b618a5a711`
   ("m68kemu: Recognise a new process at the first task's address (#2779)").
-- **Series**: `0001`-`0060`, applied in name order with `git apply`. Most
+- **Series**: `0001`-`0063`, applied in name order with `git apply`. Most
   files are plain diffs; their rationale is in the commit text of the
   branch below and, durably, in `AI_context/` (each patch number is cited
   there). `drafts/` holds unapplied drafts.
 - **Check**: `experiments/verify-aros-series.sh AROS_GIT_DIR` applies the
   series to the base in a scratch directory and compares the cumulative
-  diff with the recorded digest. It needs only a clone that has the base
-  commit.
+  diff with the recorded digest (`c2`, the default, or `m2` for
+  `0001`-`0060`). It needs only a clone that has the base commit.
 
 ## Milestone 2 qualified baseline (owner approval 2026-12-21)
 
@@ -24,6 +24,16 @@ base below and these patches, the tree is rebuilt without any fork.
 | Resulting tree | the same as the fork branch `claude/hosted-smp-m2` at `f2a63386b7` (tag `hostedsmp-m2` in JJDSNT/AROS), git tree `548d86820cac15cb22aa715c90adbffcdb3abf8e` |
 | Binaries | bootstrap `2f79f206017d5dac`, SMP kernel `93e2828e44e3e260`, UP kernel `168dfe4b09c7720d`; full digests in `AI_context/evidence/H3/logs/m2-acceptance-final/artifacts-SHA256SUMS`, guest layer in `layer-MANIFEST` there |
 | Acceptance | `AI_context/evidence/H3/m2-acceptance-report.md` |
+
+## Gate C2 (consolidation before milestone 3)
+
+| Item | Reference |
+|---|---|
+| Patches | `0061`-`0063` on top of the M2 baseline |
+| Cumulative diff from the base | sha256 `13baa244dd85e90ee11e8d6e3fd52d89f0d6cf71c37e2e89b1f25c6f296f3a5c` (69 files) |
+| Resulting tree | fork branch `claude/hosted-smp-c2` at `2c3ff69fe6`, git tree `0d48123c8249e67a63738318cd2d226d292d7df9` |
+| Binaries | bootstrap `526605353026ca34`, SMP kernel `813e7de41c427879`, UP kernel `37a5e11fa67cb97b`; full digests in `AI_context/evidence/C2/logs/c2-requalification/artifacts-SHA256SUMS` |
+| Report | `AI_context/evidence/C2/c2-report.md` |
 
 The fork branch is a convenience copy; this directory is authoritative.
 
