@@ -1,0 +1,54 @@
+[New LWP 1191788]
+[New LWP 1191787]
+[New LWP 1191786]
+
+warning: "target:/proc/1191785/exe": could not open as an executable file: Input/output error.
+
+warning: `target:/proc/1191785/exe': can't open to read symbols: Input/output error.
+
+warning: Could not load vsyscall page because no executable was specified
+0x0000000040da49a4 in ?? ()
+0x40da49a0:	0x41	0x8b	0x04	0x24	0xeb	0x1e	0x66	0x2e
+0x40da49a8:	0x0f	0x1f	0x84	0x00	0x00	0x00	0x00	0x00
+0x40da49b0:	0x8d	0x50	0x01	0xf0	0x41	0x0f	0xb1	0x14
+   0x40da4980:	sub    $0x18,%rsp
+   0x40da4984:	call   *%rax
+   0x40da4986:	cmp    $0x1,%eax
+   0x40da4989:	jbe    0x40da4a5b
+   0x40da498f:	cmp    $0x1,%r13d
+   0x40da4993:	je     0x40da4a6d
+   0x40da4999:	nopl   0x0(%rax)
+   0x40da49a0:	mov    (%r12),%eax
+=> 0x40da49a4:	jmp    0x40da49c4
+   0x40da49a6:	cs nopw 0x0(%rax,%rax,1)
+   0x40da49b0:	lea    0x1(%rax),%edx
+   0x40da49b3:	lock cmpxchg %edx,(%r12)
+   0x40da49b9:	sete   %dl
+   0x40da49bc:	test   %dl,%dl
+   0x40da49be:	jne    0x40da4a5b
+   0x40da49c4:	test   $0x88000000,%eax
+   0x40da49c9:	je     0x40da49b0
+   0x40da49cb:	pause
+   0x40da49cd:	test   %rbx,%rbx
+   0x40da49d0:	je     0x40da49a0
+   0x40da49d2:	xor    %edx,%edx
+   0x40da49d4:	mov    %r12,%rsi
+   0x40da49d7:	mov    %rbx,%rdi
+   0x40da49da:	call   *0x10(%rbx)
+   0x40da49dd:	jmp    0x40da49a0
+   0x40da49df:	test   %r15,%r15
+   0x40da49e2:	setne  -0x31(%rbp)
+   0x40da49e6:	xor    %r14d,%r14d
+   0x40da49e9:	mov    0x8(%r12),%r9
+   0x40da49ee:	pause
+   0x40da49f0:	test   %rbx,%rbx
+   0x40da49f3:	je     0x40da4a08
+   0x40da49f5:	mov    %r9,-0x40(%rbp)
+   0x40da49f9:	xor    %edx,%edx
+   0x40da49fb:	mov    %r12,%rsi
+   0x40da49fe:	mov    %rbx,%rdi
+   0x40da4a01:	call   *0x10(%rbx)
+   0x40da4a04:	mov    -0x40(%rbp),%r9
+   0x40da4a08:	test   %r9,%r9
+   0x40da4a0b:	je     0x40da4a22
+[Inferior 1 (process 1191785) detached]

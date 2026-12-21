@@ -1,0 +1,110 @@
+diff --git a/arch/all-linux/kernel/kernel_ipiport.h b/arch/all-linux/kernel/kernel_ipiport.h
+index 363985f258..63e236b3d3 100644
+--- a/arch/all-linux/kernel/kernel_ipiport.h
++++ b/arch/all-linux/kernel/kernel_ipiport.h
+@@ -8,6 +8,7 @@
+ #define KRN_IPICALL
+ #define KRN_IPICALL_DYNAMIC
+ #define KRN_IPICALL_ADMISSION
++#define KRN_IPICALL_STATS
+ #define KRN_IPIF_CALL 1U
+ #define KRN_IPIF_RESCHED 2U
+ 
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index f8f0be5d20..28b372cb82 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -278,9 +278,16 @@ static void hosted_leave_exec_slot(void)
+     SysBase->SysFlags = (SysBase->SysFlags & SFF_SoftInt) | HOSTED_EXEC_SLOT(SysFlags);
+ }
+ 
++#ifdef KRN_IPICALL_STATS
++void krnIPICallStats(void);
++#endif
++
+ static void hosted_stop_local_cpu(void)
+ {
+     struct KernelBase *KernelBase = getKernelBase();
++#ifdef KRN_IPICALL_STATS
++    krnIPICallStats();
++#endif
+     UKB(KernelBase)->SupervisorCount = *core_LocalSupervisor();
+     /* The bootstrap has every signal blocked here */
+     if (__atomic_load_n(&hosted_exec_slots, __ATOMIC_ACQUIRE))
+diff --git a/rom/kernel/kernel_ipicall.c b/rom/kernel/kernel_ipicall.c
+index eb2001493e..d91434ed1b 100644
+--- a/rom/kernel/kernel_ipicall.c
++++ b/rom/kernel/kernel_ipicall.c
+@@ -59,6 +59,11 @@ struct KrnIPICPU
+     struct KrnIPICall  *kcp_Returned;   /* its own entries coming back; the same        */
+     struct KrnIPICall  *kcp_Free;       /* its own free entries; this CPU only, interrupts off */
+     BOOL                kcp_Draining;   /* this CPU only                                */
++#ifdef KRN_IPICALL_STATS
++    ULONG               kcp_InUse;      /* own entries out: any CPU returns them        */
++    ULONG               kcp_MaxInUse;   /* the most at one time; this CPU only          */
++    ULONG               kcp_Waits;      /* allocations that found the pool empty        */
++#endif
+     struct KrnIPICall   kcp_Pool[KRN_IPICALL_POOL];
+ };
+ 
+@@ -230,6 +235,9 @@ ULONG krnIPIAck(ULONG bits)
+ /* A returned slot holds admission through queue publication and wakeup. */
+ static struct KrnIPICall *krnIPICallAlloc(ULONG target)
+ {
++#ifdef KRN_IPICALL_STATS
++    BOOL waited = FALSE;
++#endif
+     for (;;)
+     {
+         ULONG flags = krnIPIPortIntrDisable();
+@@ -250,6 +258,19 @@ static struct KrnIPICall *krnIPICallAlloc(ULONG target)
+             kcp->kcp_Free = call->kic_Next;
+         else
+             krnIPIPortReleaseTarget(target);
++#ifdef KRN_IPICALL_STATS
++        if (call)
++        {
++            ULONG n = __atomic_add_fetch(&kcp->kcp_InUse, 1, __ATOMIC_RELAXED);
++            if (n > kcp->kcp_MaxInUse)
++                kcp->kcp_MaxInUse = n;
++        }
++        else if (!waited)
++        {
++            waited = TRUE;
++            kcp->kcp_Waits++;
++        }
++#endif
+ 
+         krnIPIPortIntrRestore(flags);
+ 
+@@ -345,6 +366,9 @@ static inline void krnIPICallRelease(struct KrnIPICPU *me, ULONG mycpu, struct K
+ 
+     /* A cancel that waited for this call goes on from here */
+     __atomic_store_n(&call->kic_State, KIC_NEXTUSE(state), __ATOMIC_RELEASE);
++#ifdef KRN_IPICALL_STATS
++    __atomic_sub_fetch(&krnIPIData(call->kic_Owner)->kcp_InUse, 1, __ATOMIC_RELAXED);
++#endif
+ 
+     if (call->kic_Owner == mycpu)
+     {
+@@ -500,3 +524,20 @@ void krnIPICallCancel(APTR hookEntry, IPTR arg1)
+ }
+ 
+ #endif /* KRN_IPICALL */
++
++#ifdef KRN_IPICALL_STATS
++/* Measurement builds only: the pool use per sending CPU */
++void krnIPICallStats(void)
++{
++    ULONG capacity = krnIPICapacity(), cpu;
++
++    for (cpu = 0; cpu < capacity; cpu++)
++    {
++        struct KrnIPICPU *kcp = krnIPIData(cpu);
++        if (kcp)
++            bug("[IPISTATS] cpu=%u max_in_use=%u of %u waits=%u\n", (unsigned int)cpu,
++                (unsigned int)kcp->kcp_MaxInUse, (unsigned int)KRN_IPICALL_POOL,
++                (unsigned int)kcp->kcp_Waits);
++    }
++}
++#endif

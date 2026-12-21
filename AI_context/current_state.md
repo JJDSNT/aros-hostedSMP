@@ -276,3 +276,25 @@ research and development staging repository for Linux hosted SMP.
     SMP kernel 813e7de4, UP kernel 37a5e11f), all PASS, except SMP-MMap
     (known limit).
   - M3 not started. Nothing pushed since the M2 push.
+- **C2 closed by the owner and published (2026-12-21)**: project main and
+  tag `hostedsmp-c2` at 7fee1a8; AROS `claude/hosted-smp-c2` with tag
+  `hostedsmp-c2`. M3 authorized and in progress.
+- **M3 in progress (2026-12-21)**, AROS branch `claude/hosted-smp-m3`
+  (local only), [plan](evidence/M3/m3-plan.md):
+  - `c72b6c940e` brings every eligible Linux CPU online (guest CPU k on
+    the k-th eligible Linux CPU). Smoke PASS on full 8, lane, sparse,
+    pair, fallback, smp-one, up and D5 for CPU 1 and CPU 3.
+  - `f125516b84` IPI pool: with 8 CPUs the 64-entry pool fills in ordinary
+    signal-heavy work; SMP-SigRace phase 3 deadlocked 3/3 because the
+    hosted `krnIPIPortCanServe()` answered FALSE. Contract fix; 3/3 PASS.
+    [Evidence](evidence/M3/ipi-pool/README.md).
+  - `48a4324c4b` SMP-SoftInt hang (5/6 with 4+ CPUs): ABBA between
+    TaskReadySpinLock and TaskRunningSpinLock, because the hosted
+    reschedule ran in task mode where native ports use a supervisor
+    system call; `KrnSpinLock()`'s priority restore then took TaskRunning
+    while holding TaskReady. Platform adaptation; 8/8 PASS.
+    [Evidence, backtraces and causal chain](evidence/M3/softint-deadlock/README.md).
+    A related shared-code exposure (SetTaskPri's own priority restore) is
+    recorded by static analysis only.
+  - Pending: global timer (H4 on 8 CPUs), freeze artifacts-m3, incremental
+    qualification (~30-40 min), patches 0064+, docs. Nothing pushed.

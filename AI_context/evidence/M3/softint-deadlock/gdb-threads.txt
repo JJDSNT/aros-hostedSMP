@@ -1,0 +1,53 @@
+[New LWP 1191788]
+[New LWP 1191787]
+[New LWP 1191786]
+
+warning: "target:/proc/1191785/exe": could not open as an executable file: Input/output error.
+
+warning: `target:/proc/1191785/exe': can't open to read symbols: Input/output error.
+
+warning: Could not load vsyscall page because no executable was specified
+0x0000000040da49a0 in ?? ()
+  Id   Target Id                   Frame 
+* 1    LWP 1191785 "AROSBootstrap" 0x0000000040da49a0 in ?? ()
+  2    LWP 1191788 "AROSBootstrap" 0x0000000040da4a08 in ?? ()
+  3    LWP 1191787 "AROSBootstrap" 0x0000000040da4a2f in ?? ()
+  4    LWP 1191786 "AROSBootstrap" 0x0000000040da49ee in ?? ()
+
+Thread 4 (LWP 1191786 "AROSBootstrap"):
+#0  0x0000000040da49ee in ?? ()
+#1  0x0000000000000000 in ?? ()
+
+Thread 3 (LWP 1191787 "AROSBootstrap"):
+#0  0x0000000040da4a2f in ?? ()
+#1  0x0000000040d9c300 in ?? ()
+#2  0x0000000000000000 in ?? ()
+
+Thread 2 (LWP 1191788 "AROSBootstrap"):
+#0  0x0000000040da4a08 in ?? ()
+#1  0x0000000040d9c300 in ?? ()
+#2  0x0000000000000000 in ?? ()
+
+Thread 1 (LWP 1191785 "AROSBootstrap"):
+#0  0x0000000040da49a0 in ?? ()
+#1  0x00000000420371d0 in ?? ()
+#2  0x0000000040daa476 in ?? ()
+#3  0x0000000042037230 in ?? ()
+#4  0x0000000000000000 in ?? ()
+
+Thread 4 (LWP 1191786 "AROSBootstrap"):
+rip            0x40da49ee          0x40da49ee
+rsp            0x77af02e9d980      0x77af02e9d980
+
+Thread 3 (LWP 1191787 "AROSBootstrap"):
+rip            0x40da4a2f          0x40da4a2f
+rsp            0x77af0265a8c0      0x77af0265a8c0
+
+Thread 2 (LWP 1191788 "AROSBootstrap"):
+rip            0x40da4a08          0x40da4a08
+rsp            0x77af01e178c0      0x77af01e178c0
+
+Thread 1 (LWP 1191785 "AROSBootstrap"):
+rip            0x40da49a0          0x40da49a0
+rsp            0x420371c0          0x420371c0
+[Inferior 1 (process 1191785) detached]

@@ -1,0 +1,53 @@
+[Bootstrap] RAM memory block allocated: 0x40f7f000 - 0x50f7f000 (268435456 bytes)
+[Bootstrap] Entering kernel at 0x40d9b000...
+[KRN] Protecting host process stack (0x00007ffe524debc0 - 0x00007ffe524e8bc0)
+[SMP] available host logical CPUs=4
+[SMP] guest CPU 1 pinned to Linux CPU 1
+[SMP] guest CPU 2 pinned to Linux CPU 2
+[SMP] guest CPU 3 pinned to Linux CPU 3
+[SMP] boot CPU 0 pinned to Linux CPU 0
+[SMP] Exec scheduler active on 4 online CPUs
+Xlib:  extension "XFree86-VidModeExtension" missing on display ":101".
+[smpsoftint] start: cpus=4
+[smpsoftint] part 1: 4 tasks Cause() 5 soft interrupts for 5 seconds
+[smpsoftint] part 1: OK - every task finished
+[smpsoftint] part 1: OK - nothing left queued after the last Cause()
+[smpsoftint] part 1: priority -32: 930 runs
+[smpsoftint] part 1: priority -16: 947 runs
+[smpsoftint] part 1: priority 0: 1070 runs
+[smpsoftint] part 1: priority 16: 1465 runs
+[smpsoftint] part 1: priority 32: 1967 runs
+[smpsoftint] part 1: 14286 Cause() calls, 6379 runs
+[smpsoftint] part 1: OK - every soft interrupt ran on CPU 0
+[smpsoftint] part 1: OK - no two soft interrupts ran at the same time
+[smpsoftint] part 1: OK - no soft interrupt was entered again while it ran
+[smpsoftint] part 1: OK - every soft interrupt ran in supervisor mode
+[smpsoftint] part 1: OK - no more runs than Cause() calls
+[smpsoftint] part 2: 4 tasks Cause() one soft interrupt, one at a time, then together
+[smpsoftint] part 2: OK - each Cause() of an idle soft interrupt led to exactly one run
+[smpsoftint] part 2: OK - every task finished
+[smpsoftint] part 2: CPU 0: 16628 Cause() calls, worst wait 1 ticks (0 loop iterations)
+[smpsoftint] part 2: CPU 1: 20392 Cause() calls, worst wait 1 ticks (4688607 loop iterations)
+[smpsoftint] part 2: CPU 2: 18736 Cause() calls, worst wait 1 ticks (4522260 loop iterations)
+[smpsoftint] part 2: CPU 3: 20312 Cause() calls, worst wait 1 ticks (4394787 loop iterations)
+[smpsoftint] part 2: 76068 Cause() calls, 75427 runs
+[smpsoftint] part 2: OK - every Cause() was served
+[smpsoftint] part 2: OK - no more runs than Cause() calls
+[smpsoftint] part 2: OK - every soft interrupt ran on CPU 0
+[smpsoftint] part 2: OK - no two soft interrupts ran at the same time
+[smpsoftint] part 2: OK - no soft interrupt was entered again while it ran
+[smpsoftint] part 2: OK - every soft interrupt ran in supervisor mode
+[smpsoftint] part 3: 50 times Cause() on CPU 3, each right after a VBlank
+[smpsoftint] part 3: 50 waits: min 0, avg 20305, max 31864 loop iterations
+[smpsoftint] part 3: about 0, 12, 20 microseconds (a tick of 20000 is 31724482 iterations: 34258386 before, 29190578 after)
+[smpsoftint] part 3: 0 waits ended behind the next VBlank, 0 of them slow, 0 took 3 ticks or more
+[smpsoftint] part 3: OK - a Cause() on another CPU is served before the next tick
+[smpsoftint] part 3: OK - every soft interrupt ran on CPU 0
+[smpsoftint] part 3: OK - no two soft interrupts ran at the same time
+[smpsoftint] part 3: OK - no soft interrupt was entered again while it ran
+[smpsoftint] part 3: OK - every soft interrupt ran in supervisor mode
+[smpsoftint] part 4: running
+[smpsoftint] part 4: IRQ 0 does not fire here (0 times in half a second): VBlank only
+[smpsoftint] part 4: 1s: vblank 50, irq 0, soft interrupt runs 50, wakes 50 and 50, task switches +168350 (least: CPU 3 +34543)
+[smpsoftint] part 4: 2s: vblank 101, irq 0, soft interrupt runs 101, wakes 101 and 101, task switches +173239 (least: CPU 1 +37567)
+[smpsoftint] part 4: 3s: vblank 151, irq 0, soft interrupt runs 151, wakes 151 and 151, task switches +170499 (least: CPU 1 +37652)

@@ -1,0 +1,11 @@
+CPU 0 (boot thread, task input.device 0x4201f2c0), rbp chain from the
+stopped KrnSpinLock frame; kernel-smp loaded at 0x40d9b000 (.text), symbols
+from readelf, call sites checked in objdump -dr (kernel.disr).
+
+frame       return      call site (objdump -dr)
+0x42037200  0x40db8c7b  ExecLock ObtainLock -> Kernel_52_KrnSpinLock(TaskRunningSpinLock, READ)
+0x42037230  0x40dae443  Exec_50_SetTaskPri: lea 0x1700(SysBase) = TaskRunningSpinLock, call *0x40(ExecLockBase) = ObtainLock
+0x42037290  0x40da4a5b  Kernel_52_KrnSpinLock+0xf5: call *-0x190(SysBase) = SetTaskPri(me, old_pri) after the write lock was won
+0x420372e0  0x40db7811  Exec_X86RescheduleTask (in Exec_HostedRescheduleTask): Kernel_52_KrnSpinLock(first = TaskReadySpinLock, WRITE)
+0x42037340  0x40dae907  Exec_54_Signal -> Exec_HostedRescheduleTask(task, TS_READY)
+0x420373f0+ 0x40f0bc50  callers outside the kernel image (input.device / test)

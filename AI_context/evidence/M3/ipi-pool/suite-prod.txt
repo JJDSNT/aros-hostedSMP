@@ -1,0 +1,7 @@
+# smp-suite 2026-12-21T20:08:19-03:00 mode=online cpus=0,1,2,3,4,5,6,7 timeout=180s layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0060-tcp
+5ceaeceae6d107f7c3dea67f35528a9d29fe4769bcaff2d54d773b8fdc666f14  /home/jaime/aros-hostedsmp-runs-claude/candidate-m3/AROSBootstrap
+17da1e7937b60997865ed265fb45fac21a3c510b72e943ecfff809215a55987c  /home/jaime/aros-hostedsmp-runs-claude/candidate-m3/kernel-smp
+SMP-SigRace        fail    boot=0      26.6s /home/jaime/aros-hostedsmp-runs-claude/up.GgqpsS 
+SMP-Stress         ok      boot=0      43.9s /home/jaime/aros-hostedsmp-runs-claude/up.7JmOvM 
+SMP-SigRace        fail    boot=0      26.6s /home/jaime/aros-hostedsmp-runs-claude/up.fdocBJ 
+SMP-Stress         ok      boot=0      41.3s /home/jaime/aros-hostedsmp-runs-claude/up.b2i92S 

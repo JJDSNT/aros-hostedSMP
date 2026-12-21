@@ -1,0 +1,3 @@
+[smpsigrace] CPU #01/#02: *** FAIL *** cross-Disable signal storm never completed - IPI pool exhaustion deadlock
+[smpsigrace] phase 3 (cross-Disable pool-exhaustion storm) done
+[smpsigrace] DONE: 191 PASS, 1 FAIL, 0 INVALID

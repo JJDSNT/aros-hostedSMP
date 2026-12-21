@@ -1,0 +1,8 @@
+[IPISTATS] cpu=0 max_in_use=4 of 64 waits=0
+[IPISTATS] cpu=1 max_in_use=64 of 64 waits=22
+[IPISTATS] cpu=2 max_in_use=64 of 64 waits=21
+[IPISTATS] cpu=3 max_in_use=64 of 64 waits=21
+[IPISTATS] cpu=4 max_in_use=64 of 64 waits=23
+[IPISTATS] cpu=5 max_in_use=64 of 64 waits=23
+[IPISTATS] cpu=6 max_in_use=64 of 64 waits=23
+[IPISTATS] cpu=7 max_in_use=64 of 64 waits=23
