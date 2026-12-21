@@ -259,3 +259,8 @@ research and development staging repository for Linux hosted SMP.
   (2026-12-21, incremental): every boot passed on frozen artifacts
   (bootstrap 2f79f206, SMP kernel 93e2828e, UP kernel 168dfe4b). Awaiting
   the owner's acceptance; C2 (lean) and M3 not started.
+- **M2 closed by the owner (2026-12-21)** on that report and its limits.
+  Baseline: project tag `hostedsmp-m2`, patches `0001`-`0060` with the
+  digest in `patches/aros/README.md` (the project alone rebuilds the AROS
+  side: `experiments/verify-aros-series.sh`). C2 (lean) approved and
+  started; no upstream contact.

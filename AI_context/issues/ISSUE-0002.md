@@ -1,6 +1,6 @@
 # ISSUE-0002 — Defects inherited from patches 0043–0045
 
-Status: D1–D3 fixed; **D4 technically closed by 0060** (owner, 2026-12-21, subject to the formal M2 acceptance; G1 on arm, aarch64 and riscv kept as a pre-existing finding and upstream proposal, not in scope) ( paths in `AI_context/research/d4-affinity-mask-paths.md`); D5 fixed (0049, 0052, 0055; qualified by host-side fault injection); D6, D8 fixed (0050, 0051); D9 fixed (0053, whose deadlock 0054 fixes); D10 fixed (0056, 0057); O2 recorded; D7 handled in the harness (SMP guest layer). Observation O1 explained (not a defect). Opened 2026-12-20 by Claude from a static review of the
+Status: D1–D3 fixed; **D4 closed by 0060** (owner, 2026-12-21, with the M2 acceptance; G1 on arm, aarch64 and riscv kept as a pre-existing finding and upstream proposal, not in scope) ( paths in `AI_context/research/d4-affinity-mask-paths.md`); D5 fixed (0049, 0052, 0055; qualified by host-side fault injection); D6, D8 fixed (0050, 0051); D9 fixed (0053, whose deadlock 0054 fixes); D10 fixed (0056, 0057); O2 recorded; D7 handled in the harness (SMP guest layer). Observation O1 explained (not a defect). Opened 2026-12-20 by Claude from a static review of the
 series at `24ae2bc768`. Items are **pre-existing defects** of the inherited
 series, not regressions of later patches. Each one moves to *reproduced*,
 *fixed* (with patch number) or *rejected* only with evidence.

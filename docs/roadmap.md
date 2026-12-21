@@ -20,6 +20,9 @@ The owner controls gate acceptance.
    Wait/Signal, affinity, migration, task removal and lock contention.
    Check the global timer, hosted drivers and Linux call boundaries under
    concurrent guest execution.
+   **Closed 2026-12-21** (owner), baseline tag `hostedsmp-m2`; see
+   [the acceptance report](../AI_context/evidence/H3/m2-acceptance-report.md)
+   and [patches/aros/README.md](../patches/aros/README.md).
 3. **Match the host's eligible CPU count.** Start one scheduler-visible
    vCPU per logical CPU available to the Linux process at boot. Assign
    dense guest IDs even for sparse Linux affinity masks. Verify counts
