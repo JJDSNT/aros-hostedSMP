@@ -23,6 +23,31 @@ harness copy was not under an `experiments/` directory, so the scripts
 did not find the guest sources (no guest ran). Harness moved to
 `harness-m2/experiments`, unchanged; log kept in
 `logs/m2-acceptance-aborted-harness-path`. Restarted from the beginning.
+
+## Revision 2026-12-21 (owner): proportional counts
+
+Asked by the owner at 18:38, after 18 boots of series A without load (full
+10/10, sparse 8/8, all PASS; a ninth sparse boot was interrupted on
+purpose and is not counted). Not prompted by any result. **Pass conditions,
+configurations, programs and artifacts are unchanged**; only the number of
+boots changes. Driver: `run-m2-acceptance-revised.sh`, which calls the
+same frozen scripts and continues in the same log directory.
+
+| Series | Was | Now | Reason |
+|---|---|---|---|
+| A without load | 50 | 24: full 10, sparse 8 (done), fallback 2, smp-one 2, up 2 | full and sparse are where SMP races; the other three are paths qualified in every earlier checkpoint |
+| A under load | 50 | 14: full 5, sparse 3, fallback 2, smp-one 2, up 2 | load is kept for every configuration |
+| B. H4 | 20 | 6: 3 + 3 | a timing bound, stable in every run so far |
+| C. Upstream suite | 69 (3 passes) | 23 (1 pass) | each test has its own repetitions inside; the suite also ran on these binaries at the checkpoint |
+| D. Start-up failure | 50 | 30: 6 per delay + 6 under load | kept intensive (owner) |
+| E. D4, D11 | 20 | 20 | kept intensive (owner) |
+| F. tap, eth | 20 | 10: 5 each | 3+3 on these binaries already |
+| G. AROSTCP | 6 | 2: 1 each | a smoke by the owner's decision |
+| Total | 285 | 129, of which 111 still to run | |
+
+Weakest point of the reduction: a failure rarer than about one boot in
+ten in the less-tested configurations can pass unseen. Races are covered
+most in full, sparse, D4, D11 and start-up failure, where it matters most.
 The earlier text below describes the interrupted run at 0053.
 
 **Run at 0053 interrupted on 2026-12-21 after 19 boots (19/19 PASS) of
