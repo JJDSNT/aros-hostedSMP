@@ -12,6 +12,10 @@
 # count, no "Exec scheduler active on two online CPUs" line after a
 # fallback, and for a withdrawn request either a joined thread or a
 # thread abandoned and reported.
+#
+# The online request is the worker's first read from gate C2 on
+# (AROS_D5_READ, default 1); the milestone 2 binaries ran two self-test
+# round trips first and need AROS_D5_READ=3 (harness-m2 keeps that).
 set -uo pipefail
 bootstrap="" kernel="" preload="" layer="" delays="300 2500 8000 -1" repeat=1 load=none log=/dev/stdout
 while [[ $# -gt 0 ]]; do
@@ -37,7 +41,7 @@ for d in $delays; do
         fi
         expect=1; [[ $d == 300 ]] && expect=2
         out=$(mktemp)
-        AROS_HOSTEDSMP_PRELOAD=$preload AROS_FI_READ=3 AROS_FI_DELAY_MS=$d AROS_HOSTEDSMP_M2_CPUS=$expect \
+        AROS_HOSTEDSMP_PRELOAD=$preload AROS_FI_READ=${AROS_D5_READ:-1} AROS_FI_DELAY_MS=$d AROS_HOSTEDSMP_M2_CPUS=$expect \
             timeout 400 bash "$here/run-guest-up.sh" --bootstrap "$bootstrap" --kernel "$kernel" \
             --exec-smp-one --h2 online-signal --guest-layer "$layer" --m2 > "$out" 2>&1 &
         job=$!

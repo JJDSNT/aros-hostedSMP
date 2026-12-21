@@ -27,8 +27,7 @@ while [[ $# -gt 0 ]]; do
     case "$1:${2-}" in
         --kernel:?*) kernel=$(realpath -e -- "$2") ;;
         --bootstrap:?*) bootstrap=$(realpath -e -- "$2") ;;
-        --h1:park|--h1:fail-startup) h1=$2 ;;
-        --h2:queue|--h2:signal|--h2:runtime-signal|--h2:online-signal) h2=$2 ;;
+        --h2:online-signal) h2=$2 ;;
         --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
         --scene:?*) scene=$(realpath -e -- "$2") ;;
         --smp-test:?*) smptest=$2 ;;
@@ -36,16 +35,17 @@ while [[ $# -gt 0 ]]; do
         --timer:normal|--timer:strict) timer=$2 ;;
         --program:?*) program=$2 ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--m2] [--smp-test "PATH [ARGS]"] [--guest-layer DIR] [--timer normal|strict] [--program "NAME [ARGS]"] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal|online-signal] [--c-ray PATH --scene PATH]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--m2] [--smp-test "PATH [ARGS]"] [--guest-layer DIR] [--timer normal|strict] [--program "NAME [ARGS]"] [--h2 online-signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
     shift 2
 done
-if [[ -n $h1 && -n $h2$smp ]]; then
-    exit 2
-fi
-if [[ ( $h2 == runtime-signal || $h2 == online-signal ) && -z $smp ]]; then
+# Hosted SMP from gate C2: the SMP kernel goes online by itself (--h2
+# online-signal, kept as the name of that mode); without it the run sets
+# AROS_HOSTED_SMP=0 for the one-CPU SMP configuration. The staged H1/H2
+# diagnostic modes are gone; harness-m2 keeps them for the M2 binaries.
+if [[ -n $h2 && -z $smp ]]; then
     exit 2
 fi
 if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
@@ -286,7 +286,7 @@ status=0
 if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
     bash "$AROS_HOSTEDSMP_NETSCRIPT" start "$run" > "$run/net.log" 2>&1
 fi
-AROS_HOSTED_H1="$h1" AROS_HOSTED_H2="$h2" timeout "${AROS_HOSTEDSMP_TIMEOUT:-$([[ -n $m2 || -n $smptest || -n $timer || -n $program ]] && echo 240s || echo 60s)}" xvfb-run -a ${AROS_HOSTEDSMP_PRELOAD:+env LD_PRELOAD=$AROS_HOSTEDSMP_PRELOAD} boot/linux/AROSBootstrap \
+AROS_HOSTED_SMP="$([[ -n $smp && -z $h2 ]] && echo 0)" timeout "${AROS_HOSTEDSMP_TIMEOUT:-$([[ -n $m2 || -n $smptest || -n $timer || -n $program ]] && echo 240s || echo 60s)}" xvfb-run -a ${AROS_HOSTEDSMP_PRELOAD:+env LD_PRELOAD=$AROS_HOSTEDSMP_PRELOAD} boot/linux/AROSBootstrap \
     > "$run/serial.log" 2>&1 || status=$?
 if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
     bash "$AROS_HOSTEDSMP_NETSCRIPT" stop "$run" >> "$run/net.log" 2>&1 || true
@@ -295,16 +295,6 @@ printf '%s\n' "$status" > "$run/exit-status"
 NAMESPACE
 
 out="$run/upper/out"
-if [[ $h1 == fail-startup ]]; then
-    grep -Fx 1 "$run/exit-status"
-    grep -Fx '[H1] injected startup failure; cpu=1 joined without publishing readiness' "$run/serial.log"
-    grep -Fx '[H1] experimental startup failed' "$run/serial.log"
-    if [[ -e "$out/positive.log" ]] || grep -Fq 'cpu=1 parked' "$run/serial.log"; then
-        exit 1
-    fi
-    exit 0
-fi
-
 grep -Fx 0 "$run/exit-status"
 if [[ -n $h2 ]]; then
     expected_host_cpu=$(python3 -c 'import os; cpus = sorted(os.sched_getaffinity(0)); print(cpus[min(1, len(cpus) - 1)])')
@@ -312,54 +302,17 @@ if [[ -n $h2 ]]; then
     topology=$(grep -E '^\[SMP\] available host logical CPUs=[1-9][0-9]*$' "$run/serial.log")
     printf '%s\n' "$topology"
     eligible=${topology##*=}
-    capacity=$((eligible < 2 ? 2 : eligible))
-    if [[ $h2 == online-signal ]]; then
-        capacity=2
-    fi
-    grep -Fx "[H2] shared IPI queue capacity=$capacity" "$run/serial.log"
-    grep -Fx '[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0' "$run/serial.log"
-    if [[ $h2 == runtime-signal ]]; then
-        grep -Fx '[SMP] post-bootstrap directed IPI round trip completed' "$run/serial.log"
-    elif [[ -n $online ]]; then
+    if [[ -n $online ]]; then
         grep -Fx '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"
-    elif [[ -n $fallback ]]; then
-        if grep -Fxq '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"; then
-            exit 1
-        fi
-    else
-        grep -Fx '[H2] shared IPI queue: synchronous call rejected after close' "$run/serial.log"
-    fi
-    grep -Fx '[H3] directed IPI cancellation dropped only the matching request' "$run/serial.log"
-    grep -Fx '[H3] reschedule IPI marked only the selected secondary CPU' "$run/serial.log"
-    grep -Fx '[H3] kernel supervisor depth verified on both CPUs' "$run/serial.log"
-    if [[ -z $smp ]]; then
-        grep -Fx '[H3] Exec syscall uses the boot CPU alternate stack' "$run/serial.log"
-    fi
-    grep -Fx '[H3] Exec dispatch uses the host thread CPU clock' "$run/serial.log"
-    grep -Fx '[H3] x86 spinlock atomics verified across both CPUs' "$run/serial.log"
-    grep -Fx '[H3] shared kernel spinlock APIs enforced cross-CPU exclusion' "$run/serial.log"
-    grep -Fx '[H3] secondary entered its Exec bootstrap outside the IPI handler' "$run/serial.log"
-    grep -Fx '[H3] bootstrap affinity selected guest CPU 1 and excluded CPU 0' "$run/serial.log"
-    grep -Fx '[H3] kernel CPU-mask API passed bootstrap and selector checks' "$run/serial.log"
-    grep -Fx '[H3] secondary bootstrap used its ETask-owned CPU mask' "$run/serial.log"
-    grep -Fx '[H3] secondary called CPU 0 from its Exec bootstrap stack' "$run/serial.log"
-    grep -Fx '[H3] secondary bootstrap owned its write spinlock' "$run/serial.log"
-    grep -Fx '[H3] bootstrap handoff preserved the bidirectional IPI endpoint' "$run/serial.log"
-    grep -Fx '[H3] secondary bootstrap ran on its Exec stack; boot CPU state preserved' "$run/serial.log"
-    grep -Fx '[H3] shared x86 scheduler dispatched an Exec task on CPU 0' "$run/serial.log"
-    if [[ $h2 == *signal ]]; then
-        grep -Fx '[H2] directed IPIs ran on both alternate stacks' "$run/serial.log"
-        grep -Fx '[H3] reschedule signal captured the secondary Exec task context' "$run/serial.log"
-        grep -Fx '[H3] IPI return deferred a forbidden switch and preserved the frame' "$run/serial.log"
-    elif grep -Fxq '[H3] reschedule signal captured the secondary Exec task context' "$run/serial.log"; then
+    elif grep -Fxq '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"; then
         exit 1
     fi
-    grep -Fx '[H1] cpu=1 joined; alternate stack released' "$run/serial.log"
-elif [[ $h1 == park ]]; then
-    grep -Fx '[H1] local cpu=1 supervisor=0' "$run/serial.log"
-    grep -Fx '[H1] cpu=1 parked; host errno and signal mask checked' "$run/serial.log"
-    grep -Fx '[H1] cpu=1 joined; alternate stack released' "$run/serial.log"
-elif grep -Eq '\[H[12]\]' "$run/serial.log"; then
+    grep -Fx '[SMP] secondary vCPU thread joined' "$run/serial.log"
+elif grep -Fq '[SMP] secondary' "$run/serial.log"; then
+    exit 1
+fi
+# No staged diagnostic is left in the production path
+if grep -Eq '\[H[123]\]' "$run/serial.log"; then
     exit 1
 fi
 expected=1
@@ -371,24 +324,6 @@ if [[ -n $fallback ]]; then
 fi
 grep -Fx "count=$expected cpu=0 expected=$expected" "$out/positive.log"
 if [[ -n $smp ]]; then
-    if [[ -n $h2 ]]; then
-        grep -Fx '[SMP] CPU 0 observed the CPU 1 bootstrap on TaskRunning and verified its removal' "$run/serial.log"
-        grep -Fx '[SMP] kernel CPU queries tracked secondary admission and withdrawal' "$run/serial.log"
-        grep -Fx '[SMP] enabling guest interrupts kept host device signals blocked on CPU 1' "$run/serial.log"
-        if [[ $h2 == *signal ]]; then
-            grep -Fx '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"
-            grep -Fx '[SMP] CPU 1 preempted both bootstrap tasks and resumed the first context' "$run/serial.log"
-            if (( eligible > 1 )); then
-                grep -Fx '[SMP] CPU 0 and CPU 1 bootstrap tasks overlapped on distinct Linux CPUs' "$run/serial.log"
-                expected_boot_cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
-                grep -Fx "[SMP] overlap placement Linux CPUs $expected_boot_cpu and $expected_host_cpu; boot affinity restored" "$run/serial.log"
-            elif grep -Fxq '[SMP] CPU 0 and CPU 1 bootstrap tasks overlapped on distinct Linux CPUs' "$run/serial.log"; then
-                exit 1
-            fi
-        elif grep -Fxq '[SMP] CPU 1 thread timer expired its Exec quantum' "$run/serial.log"; then
-            exit 1
-        fi
-    fi
     if [[ -n $online ]]; then
         grep -Fx '[SMP] Exec scheduler active on two online CPUs' "$run/serial.log"
         grep -Fx 'PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup' "$out/positive.log"
@@ -400,10 +335,6 @@ if [[ -n $smp ]]; then
         grep -Fx "[SMP] online placement Linux CPUs $expected_boot_cpu and $expected_host_cpu" "$run/serial.log"
     else
         grep -Fx '[SMP] Exec scheduler affinity active on one online CPU' "$run/serial.log"
-    fi
-    grep -Fx '[SMP] Exec context switch uses the boot CPU alternate stack' "$run/serial.log"
-    if grep -Fxq '[H3] shared x86 scheduler returned to hosted idle' "$run/serial.log"; then
-        grep -Fx '[SMP] hosted idle has no current Exec task' "$run/serial.log"
     fi
     grep -Fx 'PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs' "$out/positive.log"
 else
