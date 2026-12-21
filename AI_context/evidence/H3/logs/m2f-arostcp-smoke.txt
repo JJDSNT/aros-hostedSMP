@@ -1,0 +1,70 @@
+# AROSTCP smoke, final 0060 (candidate-0060b), layer smp-0060-tcp
+== tap1 harness=0 exit=0 up.MsBk99
+tcp: cpus=2 expected=2 dev=DEVS:Networks/tap.device
+tcp: AROSTCP run rc=0, port after 200 ms
+tcp: server 0 cpu=0 conns=2629 bytes=43179103 errors=0 wrong_cpu=0 setup=0
+tcp: server 1 cpu=1 conns=2780 bytes=46774829 errors=0 wrong_cpu=0 setup=0
+PASS: AROSTCP echo on every CPU
+tcp: failures=0
+net-tcp: guest reachable after 10.2 s
+net-tcp: 20 packets transmitted, 20 received, 0% packet loss, time 3851ms
+net-tcp: port 7000 conns=2628 bytes=43179103 mismatches=0 errors=0
+net-tcp: port 7001 conns=2780 bytes=46774829 mismatches=0 errors=0
+PASS: host echo clients
+0
+== tapup harness=0 exit=0 up.j2KzL2
+tcp: cpus=1 expected=1 dev=DEVS:Networks/tap.device
+tcp: AROSTCP run rc=0, port after 200 ms
+tcp: server 0 cpu=0 conns=4746 bytes=77299980 errors=0 wrong_cpu=0 setup=0
+tcp: server 1 cpu=0 conns=4641 bytes=76013417 errors=0 wrong_cpu=0 setup=0
+PASS: AROSTCP echo on every CPU
+tcp: failures=0
+net-tcp: guest reachable after 9.0 s
+net-tcp: 20 packets transmitted, 20 received, 0% packet loss, time 3850ms
+net-tcp: port 7000 conns=4745 bytes=77299980 mismatches=0 errors=0
+net-tcp: port 7001 conns=4641 bytes=76013417 mismatches=0 errors=0
+PASS: host echo clients
+0
+== eth2 harness=0 exit=0 up.kK29zF
+tcp: cpus=2 expected=2 dev=DEVS:Networks/eth.device
+tcp: AROSTCP run rc=0, port after 200 ms
+tcp: server 0 cpu=0 conns=2509 bytes=41744857 errors=0 wrong_cpu=0 setup=0
+tcp: server 1 cpu=1 conns=2144 bytes=35343981 errors=0 wrong_cpu=0 setup=0
+PASS: AROSTCP echo on every CPU
+tcp: failures=0
+net-tcp: guest reachable after 11.1 s
+net-tcp: 20 packets transmitted, 20 received, 0% packet loss, time 3865ms
+net-tcp: port 7000 conns=2508 bytes=41744857 mismatches=0 errors=0
+net-tcp: port 7001 conns=2144 bytes=35343981 mismatches=0 errors=0
+PASS: host echo clients
+0
+== ethup2 harness=0 exit=0 up.2M7xHy
+tcp: cpus=1 expected=1 dev=DEVS:Networks/eth.device
+tcp: AROSTCP run rc=0, port after 200 ms
+tcp: server 0 cpu=0 conns=2782 bytes=45826616 errors=0 wrong_cpu=0 setup=0
+tcp: server 1 cpu=0 conns=2587 bytes=41532209 errors=0 wrong_cpu=0 setup=0
+PASS: AROSTCP echo on every CPU
+tcp: failures=0
+net-tcp: guest reachable after 10.9 s
+net-tcp: 20 packets transmitted, 20 received, 0% packet loss, time 3863ms
+net-tcp: port 7000 conns=2781 bytes=45826616 mismatches=0 errors=0
+net-tcp: port 7001 conns=2587 bytes=41532209 mismatches=0 errors=0
+PASS: host echo clients
+0
+== eth1 harness=1 exit=0 up.MAiWOn
+tcp: cpus=2 expected=2 dev=DEVS:Networks/eth.device
+tcp: AROSTCP run rc=0, port after 200 ms
+tcp: server 0 cpu=0 conns=0 bytes=0 errors=0 wrong_cpu=0 setup=0
+tcp: server 1 cpu=1 conns=0 bytes=0 errors=0 wrong_cpu=0 setup=0
+FAIL: AROSTCP echo on every CPU
+tcp: failures=2
+0
+== ethup harness=1 exit=0 up.pXAM5T
+tcp: cpus=1 expected=1 dev=DEVS:Networks/eth.device
+tcp: AROSTCP run rc=0, port after 200 ms
+tcp: server 0 cpu=0 conns=0 bytes=0 errors=0 wrong_cpu=0 setup=0
+tcp: server 1 cpu=0 conns=0 bytes=0 errors=0 wrong_cpu=0 setup=0
+FAIL: AROSTCP echo on every CPU
+tcp: failures=2
+0
+# tt2/tt3: eth before the checksum fix (no TCP; ARP only)

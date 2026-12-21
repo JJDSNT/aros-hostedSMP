@@ -106,3 +106,34 @@ upstream discussion; tap and eth now serialise their own.
 3. More repetitions of guest-tap (checkpoint level) and an end-to-end
    AROSTCP smoke over the private TAP.
 4. Freeze artifacts and run the formal acceptance.
+
+## AROSTCP smoke (2026-12-21, final 0060)
+
+`guest-tcp` with `net-tcp.sh`: the guest writes `db/interfaces`, starts
+AROSTCP (an SMP build, in layer `smp-0060-tcp` = `smp-0058` plus
+`System/Network` of the SMP build) and runs one TCP echo server per CPU,
+each with its own `bsdsocket.library` base. From the run's private network
+namespace the host pings it 20 times and for 25 s runs two echo clients
+per port, checking every byte. One boot each (smoke tier;
+`logs/m2f-arostcp-smoke.txt`):
+
+| Driver | Kernel | Connections | Bytes echoed | Ping | Result |
+|---|---|---|---|---|---|
+| tap | SMP | 2628 + 2780 | 90.0 MB | 20/20 | PASS |
+| tap | UP | 4745 + 4641 | 153.3 MB | 20/20 | PASS |
+| eth | SMP | 2508 + 2144 | 77.1 MB | 20/20 | PASS |
+| eth | UP | 2781 + 2587 | 87.4 MB | 20/20 | PASS |
+
+No mismatch, error or task off its CPU. This checks that the stack works
+on two CPUs, not its concurrency; the load on SMP was lower than on UP in
+this one run (not investigated, it is not a criterion).
+
+**eth.device and veth checksums (finding, not SMP).** At first no TCP
+connection reached the guest over eth, on SMP *and* UP: ARP worked, SYNs
+were ignored. A capture on the host end showed the cause: veth leaves the
+TCP checksum to the receiver (`CHECKSUM_PARTIAL`), and eth.device's raw
+`PF_PACKET` socket hands the guest the unfinished checksum. The test turns
+off transmit checksum offload on the host end (`ethtool -K peer0 tx off`,
+inside the namespace). eth.device could read `PACKET_AUXDATA` and
+complete such checksums; with a real NIC frames arrive complete. Recorded
+as a driver finding for upstream, not fixed.

@@ -67,6 +67,7 @@ otherwise, runtime evidence is hosted x86_64 only.
 | `krnIPICallAlloc()` waits without bound; a lock held across `Signal()` can deadlock | none | upstream | finding | - | [m2d](../AI_context/evidence/H3/m2d-owner-checks.md); not investigated on native |
 | O2: Open/Close/Expunge vectors under a CPU-local `Forbid()` | none | upstream | finding | - | [m2e](../AI_context/evidence/H3/m2e-d10-network-drivers.md); static |
 | `SetTaskPri()` asks CPUs by an unlocked mask | none | upstream | finding | - | [analysis](../AI_context/research/d4-affinity-mask-paths.md); static |
+| eth.device passes on unfinished checksums from a local veth (`CHECKSUM_PARTIAL`) | none | upstream | finding | - | [m2e](../AI_context/evidence/H3/m2e-d10-network-drivers.md#arostcp-smoke-2026-12-21-final-0060); same on UP |
 | SMP tests: MMap and IRQ 0 could report INVALID; SmallPT needs libatomic; `tasktest2` does not build for SMP | none | upstream | finding | - | [suite](../AI_context/evidence/H3/m2-upstream-suite-matrix.md) |
 
 Patches 0001-0045 that touch shared code are not classified yet (C2).

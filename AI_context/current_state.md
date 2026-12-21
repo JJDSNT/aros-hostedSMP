@@ -249,6 +249,10 @@ research and development staging repository for Linux hosted SMP.
   O2 recorded (Exec Open/Close under CPU-local Forbid).
 - [M2 part F](evidence/H3/m2f-migration-races.md) (2026-12-21): 0058
   (handler removal), 0059 (D11, hosted per-CPU state, severe), 0060 (D4,
-  original design kept). Next: full checkpoint on 0060, classification of
-  the whole series' shared changes, owner's decision on D4, then freeze and
+  original design kept, RC11 model of its ordering). Final 0060
+  (f2a63386b7) passed the checkpoint; guest-tap 3/3 on tap and eth;
+  AROSTCP smoke PASS on tap and eth, SMP and UP (eth needed checksum
+  offload off on the veth: an eth.device finding, same on UP). Upstream
+  candidates classified by origin and kind in docs/upstream.md (0046-0060;
+  0001-0045 left for C2). Next: owner's decision on D4, then freeze and
   formal acceptance, then C2.
