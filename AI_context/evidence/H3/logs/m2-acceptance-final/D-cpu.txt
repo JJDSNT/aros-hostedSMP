@@ -1,0 +1,7 @@
+# d5 2026-12-21T18:43:10-03:00 delays=2500 repeat=2 load=cpu
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-smp
+d96c644ad7a49b8709e0d005f30b702fe0974824901a9e82952efe32c73573c8  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/fault-online.so
+PASS delay=2500 #1 load=cpu threads=2>1 [withdrawn before it was taken; vCPU thread joined] /home/jaime/aros-hostedsmp-runs-claude/up.KHlTJc
+PASS delay=2500 #2 load=cpu threads=2>1 [withdrawn before it was taken; vCPU thread joined] /home/jaime/aros-hostedsmp-runs-claude/up.iYJHhX
+# total pass=2 fail=0

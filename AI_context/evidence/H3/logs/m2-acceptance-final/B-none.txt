@@ -1,0 +1,7 @@
+# matrix 2026-12-21T18:54:04-03:00 repeat=1 load=none m2=off timer=off program=guest-hostblock layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0060-tcp configs=full
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-up
+PASS full #1 cpus=0,1,2,3,4,5,6,7 load=none 15.9s /home/jaime/aros-hostedsmp-runs-claude/up.RnsX7P
+# total pass=1 fail=0

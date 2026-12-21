@@ -1,0 +1,37 @@
+# matrix 2026-12-21T18:25:19-03:00 repeat=10 load=none m2=--m2 timer=strict program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0060-tcp configs=full,sparse,fallback,smp-one,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-up
+PASS full #1 cpus=0,1,2,3,4,5,6,7 load=none 45.4s /home/jaime/aros-hostedsmp-runs-claude/up.rC6ayo
+PASS full #2 cpus=0,1,2,3,4,5,6,7 load=none 43.8s /home/jaime/aros-hostedsmp-runs-claude/up.fckk0q
+PASS full #3 cpus=0,1,2,3,4,5,6,7 load=none 44.4s /home/jaime/aros-hostedsmp-runs-claude/up.ZSFHCQ
+PASS full #4 cpus=0,1,2,3,4,5,6,7 load=none 43.6s /home/jaime/aros-hostedsmp-runs-claude/up.0PCdLp
+PASS full #5 cpus=0,1,2,3,4,5,6,7 load=none 44.4s /home/jaime/aros-hostedsmp-runs-claude/up.uR75bg
+PASS full #6 cpus=0,1,2,3,4,5,6,7 load=none 43.5s /home/jaime/aros-hostedsmp-runs-claude/up.bFes5f
+PASS full #7 cpus=0,1,2,3,4,5,6,7 load=none 44.2s /home/jaime/aros-hostedsmp-runs-claude/up.u7bTon
+PASS full #8 cpus=0,1,2,3,4,5,6,7 load=none 43.5s /home/jaime/aros-hostedsmp-runs-claude/up.OoTPIi
+PASS full #9 cpus=0,1,2,3,4,5,6,7 load=none 43.9s /home/jaime/aros-hostedsmp-runs-claude/up.qPYnjk
+PASS full #10 cpus=0,1,2,3,4,5,6,7 load=none 43.4s /home/jaime/aros-hostedsmp-runs-claude/up.XQalnz
+PASS sparse #1 cpus=0,7 load=none 43.6s /home/jaime/aros-hostedsmp-runs-claude/up.Q1VQpT
+PASS sparse #2 cpus=0,7 load=none 43.8s /home/jaime/aros-hostedsmp-runs-claude/up.N05HTJ
+PASS sparse #3 cpus=0,7 load=none 44.5s /home/jaime/aros-hostedsmp-runs-claude/up.VFqEle
+PASS sparse #4 cpus=0,7 load=none 43.4s /home/jaime/aros-hostedsmp-runs-claude/up.QXrRbK
+PASS sparse #5 cpus=0,7 load=none 43.5s /home/jaime/aros-hostedsmp-runs-claude/up.QFfY9i
+PASS sparse #6 cpus=0,7 load=none 45.4s /home/jaime/aros-hostedsmp-runs-claude/up.TPch0Q
+PASS sparse #7 cpus=0,7 load=none 44.0s /home/jaime/aros-hostedsmp-runs-claude/up.qXgA0V
+PASS sparse #8 cpus=0,7 load=none 43.7s /home/jaime/aros-hostedsmp-runs-claude/up.424CRi
+# matrix 2026-12-21T18:39:26-03:00 repeat=2 load=none m2=--m2 timer=strict program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0060-tcp configs=fallback,smp-one,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-up
+PASS fallback #1 cpus=0 load=none 38.0s /home/jaime/aros-hostedsmp-runs-claude/up.sjfUiB
+# matrix 2026-12-21T18:52:48-03:00 repeat=1 load=none m2=--m2 timer=strict program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0060-tcp configs=smp-one,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m2/kernel-up
+PASS smp-one #1 cpus=0,1,2,3,4,5,6,7 load=none 38.6s /home/jaime/aros-hostedsmp-runs-claude/up.kubrPf
+PASS up #1 cpus=0,1,2,3,4,5,6,7 load=none 38.1s /home/jaime/aros-hostedsmp-runs-claude/up.KTf08X
+# total pass=2 fail=0

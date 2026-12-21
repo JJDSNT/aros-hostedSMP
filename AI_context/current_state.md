@@ -254,5 +254,8 @@ research and development staging repository for Linux hosted SMP.
   AROSTCP smoke PASS on tap and eth, SMP and UP (eth needed checksum
   offload off on the veth: an eth.device finding, same on UP). Upstream
   candidates classified by origin and kind in docs/upstream.md (0046-0060;
-  0001-0045 left for C2). Next: owner's decision on D4, then freeze and
-  formal acceptance, then C2.
+  0001-0045 left for after M4). D4 technically closed (owner).
+- [M2 formal acceptance](evidence/H3/m2-acceptance-report.md)
+  (2026-12-21, incremental): every boot passed on frozen artifacts
+  (bootstrap 2f79f206, SMP kernel 93e2828e, UP kernel 168dfe4b). Awaiting
+  the owner's acceptance; C2 (lean) and M3 not started.
