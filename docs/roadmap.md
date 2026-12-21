@@ -33,6 +33,107 @@ The owner controls gate acceptance.
 Completion requires the guest to expose and use the same number of
 logical CPUs available to the Linux process at boot.
 
+A consolidation gate (C2, below) separates milestones 2 and 3 and must be
+approved by the owner before milestone 3 starts. Milestone 3 must also
+replace every structure fixed at two CPUs (the single secondary worker,
+`hosted_online_cpus = 2`, the `cpu > 1` admission refusal and the
+two-entry diagnostics) with structures sized from the boot-time CPU set.
+Two CPUs are a run and qualification configuration, not an architectural
+limit.
+
+## Working principles for every milestone
+
+Adopted by the owner on 2026-12-20. They apply to milestone 2 and to every
+later milestone and gate, not only to the current one.
+
+1. **Acceptance criteria before qualification.** Each milestone gets
+   objective, measurable and reproducible criteria (cases, configurations,
+   repetitions, failure definition) written down before its qualification
+   runs. A later change to the criteria is recorded with its reason.
+2. **Repetition and host load.** Qualification repeats each configuration
+   (see the per-milestone criteria) and also runs under host CPU
+   contention and Linux scheduling variation (competing CPU-bound host
+   processes, sparse and narrow affinity masks). Evidence records the run
+   count, duration, configuration, load condition and every failure. A
+   single passing run is never evidence of stability.
+   Testing is tiered so that the cost stays proportional (owner feedback,
+   2026-12-20: the first 200-boot matrix took about 50 minutes and was
+   judged excessive for routine work):
+   - *smoke*: one boot per configuration after each change (about 1 min);
+   - *checkpoint*: five boots per configuration without load before a
+     patch is recorded (about 5 min);
+   - *acceptance*: the repeated, loaded matrix of the milestone criteria,
+     run only when a milestone or gate is closed.
+3. **Independent qualification programs.** Guest tests stay outside the
+   production kernel and Exec, in `experiments/`, and form a permanent
+   regression suite. They use only public Exec, kernel.resource,
+   task.resource and DOS interfaces where possible, so the same binary
+   runs on UP hosted, SMP hosted and, when applicable, native SMP. The
+   upstream `developer/debug/test/smp` suite is used alongside them.
+4. **Early upstream discussion.** Fixes that may be generic are recorded in
+   [upstream.md](upstream.md#candidate-generic-fixes), separate from hosted
+   particularities, with evidence and an independent proposal each. The
+   owner reviews every proposal before any external contact.
+5. **Consolidation gates.** Before each new milestone that widens scope,
+   a gate reviews the architecture, removes or isolates diagnostics,
+   reduces hosted-only conditionals in shared code, updates documentation
+   and requalifies function and performance against the previous
+   baseline.
+
+### Architectural principles
+
+- **Diagnostics are not production code.** Removing the kernel self-tests
+  and the diagnostic-only modes (`AROS_HOSTED_H1`/`AROS_HOSTED_H2`
+  selections, bootstrap probes) from the kernel is a requirement for
+  upstream submission. They survive as external qualification tools.
+- **One shared scheduler.** Native and hosted SMP keep a common scheduler
+  and Exec implementation. When a defect may be common, investigate its
+  origin and prefer a generic fix that is compatible with both. Hosted
+  particularities stay in platform mechanisms (signals, host threads,
+  host timers) behind the existing port hooks. A defect found in hosted is
+  not assumed to exist on native SMP without investigation.
+- **No provisional fixes that block later evolution.** A fix that only
+  works for two CPUs or only for one diagnostic mode is not accepted into
+  the production path.
+
+## Milestone 2 acceptance criteria
+
+Draft for owner approval, 2026-12-20. Configurations: SMP kernel with the
+full Linux mask, SMP kernel with a sparse two-CPU mask, SMP kernel in
+online mode with a one-CPU mask (UP fallback), SMP kernel in one-CPU mode
+and the ordinary UP kernel as control.
+
+| Area | Criterion |
+|---|---|
+| Baseline | The Codex matrix at patch 0045 reproduces on Claude's builds before any change. |
+| Existing checks | `guest-up` and `guest-context` pass in every configuration. |
+| Spinlocks | No lost update or torn read with two writers per CPU; contention observed. |
+| Exec semaphores | Exclusive and shared semaphores keep their invariant across CPUs; the UP control passes the same program. |
+| Message ports | PutMsg/ReplyMsg round trips between tasks on both CPUs lose or duplicate nothing. |
+| Priority inversion | Pinned inversion behaves as on one CPU (bounded by the medium task); an idle second CPU resolves it when the low task may migrate. |
+| Exec contracts | `Forbid()` and `Disable()` are never broken by scheduler requests from another CPU or from task.resource; checked by a negative-control test. |
+| Affinity | No transiently empty mask is acted on; migration wakeups are not lost; no syscall is issued while a scheduler spinlock is held. |
+| Hosted services | DOS file I/O on the host filesystem, the allocator and timer.device run from processes on each CPU without errors or misplacement. |
+| UP fallback | Online mode with fewer than two eligible host CPUs, or a secondary that does not come online, continues with one CPU and reports it. |
+| Repetition | 20 boots per SMP configuration without load and 20 under host CPU contention, plus 20 UP control boots: zero failures and zero timeouts. |
+
+Defects found in the inherited series are recorded separately from
+regressions introduced by new patches.
+
+## Consolidation gate C2 (between milestones 2 and 3)
+
+Mandatory, approved by the owner before milestone 3 starts:
+
+1. Architectural review of the patch series against the shared-scheduler
+   principle; generic fixes proposed upstream where applicable.
+2. Separation of diagnostics: kernel self-tests and diagnostic modes move
+   to external tools or are removed from the production path.
+3. Reduction of `AROS_LINUX_HOSTED_IPI` conditionals in shared code to
+   port hooks or generic fixes.
+4. Documentation of the production design and of the remaining limits.
+5. Functional and performance requalification against the milestone 2
+   baseline (milestone 2 suite, C-Ray timing, UP control).
+
 ## Review gates
 
 | Gate | Deliverable | Acceptance evidence |

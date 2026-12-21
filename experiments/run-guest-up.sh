@@ -8,7 +8,13 @@ h2=""
 renderer=""
 scene=""
 smp=""
+m2=""
 while [[ $# -gt 0 ]]; do
+    if [[ $1 == --m2 ]]; then
+        m2=1
+        shift
+        continue
+    fi
     if [[ $1 == --exec-smp-one ]]; then
         smp=1
         shift
@@ -22,7 +28,7 @@ while [[ $# -gt 0 ]]; do
         --c-ray:?*) renderer=$(realpath -e -- "$2") ;;
         --scene:?*) scene=$(realpath -e -- "$2") ;;
         *)
-            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal|online-signal] [--c-ray PATH --scene PATH]" >&2
+            echo "Usage: $0 [--kernel PATH] [--bootstrap PATH] [--exec-smp-one] [--m2] [--h1 park|fail-startup | --h2 queue|signal|runtime-signal|online-signal] [--c-ray PATH --scene PATH]" >&2
             exit 2
             ;;
     esac
@@ -37,11 +43,24 @@ fi
 if [[ -n $renderer && -z $scene || -z $renderer && -n $scene ]]; then
     exit 2
 fi
+# Online mode with fewer than two eligible Linux CPUs must fall back to one
+# online guest CPU and keep booting (milestone 2 UP fallback criterion).
+online=""
+fallback=""
+if [[ $h2 == online-signal ]]; then
+    if (( $(python3 -c 'import os; print(len(os.sched_getaffinity(0)))') < 2 )); then
+        fallback=1
+    else
+        online=1
+    fi
+fi
 
 project=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 sdk="$HOME/aros-sdk"
-root=/tmp/aros-hostedsmp-h0-codex
-grep -Fq "| codex | $root |" "$sdk/WORKSPACES.md"
+# The run root must be a registered workspace of the agent running the test.
+root=${AROS_HOSTEDSMP_RUN_ROOT:-/tmp/aros-hostedsmp-h0-codex}
+registered=${root/#$HOME/\~}
+grep -Fq "$root" "$sdk/WORKSPACES.md" || grep -Fq "$registered" "$sdk/WORKSPACES.md"
 pair=$(realpath "$sdk/hosted-x86_64/current")
 "$sdk/tools/disk-check.sh" "$root"
 mkdir -p "$root"
@@ -52,11 +71,12 @@ printf 'pair=%s\nguest_lower=%s/guest\n' "$pair" "$pair" > "$run/manifest"
 printf 'h1=%s\n' "${h1:-off}" >> "$run/manifest"
 printf 'h2=%s\n' "${h2:-off}" >> "$run/manifest"
 printf 'exec_smp_one=%s\n' "${smp:-off}" >> "$run/manifest"
+printf 'm2=%s\n' "${m2:-off}" >> "$run/manifest"
 uname -srmo >> "$run/manifest"
 getconf GNU_LIBC_VERSION >> "$run/manifest"
 "$pair/bin/x86_64-aros-gcc" -dumpfullversion >> "$run/manifest"
 sha256sum "$pair/guest/boot/linux/"{AROSBootstrap,kernel} \
-    "$project/experiments/"{guest-up,guest-context}.c >> "$run/manifest"
+    "$project/experiments/"{guest-up,guest-context,guest-m2}.c >> "$run/manifest"
 if [[ -n $kernel ]]; then
     printf 'kernel_override=%s\n' "$kernel" >> "$run/manifest"
     sha256sum "$kernel" >> "$run/manifest"
@@ -73,11 +93,13 @@ fi
     "$project/experiments/guest-up.c" -o "$run/h0-up"
 "$pair/bin/x86_64-aros-gcc" -std=gnu11 -O2 -Wall -Wextra -Werror \
     "$project/experiments/guest-context.c" -o "$run/h3-context"
+"$pair/bin/x86_64-aros-gcc" -std=gnu11 -O2 -Wall -Wextra -Werror \
+    "$project/experiments/guest-m2.c" -o "$run/m2"
 mkdir "$run/"{upper,work,guest}
 # Overlayfs creates a private work subdirectory with mode 000.
 trap 'chmod u+rwx "$run/work/work" 2>/dev/null || true' EXIT
 
-unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" <<'NAMESPACE'
+unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" "$m2" "$online" <<'NAMESPACE'
 pair=$1
 run=$2
 kernel=$3
@@ -87,6 +109,8 @@ h2=$6
 renderer=$7
 scene=$8
 smp=$9
+m2=${10}
+online=${11}
 mount -t overlay overlay \
     -o "lowerdir=$pair/guest,upperdir=$run/upper,workdir=$run/work" "$run/guest"
 printf 'storage=overlayfs\n' >> "$run/manifest"
@@ -97,7 +121,7 @@ fi
 if [[ -n $bootstrap ]]; then
     cp "$bootstrap" boot/linux/AROSBootstrap
 fi
-cp "$run/"{h0-up,h3-context} C/
+cp "$run/"{h0-up,h3-context,m2} C/
 mkdir out
 if [[ -n $renderer ]]; then
     cp "$renderer" C/c-ray
@@ -112,7 +136,7 @@ FailAt 21
 Version >SYS:out/version.log
 STARTUP
 negative=expect-two
-if [[ $h2 == online-signal ]]; then
+if [[ -n $online ]]; then
     printf 'C:h0-up expect-online-two >SYS:out/positive.log\n' >> S/h0-up
     negative=expect-three
 elif [[ $h2 == runtime-signal ]]; then
@@ -135,6 +159,18 @@ If NOT WARN
     Echo >SYS:out/context-status.log accepted
 EndIf
 STARTUP
+if [[ -n $m2 ]]; then
+    m2_cpus=1
+    if [[ -n $online ]]; then
+        m2_cpus=${AROS_HOSTEDSMP_M2_CPUS:-2}
+    fi
+    printf 'C:m2 expect-cpus %s >SYS:out/m2.log\n' "$m2_cpus" >> S/h0-up
+    cat >> S/h0-up <<'STARTUP'
+If NOT WARN
+    Echo >SYS:out/m2-status.log accepted
+EndIf
+STARTUP
+fi
 if [[ -n $renderer ]]; then
     cat >> S/h0-up <<'STARTUP'
 C:c-ray SYS:out/render-scene.json -j 1 -s 16 -d 128x128 -t 32x32 -c 0 -o SYS:out/render-one/sphere.png >SYS:out/render-one.log
@@ -151,7 +187,7 @@ cat >> S/h0-up <<'STARTUP'
 Shutdown
 STARTUP
 status=0
-AROS_HOSTED_H1="$h1" AROS_HOSTED_H2="$h2" timeout 60s xvfb-run -a boot/linux/AROSBootstrap \
+AROS_HOSTED_H1="$h1" AROS_HOSTED_H2="$h2" timeout "$([[ -n $m2 ]] && echo 240s || echo 60s)" xvfb-run -a boot/linux/AROSBootstrap \
     > "$run/serial.log" 2>&1 || status=$?
 printf '%s\n' "$status" > "$run/exit-status"
 NAMESPACE
@@ -182,8 +218,12 @@ if [[ -n $h2 ]]; then
     grep -Fx '[H2] shared IPI queue: synchronous round trip cpu=0 -> cpu=1 -> cpu=0' "$run/serial.log"
     if [[ $h2 == runtime-signal ]]; then
         grep -Fx '[SMP] post-bootstrap directed IPI round trip completed' "$run/serial.log"
-    elif [[ $h2 == online-signal ]]; then
+    elif [[ -n $online ]]; then
         grep -Fx '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"
+    elif [[ -n $fallback ]]; then
+        if grep -Fxq '[SMP] secondary left the scheduler before shutdown' "$run/serial.log"; then
+            exit 1
+        fi
     else
         grep -Fx '[H2] shared IPI queue: synchronous call rejected after close' "$run/serial.log"
     fi
@@ -221,8 +261,11 @@ elif grep -Eq '\[H[12]\]' "$run/serial.log"; then
     exit 1
 fi
 expected=1
-if [[ $h2 == online-signal ]]; then
+if [[ -n $online ]]; then
     expected=2
+fi
+if [[ -n $fallback ]]; then
+    grep -Fx '[SMP] secondary CPU unavailable; continuing with one online CPU' "$run/serial.log"
 fi
 grep -Fx "count=$expected cpu=0 expected=$expected" "$out/positive.log"
 if [[ -n $smp ]]; then
@@ -244,7 +287,7 @@ if [[ -n $smp ]]; then
             exit 1
         fi
     fi
-    if [[ $h2 == online-signal ]]; then
+    if [[ -n $online ]]; then
         grep -Fx '[SMP] Exec scheduler active on two online CPUs' "$run/serial.log"
         grep -Fx 'PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup' "$out/positive.log"
         grep -Fx 'PASS: cross-CPU Wait/Signal completed 256 round trips' "$out/positive.log"
@@ -272,6 +315,14 @@ grep -Fx "count=$expected cpu=0 expected=$((expected + 1))" "$out/negative.log"
 grep -Fx rejected "$out/negative-status.log"
 grep -Fx 'Exec preemption, XMM15 and errno: worker A=1 worker B=1' "$out/context.log"
 grep -Fx accepted "$out/context-status.log"
+if [[ -n $m2 ]]; then
+    cat "$out/m2.log"
+    grep -Fx 'm2: failures=0' "$out/m2.log"
+    grep -Fx accepted "$out/m2-status.log"
+    if grep -q '^FAIL' "$out/m2.log"; then
+        exit 1
+    fi
+fi
 if [[ -n $renderer ]]; then
     for variant in render-one render-two; do
         grep -Fx accepted "$out/$variant-status.log"

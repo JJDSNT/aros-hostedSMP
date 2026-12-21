@@ -5,7 +5,7 @@
 | Milestone | Status | Evidence still required |
 | --- | --- | --- |
 | Admit CPU 1 to the Exec scheduler | Validated on Linux hosted x86_64 | Two CPUs remained online after DOS startup. Ordinary tasks preempted on both CPUs and overlapped on distinct Linux CPUs. [Evidence](evidence/H3/guest-online-secondary.md) |
-| Qualify two-CPU Exec and hosted services | In progress | [Cross-CPU Wait/Signal, parked and running-task migration, and remote removal](evidence/H3/guest-running-task-migration.md) passed on full and sparse Linux affinity masks. Lock contention and hosted service stress remain open. |
+| Qualify two-CPU Exec and hosted services | In progress | [Cross-CPU Wait/Signal, parked and running-task migration, and remote removal](evidence/H3/guest-running-task-migration.md) passed on full and sparse Linux affinity masks. [Exec Forbid/Disable contracts, spinlock and semaphore contention, message ports, priority inversion, DOS host I/O and UP fallback](evidence/H3/guest-m2-contracts.md) passed 200/200 with and without host load after fixing five inherited defects (0046–0049). Open: global timer rate, other hosted drivers, blocking host calls, upstream SMP suite, owner approval of the criteria. |
 | Match the Linux process's eligible CPU count | Pending | The scheduler exposes and uses the full eligible count, including sparse Linux masks. |
 | Qualify applications and regressions | Pending | Per-CPU load, a distributed C-Ray render and the ordinary UP regression suite pass. |
 
@@ -194,3 +194,22 @@ research and development staging repository for Linux hosted SMP.
   keeps CPU 1 online after DOS startup in the opt-in `online-signal`
   mode. Contention, migration, task lifecycle and hosted service stress
   coverage remain open, along with sizing beyond two CPUs.
+- 2026-12-20: **Handoff to Claude.** The owner moved the implementation
+  line from Codex to Claude at `24ae2bc768` (patch 0045). Codex's
+  worktree, builds and run directories stay intact. Claude works in
+  `~/AROS-hostedsmp-claude` (branch `claude/hosted-smp-m2`) with builds
+  `~/aros-build-hostedsmp-up-claude` and `~/aros-build-hostedsmp-smp-claude`
+  and runs in `~/aros-hostedsmp-runs-claude`, all registered in
+  `~/aros-sdk/WORKSPACES.md`. The 45 numbered patches replayed onto
+  `4bdb4827f9` reproduce the `24ae2bc768` tree exactly (same git tree
+  `e1fddd947b`). The owner adopted the working principles, milestone 2
+  acceptance criteria draft and consolidation gate C2 recorded in the
+  [roadmap](../docs/roadmap.md#working-principles-for-every-milestone).
+- [ISSUE-0002](issues/ISSUE-0002.md) tracks the defects found by review
+  of patches 0043–0045, separately from regressions of new patches.
+- [Milestone 2 contracts](evidence/H3/guest-m2-contracts.md): Claude
+  reproduced the 0045 baseline (160/160, SMP kernel byte-identical), then
+  reproduced and fixed five inherited defects (ISSUE-0002). The hosted
+  `KrnScheduleCPU()` broke `Forbid()` and `Disable()` on the calling CPU.
+  The new `experiments/guest-m2.c` suite and `run-matrix.sh` passed 200/200
+  at patch 0049. Testing is now tiered (smoke, checkpoint, acceptance).

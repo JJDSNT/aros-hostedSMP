@@ -1,0 +1,12 @@
+# matrix 2026-12-20T21:13:00-03:00 repeat=3 load=none m2=off configs=fallback
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+8bfaaf4129df05cd92e3a5a97845b557ce16a9afeb7377fd3dd9176ce6227261  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+8df8a75b534a1e55c31041063ea29089e0b792dbae12087f572dbbd07c50b42d  /home/jaime/aros-build-hostedsmp-smp-claude/bin/linux-x86_64-smp/AROS/boot/linux-smp/kernel
+f0f31b5d65f8d18894c8451a17b6605406be2cf0557dd7de945e38479213e1ef  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/kernel
+FAIL fallback #1 cpus=0 load=none 1.3s /home/jaime/aros-hostedsmp-runs-claude/up.lOLyPN
+    Run directory: /home/jaime/aros-hostedsmp-runs-claude/up.lOLyPN
+FAIL fallback #2 cpus=0 load=none 1.2s /home/jaime/aros-hostedsmp-runs-claude/up.2H8ir4
+    Run directory: /home/jaime/aros-hostedsmp-runs-claude/up.2H8ir4
+FAIL fallback #3 cpus=0 load=none 1.2s /home/jaime/aros-hostedsmp-runs-claude/up.yI4pRQ
+    Run directory: /home/jaime/aros-hostedsmp-runs-claude/up.yI4pRQ
+# total pass=0 fail=3

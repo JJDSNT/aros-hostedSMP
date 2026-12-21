@@ -1,0 +1,121 @@
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index 01ed48ead02af3cb2f03dbdfed8acdef13c6002e..478824907ab96a451ac1afad85871295e5bf0fb6 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -26,6 +26,7 @@
+ #include "kernel_intern.h"
+ #include "kernel_interrupts.h"
+ #include "kernel_scheduler.h"
++#include <kernel_syscall.h>
+ #include "kernel_unix.h"
+ #include <kernel_ipicall.h>
+ 
+@@ -366,6 +367,22 @@ BOOL core_HostedScheduleCPUs(void *mask, struct KernelBase *KernelBase)
+     return local;
+ }
+ 
++/*
++ * A reschedule request for the calling CPU, with the semantics of the
++ * native self-IPI: mark the switch pending and switch now only where the
++ * running task allows it. Inside Forbid() or Disable() the pending flag is
++ * acted on by Permit() or Enable(); in supervisor mode by the interrupt
++ * exit. SC_SCHEDULE itself does not check the nest counts, so it must
++ * only be issued where Exec would call KrnSchedule() (see Reschedule()).
++ */
++void core_HostedRescheduleSelf(struct KernelBase *KernelBase)
++{
++    FLAG_SCHEDSWITCH_SET;
++    if (!SUPERVISOR_COUNT(KernelBase) && GET_THIS_TASK &&
++        TDNESTCOUNT_GET < 0 && IDNESTCOUNT_GET < 0)
++        krnSysCall(SC_SCHEDULE);
++}
++
+ static void hosted_ipi_drain(void)
+ {
+     ULONG pending = krnIPIAck(KRN_IPIF_CALL | KRN_IPIF_RESCHED);
+diff --git a/arch/all-unix/kernel/mmakefile.src b/arch/all-unix/kernel/mmakefile.src
+index a1d0cee3c6cdcb53b5b1811649f42f9e0461353e..3dafb2c6b0b52896a5d3a135cf42954fb8051a98 100644
+--- a/arch/all-unix/kernel/mmakefile.src
++++ b/arch/all-unix/kernel/mmakefile.src
+@@ -44,7 +44,7 @@ ifneq ($(AROS_TARGET_VARIANT),)
+ -include $(SRCDIR)/arch/$(CPU)-$(ARCH)/$(AROS_TARGET_VARIANT)/kernel/make.opts
+ endif
+ 
+-FUNCS := cause cli issuper kernel_debug maygetchar sti setprotection \
++FUNCS := cause cli issuper kernel_debug maygetchar sti setprotection schedulecpu \
+ 	 obtaininput releaseinput getpagesize allockernelbase \
+ 	 allocpages freepages
+ FILES := kernel_startup kernel kernel_cpu kernel_intr cpu_$(CPU)
+diff --git a/arch/all-unix/kernel/schedulecpu.c b/arch/all-unix/kernel/schedulecpu.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..304434077a323e99549525372fad30d5efad7b95
+--- /dev/null
++++ b/arch/all-unix/kernel/schedulecpu.c
+@@ -0,0 +1,41 @@
++/*
++    Copyright (C) 2017-2026, The AROS Development Team. All rights reserved.
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include "kernel_base.h"
++#include "kernel_intern.h"
++#include <kernel_syscall.h>
++
++#ifdef AROS_LINUX_HOSTED_IPI
++BOOL core_HostedScheduleCPUs(void *mask, struct KernelBase *KernelBase);
++void core_HostedRescheduleSelf(struct KernelBase *KernelBase);
++#endif
++
++/*
++ * Exec SMP asks CPUs to reschedule through this call, including the
++ * calling CPU (SetTaskPri(), RemTask(), NewAddTask(), Cause(),
++ * SetTaskAffinity()). Native SMP sends each CPU in the mask, itself too,
++ * a reschedule IPI: an interrupt, which waits for Disable() to end and
++ * does not switch tasks inside Forbid(). Hosted SMP keeps that contract:
++ * the other CPUs get a directed IPI and the calling CPU gets a pending
++ * switch that Permit(), Enable() or the interrupt exit act on.
++ */
++AROS_LH1(void, KrnScheduleCPU,
++         AROS_LHA(void *, cpu_mask, A0),
++         struct KernelBase *, KernelBase, 47, Kernel)
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (core_HostedScheduleCPUs(cpu_mask, KernelBase))
++        core_HostedRescheduleSelf(KernelBase);
++#else
++    (void)cpu_mask;
++    krnSysCall(SC_SCHEDULE);
++#endif
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/rom/kernel/schedulecpu.c b/rom/kernel/schedulecpu.c
+index 686bb8f958af4c53a2c19865eacc7fc38f45f8e9..a080736328e5aa5dcdff3c333b81715e96c4f072 100644
+--- a/rom/kernel/schedulecpu.c
++++ b/rom/kernel/schedulecpu.c
+@@ -9,10 +9,6 @@
+ #include <kernel_base.h>
+ #include <kernel_syscall.h>
+ 
+-#ifdef AROS_LINUX_HOSTED_IPI
+-BOOL core_HostedScheduleCPUs(void *mask, struct KernelBase *KernelBase);
+-#endif
+-
+ /*****************************************************************************
+ 
+     NAME */
+@@ -56,10 +52,6 @@ BOOL core_HostedScheduleCPUs(void *mask, struct KernelBase *KernelBase);
+ {
+     AROS_LIBFUNC_INIT
+ 
+-#ifdef AROS_LINUX_HOSTED_IPI
+-    if (!core_HostedScheduleCPUs(cpu_mask, KernelBase))
+-        return;
+-#endif
+     krnSysCall(SC_SCHEDULE);
+ 
+     AROS_LIBFUNC_EXIT

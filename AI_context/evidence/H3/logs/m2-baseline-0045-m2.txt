@@ -1,0 +1,45 @@
+# matrix 2026-12-20T21:14:24-03:00 repeat=3 load=none m2=--m2 configs=full,sparse,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3,4,5,6,7
+8bfaaf4129df05cd92e3a5a97845b557ce16a9afeb7377fd3dd9176ce6227261  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/AROSBootstrap
+8df8a75b534a1e55c31041063ea29089e0b792dbae12087f572dbbd07c50b42d  /home/jaime/aros-build-hostedsmp-smp-claude/bin/linux-x86_64-smp/AROS/boot/linux-smp/kernel
+f0f31b5d65f8d18894c8451a17b6605406be2cf0557dd7de945e38479213e1ef  /home/jaime/aros-build-hostedsmp-up-claude/bin/linux-x86_64/AROS/boot/linux/kernel
+FAIL full #1 cpus=0,1,2,3,4,5,6,7 load=none 11.3s /home/jaime/aros-hostedsmp-runs-claude/up.WUUKgQ
+    inversion(low may use CPU 0): low=1 high=2 medium=3
+    PASS: an idle second CPU resolved priority inversion
+    hosted services: workers=4/4 rounds=96/96 errors=0 misplaced=0 exited=1
+    PASS: host file I/O, allocator and timer.device from processes on each CPU
+    m2: failures=2
+FAIL full #2 cpus=0,1,2,3,4,5,6,7 load=none 11.0s /home/jaime/aros-hostedsmp-runs-claude/up.04BVl5
+    inversion(low may use CPU 0): low=1 high=2 medium=3
+    PASS: an idle second CPU resolved priority inversion
+    hosted services: workers=4/4 rounds=96/96 errors=0 misplaced=0 exited=1
+    PASS: host file I/O, allocator and timer.device from processes on each CPU
+    m2: failures=2
+FAIL full #3 cpus=0,1,2,3,4,5,6,7 load=none 11.4s /home/jaime/aros-hostedsmp-runs-claude/up.NFdxBW
+    inversion(low may use CPU 0): low=1 high=2 medium=3
+    PASS: an idle second CPU resolved priority inversion
+    hosted services: workers=4/4 rounds=96/96 errors=0 misplaced=0 exited=1
+    PASS: host file I/O, allocator and timer.device from processes on each CPU
+    m2: failures=2
+FAIL sparse #1 cpus=0,7 load=none 12.0s /home/jaime/aros-hostedsmp-runs-claude/up.2yS1OP
+    inversion(low may use CPU 0): low=1 high=2 medium=3
+    PASS: an idle second CPU resolved priority inversion
+    hosted services: workers=4/4 rounds=96/96 errors=0 misplaced=0 exited=1
+    PASS: host file I/O, allocator and timer.device from processes on each CPU
+    m2: failures=2
+FAIL sparse #2 cpus=0,7 load=none 12.8s /home/jaime/aros-hostedsmp-runs-claude/up.NGtBZf
+    inversion(low may use CPU 0): low=1 high=2 medium=3
+    PASS: an idle second CPU resolved priority inversion
+    hosted services: workers=4/4 rounds=96/96 errors=0 misplaced=0 exited=1
+    PASS: host file I/O, allocator and timer.device from processes on each CPU
+    m2: failures=2
+FAIL sparse #3 cpus=0,7 load=none 12.0s /home/jaime/aros-hostedsmp-runs-claude/up.SFeRKl
+    inversion(low may use CPU 0): low=1 high=2 medium=3
+    PASS: an idle second CPU resolved priority inversion
+    hosted services: workers=4/4 rounds=96/96 errors=0 misplaced=0 exited=1
+    PASS: host file I/O, allocator and timer.device from processes on each CPU
+    m2: failures=2
+PASS up #1 cpus=0,1,2,3,4,5,6,7 load=none 6.5s /home/jaime/aros-hostedsmp-runs-claude/up.wwW55g
+PASS up #2 cpus=0,1,2,3,4,5,6,7 load=none 6.6s /home/jaime/aros-hostedsmp-runs-claude/up.um5z0v
+PASS up #3 cpus=0,1,2,3,4,5,6,7 load=none 6.1s /home/jaime/aros-hostedsmp-runs-claude/up.WylBm1
+# total pass=3 fail=6

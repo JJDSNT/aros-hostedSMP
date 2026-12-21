@@ -1,0 +1,20 @@
+m2: cpus=2 expected=2 cpu=0
+forbid/new task: ran_inside=0 ran_after=1
+PASS: a higher-priority task created inside Forbid() waits for Permit()
+self-migration in Forbid(): before=0 inside=1 after=1
+FAIL: a task leaving its CPU inside Forbid() moves only after Permit()
+self-migration in Disable(): before=0 inside=1 after=1
+FAIL: a task leaving its CPU inside Disable() moves only after Enable()
+spinlock: writes=400000/400000 reads=50000 torn=0 contended=127172 misplaced=0
+PASS: kernel spinlock write/read exclusion under two-CPU contention
+semaphore: writes=80000/80000 reads=20000 torn=0 attempted=2 misplaced=0
+PASS: Exec SignalSemaphore exclusive/shared exclusion across tasks
+messages: received=8000/8000 sum_ok=1 reply_errors=0 misplaced=0
+PASS: PutMsg/ReplyMsg round trips between tasks on both CPUs
+inversion(low pinned): low=2 high=3 medium=1
+PASS: pinned priority inversion bounded by the medium task, as on one CPU
+inversion(low may use CPU 0): low=1 high=2 medium=3
+PASS: an idle second CPU resolved priority inversion
+hosted services: workers=4/4 rounds=96/96 errors=0 misplaced=0 exited=1
+PASS: host file I/O, allocator and timer.device from processes on each CPU
+m2: failures=2

@@ -1,0 +1,158 @@
+diff --git a/arch/all-unix/bootstrap/h1_worker.c b/arch/all-unix/bootstrap/h1_worker.c
+index a281b76109f0aa7bfe898561fa84c3b6bf3fbf52..4ec1a717250786f41e1f808aafa36f0a7cffcabe 100644
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -555,6 +555,35 @@ static int h2_wait_online(void)
+     return !atomic_load_explicit(&secondary_stop, memory_order_acquire);
+ }
+ 
++/*
++ * Withdraw a secondary that did not report itself online in time. Its
++ * idle loop returns as soon as it sees the stop request, and the worker
++ * marks the request idle once the entry has returned; only then is the
++ * bootstrap task the kernel's again. The boot thread's affinity is
++ * restored. Returns 0 if the secondary did not return within the bound.
++ */
++static int h2_stop_online(void)
++{
++    if (!secondary_online_started)
++        return 1;
++    atomic_store_explicit(&secondary_stop, 1, memory_order_release);
++    h2_wake(1);
++    for (unsigned int wait = 0; wait < 2000; wait++)
++    {
++        if (atomic_load_explicit(&secondary_request, memory_order_acquire) == SECONDARY_IDLE)
++        {
++            int restored = syscall(SYS_sched_setaffinity, 0, online_boot_affinity.map_size,
++                                   online_boot_affinity.words) == 0;
++            host_cpu_affinity_release(&online_boot_affinity);
++            secondary_online_started = 0;
++            return restored;
++        }
++        struct timespec pause = { 0, 1000000 };
++        nanosleep(&pause, NULL);
++    }
++    return 0;
++}
++
+ /* The boot thread submits one bounded entry and retains the worker until it returns. */
+ static int h2_run_secondary_common(void (*entry)(void *), void (*boot_work)(void *), void *arg)
+ {
+@@ -897,5 +926,6 @@ const struct HostedIPI Host_H2_IPI =
+     .run_secondary_with_boot_work = h2_run_secondary_with_boot_work,
+     .start_online = h2_start_online,
+     .wait_online = h2_wait_online,
++    .stop_online = h2_stop_online,
+ };
+ #endif
+diff --git a/arch/all-unix/bootstrap/hostinterface.c b/arch/all-unix/bootstrap/hostinterface.c
+index 6e97fb7192c854a53dc7c566d1966e5f341c8725..2b85f580f27d97b0c2ddd3d9ea9f4a2250c0813c 100644
+--- a/arch/all-unix/bootstrap/hostinterface.c
++++ b/arch/all-unix/bootstrap/hostinterface.c
+@@ -61,7 +61,7 @@ static struct HostInterface _HostIFace =
+ {
+     AROS_ARCHITECTURE,
+ #if defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
+-    HOSTINTERFACE_ONLINE_VERSION,
++    HOSTINTERFACE_ONLINE_STOP_VERSION,
+ #else
+     HOSTINTERFACE_VERSION,
+ #endif
+diff --git a/arch/all-unix/kernel/hostinterface.h b/arch/all-unix/kernel/hostinterface.h
+index ae0154bf6b659a4631be1c1c8f2f9f4a85987c5d..41fc78e7cfdad3da3de43b63d30049099b56bf3c 100644
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -18,6 +18,7 @@
+ #define HOSTINTERFACE_QUANTUM_VERSION 18
+ #define HOSTINTERFACE_OVERLAP_VERSION 19
+ #define HOSTINTERFACE_ONLINE_VERSION 20
++#define HOSTINTERFACE_ONLINE_STOP_VERSION 21
+ 
+ struct HostedExecState;
+ 
+@@ -49,6 +50,7 @@ struct HostedIPI
+     int (*run_secondary_with_boot_work)(void (*entry)(void *), void (*boot_work)(void *), void *arg);
+     int (*start_online)(void (*entry)(void *), void *arg);
+     int (*wait_online)(void);
++    int (*stop_online)(void);
+ };
+ 
+ struct HostInterface
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index 478824907ab96a451ac1afad85871295e5bf0fb6..4e2c8776a3bc89387a6bb152cb49dadd04b8322b 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -1513,7 +1513,15 @@ static void hosted_secondary_online(void *arg)
+     nbug("[SMP] secondary left the scheduler before shutdown\n");
+ }
+ 
+-static BOOL hosted_start_online_secondary(struct KernelBase *KernelBase)
++enum HostedOnlineStart { ONLINE_STARTED, ONLINE_UNAVAILABLE, ONLINE_LOST };
++
++/*
++ * Bring CPU 1 into the scheduler. ONLINE_UNAVAILABLE means nothing of the
++ * attempt is left: the boot continues with one CPU, as the roadmap asks.
++ * ONLINE_LOST means the secondary took the task and could not be confirmed
++ * to have given it back, so the boot cannot continue safely.
++ */
++static enum HostedOnlineStart hosted_start_online_secondary(struct KernelBase *KernelBase)
+ {
+     struct Task *task = hosted_create_task_with_stack(KernelBase, 1);
+     const struct TagItem tags[] = {{ TAG_DONE, 0 }};
+@@ -1530,15 +1538,21 @@ static BOOL hosted_start_online_secondary(struct KernelBase *KernelBase)
+             for (ULONG spin = 0; spin < 50000000; spin++)
+             {
+                 if (KrnGetCPUCount() == 2)
+-                    return TRUE;
++                    return ONLINE_STARTED;
+                 asm volatile("pause" ::: "memory");
+             }
+-            return FALSE; /* The published host entry still owns the task. */
++            /* Ask the secondary to leave; it gives the task back on return. */
++            if (HostIFace->Version < HOSTINTERFACE_ONLINE_STOP_VERSION ||
++                !hosted_ipi->stop_online || !hosted_ipi->stop_online())
++                return ONLINE_LOST;
++            AROS_HOST_BARRIER
++            if (KrnGetCPUCount() != 1)
++                return ONLINE_LOST;
+         }
+     }
+     if (task)
+         krn_DisposeBootstrapTask(task, KernelBase, SysBase);
+-    return FALSE;
++    return ONLINE_UNAVAILABLE;
+ }
+ 
+ extern BOOL Exec_HostedPrepareAffinity(struct ExecBase *SysBase);
+@@ -1783,12 +1797,27 @@ int core_Start(void *libc)
+         __atomic_store_n(&hosted_runtime_ipi, 1, __ATOMIC_RELEASE);
+     if (online)
+     {
+-        if (HostIFace->Version < HOSTINTERFACE_ONLINE_VERSION ||
+-            !hosted_ipi->start_online || !hosted_ipi->wait_online ||
+-            !hosted_start_online_secondary(KernelBase))
++        enum HostedOnlineStart start = ONLINE_UNAVAILABLE;
++
++        if (HostIFace->Version >= HOSTINTERFACE_ONLINE_VERSION &&
++            hosted_ipi->start_online && hosted_ipi->wait_online)
++            start = hosted_start_online_secondary(KernelBase);
++        if (start == ONLINE_LOST)
++        {
++            nbug("[SMP] secondary CPU kept its bootstrap task; cannot continue\n");
+             return FALSE;
+-        nbug("[SMP] Exec scheduler active on two online CPUs\n");
++        }
++        if (start == ONLINE_UNAVAILABLE)
++        {
++            /* Continue as the one-CPU SMP build: no CPU 1 to schedule or signal. */
++            __atomic_store_n(&hosted_runtime_ipi, 0, __ATOMIC_RELEASE);
++            __atomic_store_n(&hosted_affinity_capacity, 1, __ATOMIC_RELEASE);
++            online = FALSE;
++            nbug("[SMP] secondary CPU unavailable; continuing with one online CPU\n");
++        }
+     }
++    if (online)
++        nbug("[SMP] Exec scheduler active on two online CPUs\n");
+     else
+         nbug("[SMP] Exec scheduler affinity active on one online CPU\n");
+ #endif

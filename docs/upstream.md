@@ -36,3 +36,19 @@ Follow [aros-sdk POLICY](https://github.com/JJDSNT/aros-sdk/blob/main/POLICY.md)
 and [WORKFLOW](https://github.com/JJDSNT/aros-sdk/blob/main/WORKFLOW.md).
 Experimental guest images and toolchains must not replace the central active
 pair without its prescribed qualification and explicit user approval.
+
+## Candidate generic fixes
+
+Owner rule (2026-12-20): document candidates here with evidence and an
+independent proposal; the owner approves before any contact with the
+AROS maintainers. Status values: *hosted-only*, *generic candidate*
+(needs native investigation), *proposed* (owner-approved for discussion).
+
+| Topic | Origin | Status |
+|---|---|---|
+| Running-task migration when the source CPU has no other ready task (`core_Schedule` keeps a task whose affinity excludes its CPU) | Static reading of the shared x86 scheduler; hosted fix in patch 0045 | generic candidate: native latency/liveness not yet investigated |
+| Lost migration wakeup: destination kicked before the source publishes the task on TaskReady | Patch 0045 | generic candidate: native CPUs have a periodic local timer, so native impact may be latency only |
+| In-place rewrite of a task's affinity mask can be observed empty by lock-free readers | Review of 0045 | generic candidate |
+| Hosted `KrnScheduleCPU()` switched the caller inside `Forbid()`/`Disable()` | Inherited hosted series (D1) | hosted-only: native x86 SMP uses a self-IPI and is correct; fixed in 0046 |
+| `SetTaskAffinity()`: reschedule only CPUs concerned, kick the source CPU, fence between mask rewrite and state read | 0047 | generic candidate: shared task.resource code; native not built or run here |
+| Scheduler port hooks `KRN_SCHED_LEAVE_EXCLUDED_CPU` / `KRN_SCHED_NOTIFY_MIGRATION()` | 0048 | generic candidate for native after investigating its migration latency |
