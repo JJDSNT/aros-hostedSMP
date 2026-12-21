@@ -17,6 +17,12 @@ interrupted run, without load, `full` configuration:
 | G. AROSTCP smoke | guest-tcp on tap and eth (net-tcp.sh) | 3 each | every echoed byte matches, every server served; works on SMP, does not qualify the stack's concurrency |
 
 Zero failures and zero timeouts, as for A-D. About 3.5 hours in all.
+
+First start at 18:24 aborted after 20 boots, all FAIL in 1.5 s: the frozen
+harness copy was not under an `experiments/` directory, so the scripts
+did not find the guest sources (no guest ran). Harness moved to
+`harness-m2/experiments`, unchanged; log kept in
+`logs/m2-acceptance-aborted-harness-path`. Restarted from the beginning.
 The earlier text below describes the interrupted run at 0053.
 
 **Run at 0053 interrupted on 2026-12-21 after 19 boots (19/19 PASS) of
