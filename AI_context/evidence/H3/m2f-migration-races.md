@@ -63,8 +63,12 @@ not come back, but the exact interleaving was not traced.
 `logs/m2f-checkpoint-variant-A.txt` was taken with 0059 and the withdrawn
 D4 variant: 5/5 SMP, 5/5 UP, fallback, one CPU and 4/4 D5 cases pass; the
 upstream suite passes but for SMP-MMap (known: no MMU control on hosted).
-With the final 0060 (`bc584b309f`, SMP kernel `93e2828e`): running; the
-result is added when it ends. 0060 is not qualified before that.
+With the final 0060 (`f2a63386b7`, SMP kernel `93e2828e`, bootstrap
+`2f79f206`; `logs/m2f-checkpoint-0060.txt`): 5/5 SMP, 5/5 UP, fallback, one
+CPU, 4/4 D5 cases; upstream suite 22 of 23, SMP-MMap as below. Three more
+boots each: `guest-affmove` none late, worst 809 us; `guest-thistask` 0
+wrong. `guest-tap` on tap and eth, 3/3 each, no request doubled or lost
+(`logs/m2f-network-0060.txt`). This is a checkpoint, not the acceptance.
 
 ## SMP-MMap: not a regression
 

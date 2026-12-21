@@ -1,0 +1,107 @@
+# matrix 2026-12-21T18:00:09-03:00 repeat=5 load=none m2=--m2 timer=normal program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058 configs=full,up
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-up
+PASS full #1 cpus=0,1,2,3 load=none 46.6s /home/jaime/aros-hostedsmp-runs-claude/up.Mb9Wxc
+PASS full #2 cpus=0,1,2,3 load=none 44.8s /home/jaime/aros-hostedsmp-runs-claude/up.UH84KB
+PASS full #3 cpus=0,1,2,3 load=none 45.9s /home/jaime/aros-hostedsmp-runs-claude/up.FY1k7l
+PASS full #4 cpus=0,1,2,3 load=none 46.3s /home/jaime/aros-hostedsmp-runs-claude/up.UNe2yl
+PASS full #5 cpus=0,1,2,3 load=none 47.7s /home/jaime/aros-hostedsmp-runs-claude/up.hbiDSu
+PASS up #1 cpus=0,1,2,3 load=none 40.1s /home/jaime/aros-hostedsmp-runs-claude/up.S2vgMJ
+PASS up #2 cpus=0,1,2,3 load=none 40.0s /home/jaime/aros-hostedsmp-runs-claude/up.ZNhK0T
+PASS up #3 cpus=0,1,2,3 load=none 39.5s /home/jaime/aros-hostedsmp-runs-claude/up.gKsoad
+PASS up #4 cpus=0,1,2,3 load=none 40.3s /home/jaime/aros-hostedsmp-runs-claude/up.pRNDHE
+PASS up #5 cpus=0,1,2,3 load=none 40.8s /home/jaime/aros-hostedsmp-runs-claude/up.6TotRQ
+# total pass=10 fail=0
+# matrix 2026-12-21T18:07:21-03:00 repeat=1 load=none m2=--m2 timer=off program=guest-unixio layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058 configs=fallback,smp-one
+# host Linux 6.18.58.1-microsoft-standard-WSL2 x86_64, glibc 2.39, affinity 0,1,2,3
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+168dfe4b09c7720d494c48ce8f9ba3fc47a0ba4285820f4234f15bd4d6caee2c  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-up
+PASS fallback #1 cpus=0 load=none 23.2s /home/jaime/aros-hostedsmp-runs-claude/up.s9vxZZ
+PASS smp-one #1 cpus=0,1,2,3 load=none 23.1s /home/jaime/aros-hostedsmp-runs-claude/up.GA3Y5t
+# total pass=2 fail=0
+# smp-suite 2026-12-21T18:02:07-03:00 mode=online cpus=4,5,6,7 timeout=180s layer=/home/jaime/aros-hostedsmp-runs-claude/layers/smp-0058
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+SMP-Preempt        ok      boot=0      10.9s /home/jaime/aros-hostedsmp-runs-claude/up.zfeDzx 
+SMP-Affinity       ok      boot=0       7.7s /home/jaime/aros-hostedsmp-runs-claude/up.yLQuaL 
+SMP-Sched          ok      boot=0      10.9s /home/jaime/aros-hostedsmp-runs-claude/up.7FoWS3 
+SMP-Sem            ok      boot=0       7.7s /home/jaime/aros-hostedsmp-runs-claude/up.hr7PHJ 
+SMP-SigRace        ok      boot=0      18.5s /home/jaime/aros-hostedsmp-runs-claude/up.a4MND0 
+SMP-RemRun         ok      boot=0       9.1s /home/jaime/aros-hostedsmp-runs-claude/up.h6GWEo 
+SMP-MultiWake      ok      boot=0      18.1s /home/jaime/aros-hostedsmp-runs-claude/up.x7E1kC 
+SMP-Lists          ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.Rf1Ti2 
+SMP-Proc           ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.0N3oCH 
+SMP-DoIO           ok      boot=0       8.4s /home/jaime/aros-hostedsmp-runs-claude/up.511ccO 
+SMP-Timer          ok      boot=0      69.9s /home/jaime/aros-hostedsmp-runs-claude/up.7NrYac 
+SMP-SoftInt        ok      boot=0      27.2s /home/jaime/aros-hostedsmp-runs-claude/up.UiodDp 
+SMP-IntCtx         ok      boot=0       8.7s /home/jaime/aros-hostedsmp-runs-claude/up.bLngw6 
+SMP-MMap           fail    boot=0       8.0s /home/jaime/aros-hostedsmp-runs-claude/up.L2BkFf 
+SMP-PThreads       ok      boot=0       9.4s /home/jaime/aros-hostedsmp-runs-claude/up.pMBhZy 
+SMP-Stress         ok      boot=0      26.1s /home/jaime/aros-hostedsmp-runs-claude/up.akzlGs 
+SMP-Trace          ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.QqEyoQ 
+SMP-Net            ok      boot=0       6.8s /home/jaime/aros-hostedsmp-runs-claude/up.abkA48 
+SMP-PThreads-Net   ok      boot=0       7.0s /home/jaime/aros-hostedsmp-runs-claude/up.EwLwK8 
+SMP-IrqChurn       ok      boot=0      18.5s /home/jaime/aros-hostedsmp-runs-claude/up.Rh5DkW 
+SMP-IrqAffinity    ok      boot=0       8.0s /home/jaime/aros-hostedsmp-runs-claude/up.jQPcjo 
+SMP-MsiAffinity    ok      boot=0       6.9s /home/jaime/aros-hostedsmp-runs-claude/up.iI3oBF 
+SMP-Crash          ok      boot=0      20.2s /home/jaime/aros-hostedsmp-runs-claude/up.Yl8cfY 
+# d5 2026-12-21T18:08:08-03:00 delays=300 2500 4000 -1 repeat=1 load=none
+2f79f206017d5dac77d85f45fb2c8812faab0642908e992deef228d39591e137  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/AROSBootstrap
+93e2828e44e3e2603f3a557dbcd44a9a5cd59d45d1dfee854979bb6a7f421f80  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/kernel-smp
+d96c644ad7a49b8709e0d005f30b702fe0974824901a9e82952efe32c73573c8  /home/jaime/aros-hostedsmp-runs-claude/candidate-0060b/fault-online.so
+PASS delay=300 #1 load=none threads=2 [Exec scheduler active on two online CPUs] /home/jaime/aros-hostedsmp-runs-claude/up.SpHe4q
+PASS delay=2500 #1 load=none threads=2>1 [withdrawn before it was taken; vCPU thread joined] /home/jaime/aros-hostedsmp-runs-claude/up.oMpLQP
+PASS delay=4000 #1 load=none threads=2>1 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.6D2xPB
+PASS delay=-1 #1 load=none threads=2 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.FHqq9n
+# total pass=4 fail=0
+== F1 harness=0 guest=0 up.AVBwDa
+affmove: cpus=2 expected=2
+affmove: wake against move, signaller on CPU 0 n=6267 <100us=6264 <1ms=3 <5ms=0 <20ms=0 <80ms=0 more=0 worst=133 us
+affmove: rounds=12000 of 12000, woken before the move=5733
+PASS: wake against move, signaller on CPU 0: no wake-up left for a tick
+affmove: wake against move, signaller on CPU 1 n=11848 <100us=11844 <1ms=4 <5ms=0 <20ms=0 <80ms=0 more=0 worst=342 us
+affmove: rounds=12000 of 12000, woken before the move=152
+PASS: wake against move, signaller on CPU 1: no wake-up left for a tick
+affmove: moving a task that holds its task lock n=80 <100us=80 <1ms=0 <5ms=0 <20ms=0 <80ms=0 more=0 worst=1 us
+PASS: a running task leaves an excluded CPU without waiting for a tick
+affmove: failures=0
+== F2 harness=0 guest=0 up.cT3QNY
+affmove: cpus=2 expected=2
+affmove: wake against move, signaller on CPU 0 n=6144 <100us=6144 <1ms=0 <5ms=0 <20ms=0 <80ms=0 more=0 worst=96 us
+affmove: rounds=12000 of 12000, woken before the move=5856
+PASS: wake against move, signaller on CPU 0: no wake-up left for a tick
+affmove: wake against move, signaller on CPU 1 n=11840 <100us=11834 <1ms=6 <5ms=0 <20ms=0 <80ms=0 more=0 worst=345 us
+affmove: rounds=12000 of 12000, woken before the move=160
+PASS: wake against move, signaller on CPU 1: no wake-up left for a tick
+affmove: moving a task that holds its task lock n=80 <100us=80 <1ms=0 <5ms=0 <20ms=0 <80ms=0 more=0 worst=2 us
+PASS: a running task leaves an excluded CPU without waiting for a tick
+affmove: failures=0
+== F3 harness=0 guest=0 up.gLjnqM
+affmove: cpus=2 expected=2
+affmove: wake against move, signaller on CPU 0 n=6378 <100us=6376 <1ms=2 <5ms=0 <20ms=0 <80ms=0 more=0 worst=180 us
+affmove: rounds=12000 of 12000, woken before the move=5622
+PASS: wake against move, signaller on CPU 0: no wake-up left for a tick
+affmove: wake against move, signaller on CPU 1 n=11820 <100us=11804 <1ms=16 <5ms=0 <20ms=0 <80ms=0 more=0 worst=809 us
+affmove: rounds=12000 of 12000, woken before the move=180
+PASS: wake against move, signaller on CPU 1: no wake-up left for a tick
+affmove: moving a task that holds its task lock n=80 <100us=80 <1ms=0 <5ms=0 <20ms=0 <80ms=0 more=0 worst=1 us
+PASS: a running task leaves an excluded CPU without waiting for a tick
+affmove: failures=0
+== Ft1 harness=0 guest=0 up.mHw0iG
+thistask: cpus=2 expected=2
+thistask: calls=1199053515 moves=1000 wrong=0 last_wrong=0000000000000000 self=0000000041936760 seen cpu0=1198239030 cpu1=814485
+PASS: FindTask(NULL) returns the caller while it is moved
+thistask: failures=0
+== Ft2 harness=0 guest=0 up.IVRQDH
+thistask: cpus=2 expected=2
+thistask: calls=1213209972 moves=1000 wrong=0 last_wrong=0000000000000000 self=00000000499be820 seen cpu0=1212940954 cpu1=269018
+PASS: FindTask(NULL) returns the caller while it is moved
+thistask: failures=0
+== Ft3 harness=0 guest=0 up.xhz8vO
+thistask: cpus=2 expected=2
+thistask: calls=1242341346 moves=1000 wrong=0 last_wrong=0000000000000000 self=0000000043879310 seen cpu0=1242265994 cpu1=75352
+PASS: FindTask(NULL) returns the caller while it is moved
+thistask: failures=0

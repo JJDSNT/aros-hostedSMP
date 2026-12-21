@@ -220,4 +220,4 @@ CPU of those ports was **not** established (pc has a LAPIC heartbeat).
   move by the other, 12000 rounds each way, and a move of a task that
   spends its time in its own task lock. Time from the later call to the
   task running on its new CPU. Before 0060: 80 to 90 ms at worst, several
-  hundred late per run. After: 0.5 ms at worst in three boots, none late.
+  hundred late per run. After: 0.81 ms at worst in the boots on record, none late.

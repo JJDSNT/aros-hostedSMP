@@ -1,0 +1,6 @@
+tap #1 harness=0 exit=0 posted=13688 doubles=0 lost=0 posted=17876 doubles=0 lost=0 posted=764 doubles=0 lost=0 posted=192 doubles=0 lost=0  2/2PASS up.9LGBPO
+tap #2 harness=0 exit=0 posted=13898 doubles=0 lost=0 posted=17615 doubles=0 lost=0 posted=676 doubles=0 lost=0 posted=198 doubles=0 lost=0  2/2PASS up.k2QSJW
+tap #3 harness=0 exit=0 posted=14396 doubles=0 lost=0 posted=17909 doubles=0 lost=0 posted=608 doubles=0 lost=0 posted=176 doubles=0 lost=0  2/2PASS up.Mn6iv9
+eth #1 harness=0 exit=0 posted=8962 doubles=0 lost=0 posted=21949 doubles=0 lost=0 posted=5057 doubles=0 lost=0 posted=471 doubles=0 lost=0  2/2PASS up.tPxApW
+eth #2 harness=0 exit=0 posted=9120 doubles=0 lost=0 posted=21455 doubles=0 lost=0 posted=4970 doubles=0 lost=0 posted=451 doubles=0 lost=0  2/2PASS up.h2GxJf
+eth #3 harness=0 exit=0 posted=8671 doubles=0 lost=0 posted=21279 doubles=0 lost=0 posted=5241 doubles=0 lost=0 posted=461 doubles=0 lost=0  2/2PASS up.to42Kl
