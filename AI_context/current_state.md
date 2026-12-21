@@ -240,5 +240,11 @@ research and development staging repository for Linux hosted SMP.
   priority 20 ms on CPU 0, 80 ms on CPU 1). New D10 (tap/eth lists under
   `Disable()` only; static; owner decision). The acceptance run at 0053
   was stopped after 19/19 boots and must be rerun on the final code.
-  **D4 stays open.** Next: owner decisions (D10 scope), then the formal
-  acceptance per [the plan](evidence/H3/m2-acceptance-plan.md), then C2.
+  **D4 stays open.**
+- [M2 part E](evidence/H3/m2e-d10-network-drivers.md) (2026-12-21, paused
+  here at the owner's request): D10 reproduced in a private network
+  namespace and fixed for tap (0056) and eth (0057) with a per-unit
+  semaphore; 0054's restrictions shown to be new relative to the original
+  unixio contract; draft 0058 (handler self-removal) saved, not built.
+  O2 recorded (Exec Open/Close under CPU-local Forbid). Next: 0058 draft,
+  D4 generic fix evaluation, then freeze and formal acceptance, then C2.

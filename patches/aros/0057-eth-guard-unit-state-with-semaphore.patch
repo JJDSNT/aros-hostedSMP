@@ -1,0 +1,298 @@
+diff --git a/arch/all-unix/devs/networks/eth/command.c b/arch/all-unix/devs/networks/eth/command.c
+index b526667366373e6ea775196ebc8fc3273b5ef283..7623083335145163a1911ca56d104b7b22914ceb 100644
+--- a/arch/all-unix/devs/networks/eth/command.c
++++ b/arch/all-unix/devs/networks/eth/command.c
+@@ -168,9 +168,7 @@ static BOOL eth_track_type(struct IOSana2Req *req, struct eth_unit *unit) {
+     tracker->refcount = 1;
+     tracker->packet_type = packet_type;
+ 
+-    Disable();
+     AddTail((APTR) &(unit->trackers), (APTR) tracker);
+-    Enable();
+ 
+     D(bug("[eth] [%d] now tracking\n", unit->num));
+ 
+@@ -191,9 +189,7 @@ static BOOL eth_untrack_type(struct IOSana2Req *req, struct eth_unit *unit) {
+             if (tracker->refcount == 0) {
+                 D(bug("[eth] [%d] refcount is 0, not tracking any longer\n", unit->num));
+ 
+-                Disable();
+                 Remove((APTR) tracker);
+-                Enable();
+ 
+                 FreeVec(tracker);
+             }
+@@ -281,9 +277,7 @@ static BOOL eth_add_mcast(struct IOSana2Req *req, struct eth_unit *unit) {
+     mcast->refcount = 1;
+     CopyMem(req->ios2_SrcAddr, mcast->addr, sizeof(mcast->addr));
+ 
+-    Disable();
+     AddTail((APTR) &(unit->mcasts), (APTR) mcast);
+-    Enable();
+ 
+     return TRUE;
+ }
+@@ -298,9 +292,7 @@ static BOOL eth_del_mcast(struct IOSana2Req *req, struct eth_unit *unit) {
+     }
+ 
+     if (-- mcast->refcount == 0) {
+-        Disable();
+         Remove((APTR) mcast);
+-        Enable();
+ 
+         FreeVec(mcast);
+     }
+@@ -321,6 +313,7 @@ void eth_handle_request(struct IOSana2Req *req) {
+     struct eth_unit *unit = (struct eth_unit *) req->ios2_Req.io_Unit;
+     BOOL completed = FALSE;
+ 
++    ObtainSemaphore(&unit->lock);
+     switch (req->ios2_Req.io_Command) {
+ #if NEWSTYLE_DEVICE
+         case NSCMD_DEVICEQUERY:
+@@ -435,6 +428,7 @@ void eth_handle_request(struct IOSana2Req *req) {
+             completed = TRUE;
+             break;
+     }
++    ReleaseSemaphore(&unit->lock);
+ 
+     if (completed && ! (req->ios2_Req.io_Flags & IOF_QUICK))
+         ReplyMsg((APTR) req);
+diff --git a/arch/all-unix/devs/networks/eth/eth.h b/arch/all-unix/devs/networks/eth/eth.h
+index de813539913ebf1b30b51db45e785b757d1b4b88..026793bbcd40f87bc56d444f66376df3a8f1a0bc 100644
+--- a/arch/all-unix/devs/networks/eth/eth.h
++++ b/arch/all-unix/devs/networks/eth/eth.h
+@@ -86,11 +86,30 @@ struct eth_tracker {
+     struct Sana2PacketTypeStats stats;
+ };
+ 
++/*
++ * Concurrency. A unit's state (its openers and their pending reads, the
++ * write queue, type trackers, multicast addresses, flags and statistics)
++ * is shared by the tasks that send commands, abort them and open and close
++ * the unit, and by the unit's I/O task. No interrupt touches it (the
++ * unixio handler only signals the I/O task), so a semaphore guards it:
++ * unit->lock, held by every one of them while it reads or changes that
++ * state, and by the I/O task from taking a request off its list until it
++ * has replied it, so that a request is NT_MESSAGE exactly while it is on
++ * one of the unit's lists. Opening and closing are serialised by
++ * eth_base->lock. Commands must come from tasks, as SANA-II has them.
++ *
++ * Disable() used to guard the changes, and the I/O task, at priority 50,
++ * walked the lists unguarded: on one CPU the senders could not run while
++ * it did. With more than one CPU neither holds, and a request could be
++ * replied twice (an abort and a reception on two CPUs).
++ */
+ struct eth_unit
+ {
+     ULONG                       num;
+     ULONG                       refcount;
+ 
++    struct SignalSemaphore      lock;           /* the unit's state, see above */
++
+     APTR                        pd;
+     int                         fd;
+ 
+@@ -121,6 +140,7 @@ struct eth_unit
+ struct eth_base
+ {
+     struct Device           eth_device;
++    struct SignalSemaphore  lock;               /* open and close */
+     struct eth_unit         unit[MAX_ETH_UNITS];
+     OOP_AttrBase	    UnixIOAttrBase;
+     OOP_Object		   *unixio;
+diff --git a/arch/all-unix/devs/networks/eth/init.c b/arch/all-unix/devs/networks/eth/init.c
+index d8192af97e02ed5ca5c7da4b9aab03bef5d867b4..647ab4f222d8444dcc75a58b2ea0f0dfdb1c4576 100644
+--- a/arch/all-unix/devs/networks/eth/init.c
++++ b/arch/all-unix/devs/networks/eth/init.c
+@@ -35,8 +35,11 @@ static int GM_UNIQUENAME(init)(LIBBASETYPEPTR LIBBASE)
+         return FALSE;
+     }
+ 
+-    for (i = 0; i < MAX_ETH_UNITS; i ++)
++    InitSemaphore(&LIBBASE->lock);
++    for (i = 0; i < MAX_ETH_UNITS; i ++) {
+         LIBBASE->unit[i].num = i;
++        InitSemaphore(&LIBBASE->unit[i].lock);
++    }
+ 
+     return TRUE;
+ }
+@@ -84,6 +87,8 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+     
+     req->ios2_Req.io_Unit = NULL;
+ 
++    ObtainSemaphore(&LIBBASE->lock);
++
+     /* remember the callers buffer management functions */
+     tags = req->ios2_BufferManagement;
+     req->ios2_BufferManagement = NULL;
+@@ -209,9 +214,9 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+     if (error == 0) {
+         req->ios2_Req.io_Unit = (APTR) unit;
+ 
+-        Disable();
++        ObtainSemaphore(&unit->lock);
+         AddTail((APTR) &(unit->openers), (APTR) opener);
+-        Enable();
++        ReleaseSemaphore(&unit->lock);
+ 
+         unit->refcount ++;
+ 
+@@ -244,6 +249,7 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+             /* fastest way to kill it */
+             memset(unit, 0, sizeof(struct eth_unit));
+             unit->num = unitnum;
++            InitSemaphore(&unit->lock);
+         }
+ 
+         /* free the opener structure too */
+@@ -251,6 +257,7 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+     }
+ 
+     req->ios2_Req.io_Error = error;
++    ReleaseSemaphore(&LIBBASE->lock);
+ 
+     D(bug("[eth] open returning %d\n", error));
+ 
+@@ -266,6 +273,13 @@ static int GM_UNIQUENAME(close)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req)
+ 
+     D(bug("[eth] in close\n"));
+ 
++    ObtainSemaphore(&LIBBASE->lock);
++
++    /* the opener leaves the unit before the unit may go */
++    ObtainSemaphore(&unit->lock);
++    Remove((APTR) opener);
++    ReleaseSemaphore(&unit->lock);
++
+     unit->refcount --;
+ 
+     D(bug("[eth] [%d] refcount is now %d\n", unit->num, unit->refcount));
+@@ -300,17 +314,16 @@ static int GM_UNIQUENAME(close)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req)
+         /* fastest way to kill it */
+         memset(unit, 0, sizeof(struct eth_unit));
+         unit->num = unitnum;
++        InitSemaphore(&unit->lock);
+     }
+ 
+-    /* cleanup the opener structure too */
+-    Disable();
+-    Remove((APTR) opener);
+-    Enable();
++    /* cleanup the opener structure too: it is off the unit's list */
+     FreeVec(opener);
+ 
+     req->ios2_Req.io_Unit = NULL;
+     req->ios2_BufferManagement = NULL;
+ 
++    ReleaseSemaphore(&LIBBASE->lock);
+     return TRUE;
+ }
+ 
+@@ -334,8 +347,14 @@ AROS_LH1(long, abort_io, AROS_LHA(struct IOSana2Req *, req, A1), LIBBASETYPEPTR,
+     AROS_LIBFUNC_INIT
+ 
+     /* reads and writes wait on a list until the iotask replies them. take
+-     * the request off and return it, unless it has already been replied */
+-    Disable();
++     * the request off and return it, unless it has already been replied:
++     * under the unit's lock a request is NT_MESSAGE exactly while it is on
++     * one of the unit's lists (eth.h) */
++    struct eth_unit *unit = (struct eth_unit *) req->ios2_Req.io_Unit;
++
++    if (unit == NULL)
++        return 0;
++    ObtainSemaphore(&unit->lock);
+     if (req->ios2_Req.io_Message.mn_Node.ln_Type == NT_MESSAGE &&
+         ! (req->ios2_Req.io_Flags & IOF_QUICK)) {
+         Remove((APTR) req);
+@@ -343,7 +362,7 @@ AROS_LH1(long, abort_io, AROS_LHA(struct IOSana2Req *, req, A1), LIBBASETYPEPTR,
+         req->ios2_WireError = S2WERR_GENERIC_ERROR;
+         ReplyMsg((APTR) req);
+     }
+-    Enable();
++    ReleaseSemaphore(&unit->lock);
+ 
+     return 0;
+ 
+diff --git a/arch/all-unix/devs/networks/eth/iotask.c b/arch/all-unix/devs/networks/eth/iotask.c
+index ccc2d23d58d7648751012cbeda2a5d83d87b7e7e..0d1746db79c7c8226e47b52b40e20bf7d859e4a3 100644
+--- a/arch/all-unix/devs/networks/eth/iotask.c
++++ b/arch/all-unix/devs/networks/eth/iotask.c
+@@ -39,8 +39,10 @@ static void eth_receive(struct eth_base *ETHBase, struct eth_unit *unit)
+         return;
+     }
+ 
++    ObtainSemaphore(&unit->lock);
+     if (!(unit->flags & eu_ONLINE)) {
+         D(bug("[eth] [io:%d] we're offline, dropping it\n", unit->num));
++        ReleaseSemaphore(&unit->lock);
+         return;
+     }
+ 
+@@ -78,7 +80,6 @@ static void eth_receive(struct eth_base *ETHBase, struct eth_unit *unit)
+         struct eth_mcast *wanted;
+         BOOL found = FALSE;
+ 
+-        Disable();
+         for (wanted = (struct eth_mcast *) unit->mcasts.mlh_Head;
+              wanted->node.mln_Succ != NULL;
+              wanted = (struct eth_mcast *) wanted->node.mln_Succ) {
+@@ -87,10 +88,10 @@ static void eth_receive(struct eth_base *ETHBase, struct eth_unit *unit)
+                 break;
+             }
+         }
+-        Enable();
+ 
+         if (!found) {
+             D(bug("[eth] [io:%d] multicast address nobody asked for, dropping it\n", unit->num));
++            ReleaseSemaphore(&unit->lock);
+             return;
+         }
+     }
+@@ -153,9 +154,7 @@ static void eth_receive(struct eth_base *ETHBase, struct eth_unit *unit)
+                     D(bug("[eth] [io:%d] packet copied successfully\n", unit->num));
+                 }
+ 
+-                Disable();
+                 Remove((APTR) req);
+-                Enable();
+                 ReplyMsg((APTR) req);
+ 
+                 accepted = TRUE;
+@@ -189,6 +188,7 @@ static void eth_receive(struct eth_base *ETHBase, struct eth_unit *unit)
+     unit->stats.PacketsReceived ++;
+     if (! accepted)
+         unit->stats.UnknownTypesReceived ++;
++    ReleaseSemaphore(&unit->lock);
+ }
+ 
+ /* this fires whenever we can write to the eth descriptor */
+@@ -202,8 +202,11 @@ static void eth_send(struct eth_base *ETHBase, struct eth_unit *unit)
+     int ioerr, nwritten = 0;
+     struct eth_tracker *tracker, *tracker_next;
+ 
+-    if (!unit->write_queue->mp_MsgList.lh_Head->ln_Succ)
++    ObtainSemaphore(&unit->lock);
++    if (!unit->write_queue->mp_MsgList.lh_Head->ln_Succ) {
++        ReleaseSemaphore(&unit->lock);
+         return;
++    }
+ 
+     /* grab the first pending request */
+     req = (struct IOSana2Req *) unit->write_queue->mp_MsgList.lh_Head;
+@@ -282,11 +285,10 @@ static void eth_send(struct eth_base *ETHBase, struct eth_unit *unit)
+         unit->stats.PacketsSent ++;
+     }
+ 
+-    /* remove and reply to the request */
+-    Disable();
++    /* remove and reply to the request, under the lock: see eth.h */
+     Remove((APTR) req);
+-    Enable();
+     ReplyMsg((APTR) req);
++    ReleaseSemaphore(&unit->lock);
+ };
+ 
+ static void IOHandler(int fd, int mode, void *data)

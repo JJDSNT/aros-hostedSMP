@@ -83,6 +83,17 @@ printf 'm2=%s\n' "${m2:-off}" >> "$run/manifest"
 printf 'timer=%s\n' "${timer:-off}" >> "$run/manifest"
 printf 'program=%s\n' "${program:-off}" >> "$run/manifest"
 # Host-side fault injection (experiments/fault-online.c), never in production.
+# AROS_HOSTEDSMP_NETSCRIPT: the guest runs in a private network namespace
+# of its own user namespace (nothing of the host's network changes), and
+# the script is run there as "SCRIPT start RUN" before the boot and
+# "SCRIPT stop RUN" after it, to create interfaces and traffic.
+unshare_net=""
+if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
+    AROS_HOSTEDSMP_NETSCRIPT=$(realpath -e -- "$AROS_HOSTEDSMP_NETSCRIPT")
+    printf 'netscript=%s sha256=%s\n' "$AROS_HOSTEDSMP_NETSCRIPT" "$(sha256sum < "$AROS_HOSTEDSMP_NETSCRIPT" | cut -d' ' -f1)" >> "$run/manifest"
+    export AROS_HOSTEDSMP_NETSCRIPT
+    unshare_net=n
+fi
 if [[ -n ${AROS_HOSTEDSMP_PRELOAD:-} ]]; then
     AROS_HOSTEDSMP_PRELOAD=$(realpath -e -- "$AROS_HOSTEDSMP_PRELOAD")
     printf 'preload=%s fi_read=%s fi_delay_ms=%s\n' "$AROS_HOSTEDSMP_PRELOAD" "${AROS_FI_READ:-}" "${AROS_FI_DELAY_MS:-}" >> "$run/manifest"
@@ -131,7 +142,7 @@ mkdir "$run/"{upper,work,guest}
 # Overlayfs creates a private work subdirectory with mode 000.
 trap 'chmod u+rwx "$run/work/work" 2>/dev/null || true' EXIT
 
-unshare -rm --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" "$m2" "$online" "$smptest" "$layer" "$timer" "$program" <<'NAMESPACE'
+unshare -rm$unshare_net --propagation private bash -e -s -- "$pair" "$run" "$kernel" "$bootstrap" "$h1" "$h2" "$renderer" "$scene" "$smp" "$m2" "$online" "$smptest" "$layer" "$timer" "$program" <<'NAMESPACE'
 pair=$1
 run=$2
 kernel=$3
@@ -272,8 +283,14 @@ cat >> S/h0-up <<'STARTUP'
 Shutdown
 STARTUP
 status=0
+if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
+    bash "$AROS_HOSTEDSMP_NETSCRIPT" start "$run" > "$run/net.log" 2>&1
+fi
 AROS_HOSTED_H1="$h1" AROS_HOSTED_H2="$h2" timeout "${AROS_HOSTEDSMP_TIMEOUT:-$([[ -n $m2 || -n $smptest || -n $timer || -n $program ]] && echo 240s || echo 60s)}" xvfb-run -a ${AROS_HOSTEDSMP_PRELOAD:+env LD_PRELOAD=$AROS_HOSTEDSMP_PRELOAD} boot/linux/AROSBootstrap \
     > "$run/serial.log" 2>&1 || status=$?
+if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
+    bash "$AROS_HOSTEDSMP_NETSCRIPT" stop "$run" >> "$run/net.log" 2>&1 || true
+fi
 printf '%s\n' "$status" > "$run/exit-status"
 NAMESPACE
 

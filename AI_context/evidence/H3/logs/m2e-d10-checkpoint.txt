@@ -1,0 +1,10 @@
+up tap exit=0 received=13654 written=4554 doubles=0 lost=0 received=17848 written=5951 doubles=0 lost=0 received=306 written=115 doubles=0 lost=0 received=315 written=118 doubles=0 lost=0  2/2PASS up.6cOaiP
+fix tap exit=0 received=9573 written=3564 doubles=0 lost=0 received=9122 written=4463 doubles=0 lost=0 received=510 written=193 doubles=0 lost=0 received=118 written=52 doubles=0 lost=0  2/2PASS up.8kRnVj
+fix tap exit=0 received=8265 written=3042 doubles=0 lost=0 received=8423 written=4088 doubles=0 lost=0 received=619 written=233 doubles=0 lost=0 received=126 written=53 doubles=0 lost=0  2/2PASS up.OC7fcG
+old tap exit=0 received=32991 written=10997 doubles=0 lost=0 received=34 written=16 doubles=6985490 lost=0 received=28158 written=9462 doubles=0 lost=0 received=114 written=52 doubles=7057840 lost=0  0/2PASS up.rR16gV
+fix tap exit=0 received=9697 written=3552 doubles=0 lost=0 received=8942 written=4359 doubles=0 lost=0 received=282 written=103 doubles=0 lost=0 received=86 written=35 doubles=0 lost=0  2/2PASS up.nsIg9J
+up eth exit=0 received=14910 written=112 doubles=0 lost=0 received=15129 written=218 doubles=0 lost=0 received=6315 written=21 doubles=0 lost=0 received=4662 written=18 doubles=0 lost=0  2/2PASS up.dSZpCa
+fix eth exit=0 received=5190 written=1497 doubles=0 lost=0 received=13008 written=34 doubles=0 lost=0 received=3606 written=0 doubles=0 lost=0 received=318 written=0 doubles=0 lost=0  2/2PASS up.jGtVBQ
+fix eth exit=0 received=3804 written=877 doubles=0 lost=0 received=12756 written=22 doubles=0 lost=0 received=3323 written=0 doubles=0 lost=0 received=332 written=0 doubles=0 lost=0  2/2PASS up.2kOAXW
+old eth exit=1 received=7051 written=3512 doubles=0 lost=0 received=7 written=0 doubles=6692109 lost=0 received=8905 written=4448 doubles=0 lost=0 received=19 written=0 doubles=7105250 lost=0  0/2PASS up.d4btnA
+fix eth exit=0 received=5477 written=1447 doubles=0 lost=0 received=12636 written=23 doubles=0 lost=0 received=3629 written=0 doubles=0 lost=0 received=284 written=0 doubles=0 lost=0  2/2PASS up.T2aO42
