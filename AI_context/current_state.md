@@ -399,6 +399,26 @@ research and development staging repository for Linux hosted SMP.
     with its driver commits). X-0 (shared affinity fix) only if E-1
     shows hosted needs it. All other contributions are non-blocking
     ([roadmap-express](../docs/roadmap-express.md)).
+  - **Progress (2026-12-22/23):**
+    - **Upstream:** fetched; master is `d02e9b6ff6`.
+    - **X-1** on `claude/x86_64-stackcall-fp` (`a65d3354bd`, patch-id
+      identical to M4's).
+    - **C4 re-organisation:** WIP `eae40b8ecd` on `claude/hosted-smp-c4`.
+      - Outside `arch/all-unix` and `arch/all-linux`, only `configure.in`
+        and `configure` change.
+      - Hosted's own scheduler, IPI queue (upstream plus target admission),
+        `exec_smp.c` and eviction; `signal.c`, `remtask.c` and pc are at
+        upstream.
+      - The scheduler, the queue and `exec_smp` are built in the kernel's
+        AROS-only support list, with rom/kernel's flags
+        (`-D__AROS_EXEC_LIBRARY__`, `-mgeneral-regs-only`). Checked from
+        the gcc command lines; the ordinary arch files keep theirs.
+    - **Full SMP build passes:**
+      - the stale `Edit` catalogs submodule was updated in the worktree;
+      - `tasktest2`, broken since M4, compiles with `GET_THIS_TASK` set to
+        `FindTask(NULL)` outside kernel/exec/task. Checked from the objects:
+        task.resource and `FindTask()` itself read the CPU slot.
+    - **Pending:** smoke, UP build and identity, E-1, qualification.
   - **Next:**
     1. fetch upstream (owner authorisation);
     2. rebase;
