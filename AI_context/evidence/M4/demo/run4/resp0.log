@@ -1,0 +1,66 @@
+resp: cpus=8 pri=0 seconds=10 period=20 ms
+resp: CPU 0 samples 410 late median 5.0 p99 25.0 max 40.0 ms
+resp: CPU 1 samples 339 late median 5.0 p99 80.0 max 85.0 ms
+resp: CPU 1 late 80.0 ms at 0.30 s
+resp: CPU 1 late 60.0 ms at 0.40 s
+resp: CPU 1 late 60.0 ms at 0.48 s
+resp: CPU 1 late 60.0 ms at 0.56 s
+resp: CPU 1 late 80.0 ms at 1.28 s
+resp: CPU 1 late 60.0 ms at 1.65 s
+resp: CPU 1 late 60.0 ms at 1.81 s
+resp: CPU 1 late 60.0 ms at 1.90 s
+resp: CPU 2 samples 332 late median 5.0 p99 80.1 max 85.0 ms
+resp: CPU 2 late 60.0 ms at 0.33 s
+resp: CPU 2 late 60.0 ms at 0.52 s
+resp: CPU 2 late 85.0 ms at 1.28 s
+resp: CPU 2 late 60.0 ms at 1.65 s
+resp: CPU 2 late 80.0 ms at 1.79 s
+resp: CPU 2 late 60.0 ms at 1.95 s
+resp: CPU 2 late 60.0 ms at 2.02 s
+resp: CPU 2 late 60.0 ms at 2.46 s
+resp: CPU 3 samples 341 late median 5.0 p99 80.0 max 80.0 ms
+resp: CPU 3 late 60.0 ms at 0.26 s
+resp: CPU 3 late 60.0 ms at 0.41 s
+resp: CPU 3 late 60.0 ms at 0.51 s
+resp: CPU 3 late 80.0 ms at 1.22 s
+resp: CPU 3 late 80.0 ms at 1.55 s
+resp: CPU 3 late 60.0 ms at 1.77 s
+resp: CPU 3 late 60.0 ms at 1.88 s
+resp: CPU 3 late 60.0 ms at 1.96 s
+resp: CPU 4 samples 329 late median 5.0 p99 80.0 max 85.0 ms
+resp: CPU 4 late 85.0 ms at 0.23 s
+resp: CPU 4 late 60.0 ms at 0.34 s
+resp: CPU 4 late 60.0 ms at 0.46 s
+resp: CPU 4 late 60.0 ms at 1.24 s
+resp: CPU 4 late 80.0 ms at 1.55 s
+resp: CPU 4 late 80.0 ms at 1.73 s
+resp: CPU 4 late 60.0 ms at 1.88 s
+resp: CPU 4 late 60.0 ms at 1.96 s
+resp: CPU 5 samples 319 late median 5.0 p99 85.0 max 85.0 ms
+resp: CPU 5 late 85.0 ms at 0.30 s
+resp: CPU 5 late 60.0 ms at 0.41 s
+resp: CPU 5 late 60.0 ms at 0.48 s
+resp: CPU 5 late 60.0 ms at 0.56 s
+resp: CPU 5 late 60.0 ms at 1.31 s
+resp: CPU 5 late 85.0 ms at 1.62 s
+resp: CPU 5 late 60.0 ms at 1.81 s
+resp: CPU 5 late 60.0 ms at 1.90 s
+resp: CPU 6 samples 332 late median 5.0 p99 80.0 max 85.0 ms
+resp: CPU 6 late 60.0 ms at 0.26 s
+resp: CPU 6 late 60.0 ms at 0.34 s
+resp: CPU 6 late 60.0 ms at 0.46 s
+resp: CPU 6 late 60.0 ms at 1.24 s
+resp: CPU 6 late 80.0 ms at 1.55 s
+resp: CPU 6 late 60.0 ms at 1.75 s
+resp: CPU 6 late 60.0 ms at 1.88 s
+resp: CPU 6 late 60.0 ms at 1.96 s
+resp: CPU 7 samples 336 late median 5.0 p99 80.0 max 85.0 ms
+resp: CPU 7 late 60.0 ms at 0.26 s
+resp: CPU 7 late 60.0 ms at 0.34 s
+resp: CPU 7 late 60.0 ms at 0.42 s
+resp: CPU 7 late 65.0 ms at 0.50 s
+resp: CPU 7 late 80.0 ms at 1.22 s
+resp: CPU 7 late 60.0 ms at 1.58 s
+resp: CPU 7 late 60.0 ms at 1.75 s
+resp: CPU 7 late 60.0 ms at 1.88 s
+resp: failures=0

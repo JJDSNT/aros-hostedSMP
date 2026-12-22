@@ -356,9 +356,17 @@ research and development staging repository for Linux hosted SMP.
         harness's screen captures);
       - patches 0068-0071 (`verify-aros-series.sh m4` PASS).
     - Draft report: [m4-report](evidence/M4/m4-report.md).
-    - **Open before acceptance:** one Guru at boot under host load ("EMU
-      went out of stack limits", host SP). Seen once in at least 27 boots
-      under load; root cause unknown.
+    - **Residual risk, recorded:** one Guru at boot under host load
+      ("EMU went out of stack limits", host SP).
+      - Seen once in at least 27 boots under load.
+      - Bounded investigation done; most plausible mechanism (a
+        process-directed `SIGALRM` taken by a non-CPU thread) not proven.
+    - M4-5 completed with run 4: renders identical across five runs.
+      Synthetic keyboard input does not reach the Shell (not qualified).
+- **Next (owner, 2026-12-22): close the project.** The [C4
+  plan](../docs/c4-plan.md) (audit, rebase, generic-fix segregation, QEMU
+  native checks, final series, PR order) awaits the owner's approval. No
+  submission before it.
     - **Large-file read hang identified as BUG-0002** (see
       [bug-0002-overlay](evidence/M4/bug-0002-overlay/README.md)). Not SMP.
       - Cause: the emul-handler's `O_RDWR` open, overlayfs copy-up and

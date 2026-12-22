@@ -11,9 +11,10 @@ formal run: [m4-plan.md](m4-plan.md).
 Earlier milestones qualified the infrastructure; M4 qualifies practical
 use with real applications.
 
-**Verdict proposed to the owner.** M4-1 to M4-4 pass on the frozen
-binaries `artifacts-m4`. M4-5 passes on the whole host; under host load
-see "Open item". Applications exposed four defects, fixed and approved by
+**Verdict proposed to the owner.** M4-1 to M4-5 pass on the frozen
+binaries `artifacts-m4`. One boot crash under extreme host load remains a
+recorded risk (see "Open item"). Synthetic keyboard input did not reach
+the Shell in the harness, so keyboard use is not shown. Applications exposed four defects, fixed and approved by
 the owner:
 - the window crash (stack-call thunk);
 - an idle secondary that never took work;
@@ -23,8 +24,10 @@ the owner:
 Default placement is the maintainer's design and is kept. `RunOn` lets the
 user choose several CPUs. Native SMP is not claimed.
 
-**Open item (stability under host load).** It must be settled before
-acceptance; see "Open item".
+**Residual risk (stability under host load).** One boot crashed under
+extreme host load. The cause was not found within the bounded
+investigation the owner asked for; see "Open item". Proposed: accept M4
+with this risk recorded, and watch for it in the C4 qualification.
 
 ## Changes
 
@@ -159,6 +162,7 @@ All on full 8, at the same time, with a 30 s probe:
 | 2 | 0 | identical | 36.8 s | 5.3 / 15 ms | 18.1 / **100** ms |
 | 3 (spike times recorded) | 0 | identical | 37.9 s | 5.5 / 25 ms | 15.0 / 75 ms |
 | no screen captures | 0 | identical | 35.8 s | 5.9 / 22.5 ms | 15.0 / **35** ms |
+| 4 (keyboard focus given) | 0 | identical | 38.1 s | 5 / 10 ms | 20.0 / **105** ms |
 | UP control (one CPU) | 0 | not finished in time | not finished | — | 5.0 / 55 ms |
 
 Screen captures of run 3 ([demo-run3.png](demo/demo-run3.png)):
@@ -179,10 +183,22 @@ Screen captures of run 3 ([demo-run3.png](demo/demo-run3.png)):
   CPUs 1-7. That is the expected round-robin slice (four ticks, 80 ms),
   not a defect.
 
-**Not shown: typed Shell input.** The commands typed with `xdotool` did
-not reach the Shell. Without a window manager the AROS window had no
-keyboard focus. The harness now gives it focus before typing; this has
-not been re-run. Clicks and the double click worked.
+- **Render integrity.** All five SMP renders (runs 1-4 and the no-capture
+  run) have the same image data (`c906ae1f…`).
+- **Exit and alerts.** Every SMP run exits 0, and the harness's alert
+  check passes.
+- **Typed Shell input: not shown.**
+  - Synthetic keys from `xdotool` do not reach the AROS Shell window under
+    Xvfb, even after `xdotool windowfocus` (run 4).
+  - Clicks and the double click work.
+  - Shell use under load is shown instead by the startup's Shell commands
+    running during the render: `Copy`, `List`, `resp`, `Date`.
+  - Whether the cause is the synthetic input (XTEST under Xvfb without a
+    window manager) or the hosted X11 keyboard path was not determined.
+    It was not tried on UP. Keyboard input is not qualified by M4.
+- **SysMon's Tasks tab** (run 4, [screenshot](demo/run4/shot-shell.png))
+  lists the C-Ray threads and probes spread over CPUs 2-7, with the
+  per-task CPU % column at 0 (a known gap, below).
 
 ## Open item: a crash at boot under host CPU load
 
@@ -213,20 +229,41 @@ load (8 busy loops pinned one per Linux CPU): 0 failures, 0 alerts.
 Script: `m4-dev/rep-loop.sh`; list: [demo/host-load/repro.txt](demo/host-load/repro.txt).
 Not reproduced so far: a rare event (1 in at least 27 boots under load).
 
-**Analysis so far.**
-- The check fires when a task is switched out with a saved SP outside its
-  stack. On CPU 0 that SP comes from the interrupted signal context.
-- An SP in a host stack means the saved context was not the task's.
-  Possible ways:
-  - a signal handler interrupted by another handler;
-  - a host call running on a host stack;
-  - a context saved by another CPU.
-- The handler masks rule out the first for asynchronous signals: the
-  IPI handler blocks everything, and SIGALRM blocks everything but
-  traps, SIGUSR1/2 and SIGINT.
-- Not yet determined.
+**Analysis (bounded, 2026-12-22).**
+- **What the check means.** The check fires when CPU 0 switches a task
+  out with a saved SP outside the task's stack. CPU 0 saves the SP it
+  finds in the interrupted signal context.
+- **Where that SP points.**
+  - `0x00007763b14e0990` lies in the host's mmap region, where libraries,
+    thread stacks and signal stacks are, not in the main host stack
+    (`0x7ffc…` in that boot).
+  - So the context CPU 0 saved was not a guest task's. It was a host
+    thread's stack, or a nested signal frame on a signal stack.
+- **Hypotheses and checks:**
 
-**Status:** open. The root cause is not known. It must be found (or bounded) before M4 is accepted, unless the owner decides to accept M4 with this item recorded as a known risk.
+| Hypothesis | Check | Result |
+|---|---|---|
+| A process-directed `SIGALRM` (timer.device's `ITIMER_REAL`) delivered to a thread other than CPU 0. Linux moves it to another thread that does not block it when the main thread already has one pending and is not running, which is likely under host load. Such a thread would take `core_IRQ` as CPU 0 and save its own SP into the EMU task. The darwin port documents this hazard (`kernel.c:132-143`). | In a live SMP guest with X and SysMon, list `/proc/PID/task` and every thread's `SigBlk`. | Only the CPU 0 thread accepts `SIGALRM`; the 7 vCPU threads block it, and no other thread exists in steady state. A short-lived thread from a host library cannot be excluded. |
+| A nested signal on CPU 0's alternate stack while the EMU task is still current. | Read the handlers' masks. | Asynchronous signals are blocked inside the handlers. The traps and `SIGUSR1`/`SIGUSR2` are not, but every raise of `SIGUSR1`/`SIGUSR2` is guarded by the supervisor count. No path found. |
+| A vCPU thread wrongly taken for CPU 0 (`core_HostedOnlineCPUNumber()` answers 0 for an unknown thread). | Read the code. | Possible only for a thread without a CPU identity, which is the first row again. |
+| Specific to M4's changes. | Compare. | Unknown. M2 and M3 runs under host load had no alert check, so a crash followed by a reboot could have gone unseen. |
+
+- **Reproduction:** 26 further boots under the same host load, plus six
+  M4-5 runs and 48 qualification runs: none failed.
+
+**Residual risk.**
+- **Frequency:** seen once in at least 27 boots with every Linux CPU
+  saturated by other processes; never under normal host load.
+- **Consequence:** a Guru during boot, and the guest restarts.
+- **Data:** no data loss was observed. The second boot of the same run
+  worked normally.
+- **Most plausible mechanism, not proven:** the first row above. It
+  would be fixed by making `core_IRQ` forward a signal received on a
+  thread that is not an AROS CPU, as darwin does. That is a platform
+  adaptation, to be decided in C4 with evidence. It is not attempted now.
+- **Status:** recorded as a known risk. C4's final qualification includes
+  boots under host load as a watch. If it recurs, the run's state is
+  kept and the investigation resumes.
 
 ## Findings that are not defects of this series
 

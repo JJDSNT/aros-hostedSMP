@@ -11,12 +11,21 @@ runtime or a second Exec implementation.
 
 ## Status
 
-**Milestone 3 closed by the owner (2026-12-21), tag `hostedsmp-m3`.** On
-Linux hosted x86_64 the SMP build brings one AROS CPU online per logical
-CPU the Linux process may run on at boot (8 on the development host;
-sparse affinity masks give dense guest IDs), and ordinary Exec tasks run
-on all of them at once under the upstream Exec SMP scheduler. The
-ordinary uniprocessor build is unchanged.
+**Milestone 4 complete, awaiting the owner's acceptance (2026-12-22).**
+- **What runs.** On Linux hosted x86_64 the SMP build brings one AROS CPU
+  online per logical CPU the Linux process may run on at boot: 8 on the
+  development host, and sparse masks give dense guest IDs. Ordinary Exec
+  tasks run on all of them at once under the upstream Exec SMP
+  scheduler.
+- **Applications are usable at the same time on 8 CPUs:**
+  - C-Ray renders 2.5 times faster with 8 threads than with one, with
+    identical images;
+  - SysMon shows each CPU's load;
+  - Workbench and file work stay responsive during the render.
+- **The ordinary uniprocessor build is unchanged:** its kernel is bit for
+  bit the M3 one.
+- **Next.** The final consolidation (C4) and the upstream contributions
+  are [planned](docs/c4-plan.md), pending the owner's approval.
 
 | Stage | State | Evidence |
 |---|---|---|
@@ -25,25 +34,36 @@ ordinary uniprocessor build is unchanged.
 | M2: Exec and hosted services on two CPUs | closed by the owner, tag `hostedsmp-m2` | [M2 report](AI_context/evidence/H3/m2-acceptance-report.md) |
 | C2: consolidation before M3 | closed by the owner, tag `hostedsmp-c2` | [C2 report](AI_context/evidence/C2/c2-report.md) |
 | M3: every eligible Linux CPU | closed by the owner, tag `hostedsmp-m3` | [M3 report](AI_context/evidence/M3/m3-report.md) |
-| M4: applications and regressions | in planning | [roadmap](docs/roadmap.md) |
+| M4: applications and regressions | done, awaiting acceptance | [M4 report](AI_context/evidence/M4/m4-report.md) |
+| C4: final consolidation and upstream | planned, awaiting approval | [C4 plan](docs/c4-plan.md) |
 
-- **AROS side.** 67 patches against upstream `4bdb4827f9` in
+- **AROS side.** 71 patches against upstream `4bdb4827f9` in
   [patches/aros/](patches/aros/README.md); `experiments/verify-aros-series.sh`
   rebuilds the tree from them and checks its digest. The fork branches
-  (`claude/hosted-smp-m2`, `-c2`, `-m3` in JJDSNT/AROS) are copies.
+  (`claude/hosted-smp-m2`, `-c2`, `-m3` in JJDSNT/AROS) are copies; the M4
+  branch is local, and this repository is authoritative.
+- **Using several CPUs.** By the maintainer's design, a program and its
+  threads stay on CPU 0 unless asked. The new `RunOn` command (see
+  [tools/RunOn.c](tools/RunOn.c)) starts a program on any CPU or on a
+  chosen set: `RunOn ANY c-ray -j 8`.
 - **Qualification.** Incremental, on frozen binaries, with negative controls
   for every defect fixed: guest tests in [experiments/](experiments/),
   the upstream SMP test suite, host-side fault injection for CPU start-up
   failures, and the uniprocessor build as control.
 - **Design and limits.** [docs/hosted-smp-design.md](docs/hosted-smp-design.md).
-  Global time and host device signals stay on CPU 0 (`Disable()` there
-  delays other CPUs' timers); the CPU set is fixed at boot; SMP-MMap fails
-  (a stub outside the SMP scope). Native SMP is not claimed.
-- **Upstream.** Nothing has been submitted. Candidate fixes are classified
-  in [docs/upstream.md](docs/upstream.md); the RemTask/Wait eviction race
-  fix (generic, found here) is prepared as an independent candidate in
-  [upstream/evict-wait-race/](upstream/evict-wait-race/README.md), pending
-  the owner's approval. The consolidation of the series comes after M4.
+  Global time, host devices and the X11 display stay on CPU 0. The CPU set
+  is fixed at boot. SMP-MMap fails (a stub outside the SMP scope).
+  - SysMon's per-task CPU % is not computed on hosted.
+  - One boot crash under extreme host load is a recorded risk
+    ([M4 report](AI_context/evidence/M4/m4-report.md)).
+  - Large-file reads hang under overlayfs (BUG-0002, not SMP).
+  - Native SMP is not claimed.
+- **Upstream.** Nothing has been submitted.
+  - The [C4 plan](docs/c4-plan.md) proposes the PRs in order: the
+    smallest independent fixes first (x86_64 stack-call thunk, eviction
+    race, hosted driver locks, affinity contract, RunOn), then the shared
+    prerequisites, then hosted SMP itself.
+  - Candidates are classified in [docs/upstream.md](docs/upstream.md).
 
 Initial static comparison was recorded against upstream AROS master
 [`ac8f8469ba0c2a46f152dbffe4469bc22430d8a3`](https://github.com/aros-development-team/AROS/commit/ac8f8469ba0c2a46f152dbffe4469bc22430d8a3);
@@ -73,6 +93,7 @@ the series is based on `4bdb4827f9d4103be334f62381a2b6b618a5a711`.
 - [H1 parked-secondary proposal](docs/h1-proposal.md)
 - [Validation and acceptance plan](docs/validation.md)
 - [Upstream contribution strategy](docs/upstream.md)
+- [C4: final consolidation and PR plan](docs/c4-plan.md)
 - [Operational tracker and current state](AI_context/current_state.md)
 - [Contributor/agent guidance](AGENTS.md)
 

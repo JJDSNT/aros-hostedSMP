@@ -1,0 +1,14 @@
+resp: cpus=8 pri=1 seconds=30 period=20 ms
+resp: CPU 0 samples 1302 late median 4.8 p99 20.0 max 105.0 ms
+resp: CPU 0 late 84.9 ms at 7.29 s
+resp: CPU 0 late 105.0 ms at 15.23 s
+resp: CPU 0 late 75.0 ms at 27.30 s
+FAIL: CPU 0 lateness p99 20.0 max 105.0 ms
+resp: CPU 1 samples 1331 late median 4.2 p99 5.0 max 5.6 ms
+resp: CPU 2 samples 1331 late median 4.2 p99 5.0 max 10.0 ms
+resp: CPU 3 samples 1331 late median 4.2 p99 5.0 max 5.6 ms
+resp: CPU 4 samples 1331 late median 4.2 p99 5.0 max 5.6 ms
+resp: CPU 5 samples 1331 late median 4.2 p99 5.0 max 5.6 ms
+resp: CPU 6 samples 1331 late median 4.2 p99 5.0 max 5.6 ms
+resp: CPU 7 samples 1331 late median 4.2 p99 5.0 max 5.6 ms
+resp: failures=1

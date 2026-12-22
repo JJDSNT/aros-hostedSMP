@@ -1,0 +1,2 @@
+kernel_override=/home/jaime/aros-hostedsmp-runs-claude/artifacts-m4/kernel-smp
+alerts=0 traps=0 unexpected=0

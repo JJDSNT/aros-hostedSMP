@@ -1,0 +1,2 @@
+INFO [2026-12-22 00:50:40] Rendering with 8 local threads.
+INFO [2026-12-22 00:51:18] Finished render in 38.10s                     

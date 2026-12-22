@@ -93,6 +93,9 @@ fix; its first version changed a locking decision and was rejected.
 
 ## Preparing the submissions (after milestone 4)
 
+The proposed PRs, their order, evidence and pending validations are in
+[c4-plan.md](c4-plan.md) (2026-12-22, awaiting the owner's approval).
+
 Owner, 2026-12-21: the final consolidation, patch organisation and PR
 preparation come after milestone 4; gate C2 is a lean intermediate
 cleanup. Until then every new finding and fix keeps its rationale current
