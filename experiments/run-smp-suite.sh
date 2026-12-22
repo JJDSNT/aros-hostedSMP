@@ -57,6 +57,9 @@ for entry in "${list[@]}"; do
     run=$(printf '%s\n' "$out" | sed -n 's/^Run directory: //p' | head -1)
     status=$(cat "$run/upper/out/smp-test-status.log" 2>/dev/null || echo missing)
     boot=$(cat "$run/exit-status" 2>/dev/null || echo none)
+    # Alerts the test did not ask for (run-guest-up.sh) fail it
+    unexpected=$(sed -n 's/^alerts=.* unexpected=//p' "$run/manifest" 2>/dev/null | tail -1)
+    [[ ${unexpected:-0} == 0 ]] || status="alert$unexpected"
     printf '%-18s %-7s boot=%-4s %6.1fs %s %s\n' "$name" "$status" "$boot" \
         "$(echo "$end - $start" | bc)" "$run" "${targs:+args=$targs}" >> "$log"
 done

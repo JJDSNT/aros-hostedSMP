@@ -449,3 +449,19 @@ if frames[0] != frames[1]:
 print("C-Ray: one and two local workers produced matching 128x128 PNG image data")
 PY
 fi
+# No alert or trap the run did not ask for. Before M4 nothing looked:
+# every window drawn on the SMP build stopped input.device (stack-call
+# defect, AI_context/evidence/M4/stackcall-fp) and the runs still passed.
+# SMP-Crash crashes tasks of its own, all named smpcrash.victim, on
+# purpose; any other task's alert, or a trap without an alert, counts.
+expected_task='$^'
+if [[ $smptest == *SMP-Crash* ]]; then
+    expected_task='smpcrash[.]victim$'
+fi
+read -r alerts traps unexpected < <(awk -v ok="$expected_task" '
+    /^\[KRN\] Trap signal/ { traps++ }
+    /^\[UserAlert\]/ { alerts++; want = 1; next }
+    want && /^Task *:/ { if ($0 !~ ok) bad++; want = 0 }
+    END { print alerts + 0, traps + 0, bad + (traps > alerts ? traps - alerts : 0) }' "$run/serial.log")
+printf 'alerts=%s traps=%s unexpected=%s\n' "$alerts" "$traps" "$unexpected" | tee -a "$run/manifest"
+[[ $unexpected == 0 ]]
