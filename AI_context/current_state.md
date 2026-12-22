@@ -455,7 +455,11 @@ research and development staging repository for Linux hosted SMP.
         - That revision had a targeted validation: full, smp-one,
           fallback, up and sparse, plus the packaging boot
           (`x2-series.md`, revision).
-        - **Submitted as upstream PR #2873**
+        - **#2873 was closed by the maintainer (Kalamatee) the same day.**
+          AROS `PULL_REQUESTS.md` forbids PRs that depend on an unmerged
+          PR. Owner: X-2 waits for #2871 to be merged and then goes as a
+          new PR on master. The branch `linux-hosted-smp` stays as it is.
+        - It had been submitted as upstream PR #2873
           (https://github.com/aros-development-team/AROS/pull/2873),
           2026-12-22, with the owner's authorisation. It depends on #2871
           (X-1), as the body states. Body:
@@ -476,8 +480,10 @@ research and development staging repository for Linux hosted SMP.
         - demo run twice with 0 alerts;
         - the installed tree boots by itself.
   - **Next:**
-    1. follow PRs #2871 and #2873; replies to maintainers only with the
-       owner's guidance;
+    1. #2871: Kalamatee asked to extend the fix to the rellib stub. The
+       owner chose a squash, prepared locally as `8567a56d18`, pending a
+       full UP build and the owner's go to force-push and reply;
+    2. X-2 after #2871 is merged: rebase onto master, new PR;
     2. the generic fixes (X-0 `SetTaskAffinity`, IPI target admission)
        are future independent contributions;
     3. the open owner questions: `AROS_HOSTED_SMP=0`, the tone of the

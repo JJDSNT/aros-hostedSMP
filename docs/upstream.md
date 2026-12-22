@@ -131,3 +131,21 @@ offered as findings without an implementation.
 the races, the protocol, the rejected `TaskReadySpinLock` variant, the RC11
 model with its controls and limits, and the state of each port. The hosted
 reproduction is in [m2f](../AI_context/evidence/H3/m2f-migration-races.md).
+
+## AROS PULL_REQUESTS.md (read 2026-12-22, after #2873 was closed)
+
+The AROS repository has `PULL_REQUESTS.md` and `CONTRIBUTING.md` at its
+root. Read them before every submission. The rules that matter here:
+
+- **No dependent PRs.** A PR may not depend on another one under
+  review. Wait for the base to merge, or submit an inseparable set as one
+  PR. X-2 (#2873, built on top of #2871) was closed for this reason.
+- **No drafts.** One logical change, and one component, per PR.
+- **Copyright.** The notice reads
+  `Copyright (C) <years>, The AROS Development Team. All rights reserved.`,
+  with `(C)` and the year bumped.
+- **Before submitting,** build the affected components and run the
+  relevant tests. State the 32/64-bit and LE/BE targets tested and those
+  not tested.
+- **After submitting,** answer review requests promptly, or the PR is
+  closed.

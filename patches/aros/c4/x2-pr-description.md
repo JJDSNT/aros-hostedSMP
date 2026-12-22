@@ -2,7 +2,12 @@
 
 - **Branch:** `linux-hosted-smp` (fork JJDSNT/AROS), target `master`.
 - **Title:** `Linux x86_64 hosted: an SMP variant (--enable-target-variant=smp)`
-- **Status:** submitted as upstream PR **#2873**,
+- **Status: closed by Kalamatee on 2026-12-22, about an hour after it
+  was opened.** The reason was AROS `PULL_REQUESTS.md`: "Do not open a
+  pull request that depends on another pull request which has not yet
+  been reviewed and accepted". The owner's decision: X-2 resumes only
+  after #2871 is merged, as a new PR on top of master.
+- **Original submission:** upstream PR **#2873**,
   https://github.com/aros-development-team/AROS/pull/2873 (owner
   authorisation, 2026-12-22). It is open and mergeable, and lists 12
   commits (the X-1 commit of #2871, then the 11). The body is the text

@@ -152,7 +152,10 @@ separate PRs:
        critical path.
    - Same-binary reuse where possible.
 7. **Owner review, then submission of X-1 and X-2.**
-   Done 2026-12-22: X-1 is upstream PR #2871 and X-2 is upstream PR #2873
+   X-1 is upstream PR #2871, under review. X-2 was opened as #2873 and
+   closed the same day under AROS `PULL_REQUESTS.md`, which allows no PR
+   that depends on an unmerged one. It will be resubmitted after #2871
+   merges. Earlier record: X-2 was upstream PR #2873
    (https://github.com/aros-development-team/AROS/pull/2873), branch
    `linux-hosted-smp`, with X-2 stating that it depends on #2871.
 
