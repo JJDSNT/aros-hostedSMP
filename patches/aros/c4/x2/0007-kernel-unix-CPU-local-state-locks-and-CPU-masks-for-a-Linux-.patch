@@ -1,0 +1,1107 @@
+kernel (unix): CPU-local state, locks and CPU masks for a Linux SMP variant
+
+The first part of hosted SMP for Linux x86_64. Nothing here is built yet:
+arch/all-linux's make.opts define AROS_LINUX_HOSTED_IPI only for the
+linux-x86_64 smp variant, which configure does not offer until the end
+of this series, and every change is under that macro or
+__AROSEXEC_SMP__.
+
+- CPU-local state. Each guest CPU is a host thread; its supervisor count,
+  errno and Exec fields (ThisTask, IDNestCnt, TDNestCnt, the
+  reschedule attention flags...) are reached through %gs, in one
+  instruction, so another CPU's state is never used after a task moves
+  (kernel_unix.h, exec_platform.h). Outside the kernel and exec, where
+  the slot cannot be reached, GET_THIS_TASK is FindTask(NULL).
+- Interrupt state. sti and the supervisor test use the CPU's own count.
+  KrnIsSuper() is also called without a base by KrnSpinLock(), before
+  KernelBase exists: that boot code is not a task and counts as
+  supervisor, as boot code runs in supervisor mode on native ports.
+- Spinlocks. kernel_spinlock.h supplies the x86 atomics rom/kernel's
+  spinlock functions use (KRN_SPINLOCK_ATOMICS), as arch/all-pc does,
+  with the current task taken from the CPU slot.
+- CPU masks and figures. KrnAllocCPUMask() ... KrnGetCPUAttr() are the
+  port's: masks sized for the CPUs the process may run on, and the CPU
+  count and number from the running guest CPUs. KrnScheduleCPU() asks
+  the CPUs of a mask to reschedule.
+
+
+diff --git a/arch/all-linux/exec/make.opts b/arch/all-linux/exec/make.opts
+new file mode 100644
+index 0000000000..3f5c7c6fdb
+--- /dev/null
++++ b/arch/all-linux/exec/make.opts
+@@ -0,0 +1,5 @@
++# Hosted SMP (IPI port, CPU slots, masks) is built only into the SMP variant;
++# the ordinary build stays the upstream uniprocessor kernel.
++ifeq ($(AROS_TARGET_PLATFORM)$(AROS_TARGET_SUFFIX),linux-x86_64-smp)
++USER_CPPFLAGS += -DAROS_LINUX_HOSTED_IPI
++endif
+diff --git a/arch/all-linux/kernel/kernel_spinlock.h b/arch/all-linux/kernel/kernel_spinlock.h
+new file mode 100644
+index 0000000000..d1c79d52fa
+--- /dev/null
++++ b/arch/all-linux/kernel/kernel_spinlock.h
+@@ -0,0 +1,83 @@
++#ifndef KERNEL_SPINLOCK_H_
++#define KERNEL_SPINLOCK_H_
++/*
++    Copyright (C) 2017-2026, The AROS Development Team. All rights reserved.
++
++    Desc: Atomic steps of the kernel spinlock, Linux hosted version.
++          See rom/kernel/kernel_spinlock.h for what each one must do.
++
++    The ordinary (uniprocessor) build keeps the generic, empty version.
++    The SMP build uses the x86 steps, as on pc (arch/all-pc), and asks the
++    port which task runs on the calling CPU.
++*/
++
++#include <aros/types/spinlock_s.h>
++
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <asm/cpu.h>
++
++#define KRN_SPINLOCK_ATOMICS
++
++/* The task running on this CPU */
++struct Task *core_HostedSpinThisTask(void);
++#define krnSpinThisTask()       core_HostedSpinThisTask()
++
++#define SPINLOCK_BUSY_FOR_READ  (SPINLOCKF_WRITE | SPINLOCKF_UPDATING)
++
++static inline BOOL krnSpinTryWrite(spinlock_t *lock)
++{
++    return compare_and_exchange_long((ULONG *)&lock->lock, SPINLOCK_UNLOCKED, SPINLOCKF_WRITE, NULL) ? TRUE : FALSE;
++}
++
++/*
++ * One compare and exchange on the whole word. The word is never left in an
++ * intermediate state, so a reader that is switched out here cannot keep the
++ * other users of the lock waiting until it runs again.
++ */
++static inline BOOL krnSpinTryRead(spinlock_t *lock)
++{
++    ULONG old = lock->lock;
++
++    for (;;)
++    {
++        ULONG found;
++
++        if (old & SPINLOCK_BUSY_FOR_READ)
++            return FALSE;
++        if (compare_and_exchange_long((ULONG *)&lock->lock, old, old + 1, &found))
++            return TRUE;
++        /* Another reader came or went; try again with what is there now */
++        old = found;
++    }
++}
++
++static inline void krnSpinReleaseWrite(spinlock_t *lock)
++{
++    compare_and_exchange_long((ULONG *)&lock->lock, SPINLOCKF_WRITE, SPINLOCK_UNLOCKED, NULL);
++}
++
++static inline void krnSpinReleaseRead(spinlock_t *lock)
++{
++    ULONG old = lock->lock;
++
++    for (;;)
++    {
++        ULONG found;
++
++        /* Not held for reading: leave it alone */
++        if ((old & SPINLOCK_BUSY_FOR_READ) || !(old & 0x00ffffff))
++            return;
++        if (compare_and_exchange_long((ULONG *)&lock->lock, old, old - 1, &found))
++            return;
++        old = found;
++    }
++}
++
++static inline void krnSpinPause(void)
++{
++    asm volatile("pause");
++}
++
++#endif /* AROS_LINUX_HOSTED_IPI */
++
++#endif /* KERNEL_SPINLOCK_H_ */
+diff --git a/arch/all-linux/kernel/make.opts b/arch/all-linux/kernel/make.opts
+new file mode 100644
+index 0000000000..3f5c7c6fdb
+--- /dev/null
++++ b/arch/all-linux/kernel/make.opts
+@@ -0,0 +1,5 @@
++# Hosted SMP (IPI port, CPU slots, masks) is built only into the SMP variant;
++# the ordinary build stays the upstream uniprocessor kernel.
++ifeq ($(AROS_TARGET_PLATFORM)$(AROS_TARGET_SUFFIX),linux-x86_64-smp)
++USER_CPPFLAGS += -DAROS_LINUX_HOSTED_IPI
++endif
+diff --git a/arch/all-unix/exec/exec_platform.h b/arch/all-unix/exec/exec_platform.h
+index ad136ad2a1..0f48af45b5 100644
+--- a/arch/all-unix/exec/exec_platform.h
++++ b/arch/all-unix/exec/exec_platform.h
+@@ -67,42 +67,187 @@ struct Exec_PlatformData
+ #define HostLibBase PD(SysBase).HostLibBase
+ #endif
+ 
+-#ifdef AROS_NO_ATOMIC_OPERATIONS
+-#define IDNESTCOUNT_INC                 SysBase->IDNestCnt++
+-#define IDNESTCOUNT_DEC                 SysBase->IDNestCnt--
+-#define TDNESTCOUNT_INC                 SysBase->TDNestCnt++
+-#define TDNESTCOUNT_DEC                 SysBase->TDNestCnt--
+-#define FLAG_SCHEDQUANTUM_CLEAR         SysBase->SysFlags &= ~SFF_QuantumOver
+-#define FLAG_SCHEDQUANTUM_SET           SysBase->SysFlags |= SFF_QuantumOver
+-#define FLAG_SCHEDSWITCH_CLEAR          SysBase->SysFlags &= ~SFF_AttnSwitch
+-#define FLAG_SCHEDSWITCH_SET            SysBase->SysFlags |= SFF_AttnSwitch
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <hosted_exec_state.h>
++extern unsigned int hosted_exec_slots;
++struct HostedExecState *core_SecondaryExecState(void);
++
++#if defined(__AROSEXEC_SMP__)
++extern struct HostedExecState hosted_boot_exec;
++#define HOSTED_EXEC_BOOT_ThisTask hosted_boot_exec.ThisTask
++#define HOSTED_EXEC_BOOT_IDNestCnt hosted_boot_exec.IDNestCnt
++#define HOSTED_EXEC_BOOT_TDNestCnt hosted_boot_exec.TDNestCnt
++#define HOSTED_EXEC_BOOT_Quantum hosted_boot_exec.Quantum
++#define HOSTED_EXEC_BOOT_Elapsed hosted_boot_exec.Elapsed
++#define HOSTED_EXEC_BOOT_SysFlags SysBase->SysFlags
++#define HOSTED_EXEC_BOOT(field) HOSTED_EXEC_BOOT_ ## field
++#else
++#define HOSTED_EXEC_BOOT(field) SysBase->field
++#endif
++
++#if defined(__AROSEXEC_SMP__)
++/*
++ * With the CPUs' slots in use (hosted_exec_slots, which changes only while
++ * one CPU runs), each access is one GS-relative instruction: the task may be
++ * moved to another CPU right before or after it, not in the middle.
++ * There is no lvalue for a field on purpose, as its address could be used
++ * on another CPU. Before, and in a one-CPU fallback, the boot fields serve.
++ */
++#define HOSTED_EXEC_SLOTS __atomic_load_n(&hosted_exec_slots, __ATOMIC_ACQUIRE)
++#define HOSTED_EXEC_SLOT(field) \
++    HOSTED_CPU_SLOT(typeof(((struct HostedExecState *)0)->field), \
++        HOSTED_CPU_EXEC + __builtin_offsetof(struct HostedExecState, field))
++#define HOSTED_EXEC_GET(field) \
++    (HOSTED_EXEC_SLOTS ? HOSTED_EXEC_SLOT(field) : HOSTED_EXEC_BOOT(field))
++#define HOSTED_EXEC_SET(field, val) do { \
++    typeof(((struct HostedExecState *)0)->field) hostedVal = (val); \
++    if (HOSTED_EXEC_SLOTS) \
++        HOSTED_EXEC_SLOT(field) = hostedVal; \
++    else \
++        HOSTED_EXEC_BOOT(field) = hostedVal; \
++} while (0)
++#define HOSTED_EXEC_COUNT(field, insn) do { \
++    if (HOSTED_EXEC_SLOTS) \
++        asm volatile(insn " %0" : "+m"(HOSTED_EXEC_SLOT(field)) : : "cc", "memory"); \
++    else \
++        asm volatile(insn " %0" : "+m"(HOSTED_EXEC_BOOT(field)) : : "cc", "memory"); \
++} while (0)
++#define HOSTED_EXEC_FLAGS(insn, bits) do { \
++    unsigned short hostedBits = (unsigned short)(bits); \
++    if (HOSTED_EXEC_SLOTS) \
++        asm volatile(insn " %1, %0" : "+m"(HOSTED_EXEC_SLOT(SysFlags)) : "ri"(hostedBits) : "cc", "memory"); \
++    else \
++        asm volatile(insn " %1, %0" : "+m"(HOSTED_EXEC_BOOT(SysFlags)) : "ri"(hostedBits) : "cc", "memory"); \
++} while (0)
++#else
++/* In the UP build CPU 0 uses the legacy fields. Secondaries have private slots,
++ * and no task is moved between CPUs. */
++#define HOSTED_EXEC_FIELD(field) (*({ \
++    struct HostedExecState *state = __atomic_load_n(&hosted_exec_slots, __ATOMIC_ACQUIRE) ? \
++        core_SecondaryExecState() : NULL; \
++    state ? &state->field : &HOSTED_EXEC_BOOT(field); \
++}))
++#endif
++#else
++#define HOSTED_EXEC_FIELD(field) (SysBase->field)
++#endif
++
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++#define IDNESTCOUNT_INC                 HOSTED_EXEC_COUNT(IDNestCnt, "incb")
++#define IDNESTCOUNT_DEC                 HOSTED_EXEC_COUNT(IDNestCnt, "decb")
++#define TDNESTCOUNT_INC                 HOSTED_EXEC_COUNT(TDNestCnt, "incb")
++#define TDNESTCOUNT_DEC                 HOSTED_EXEC_COUNT(TDNestCnt, "decb")
++#define FLAG_SCHEDQUANTUM_CLEAR         HOSTED_EXEC_FLAGS("andw", ~SFF_QuantumOver)
++#define FLAG_SCHEDQUANTUM_SET           HOSTED_EXEC_FLAGS("orw", SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_CLEAR          HOSTED_EXEC_FLAGS("andw", ~SFF_AttnSwitch)
++#define FLAG_SCHEDSWITCH_SET            HOSTED_EXEC_FLAGS("orw", SFF_AttnSwitch)
++#define FLAG_SCHEDDISPATCH_CLEAR        AROS_ATOMIC_AND(SysBase->AttnResched, ~ARF_AttnDispatch)
++#define FLAG_SCHEDDISPATCH_SET          AROS_ATOMIC_OR(SysBase->AttnResched, ARF_AttnDispatch)
++#elif defined(AROS_NO_ATOMIC_OPERATIONS)
++#define IDNESTCOUNT_INC                 HOSTED_EXEC_FIELD(IDNestCnt)++
++#define IDNESTCOUNT_DEC                 HOSTED_EXEC_FIELD(IDNestCnt)--
++#define TDNESTCOUNT_INC                 HOSTED_EXEC_FIELD(TDNestCnt)++
++#define TDNESTCOUNT_DEC                 HOSTED_EXEC_FIELD(TDNestCnt)--
++#define FLAG_SCHEDQUANTUM_CLEAR         HOSTED_EXEC_FIELD(SysFlags) &= ~SFF_QuantumOver
++#define FLAG_SCHEDQUANTUM_SET           HOSTED_EXEC_FIELD(SysFlags) |= SFF_QuantumOver
++#define FLAG_SCHEDSWITCH_CLEAR          HOSTED_EXEC_FIELD(SysFlags) &= ~SFF_AttnSwitch
++#define FLAG_SCHEDSWITCH_SET            HOSTED_EXEC_FIELD(SysFlags) |= SFF_AttnSwitch
+ #define FLAG_SCHEDDISPATCH_CLEAR        SysBase->AttnResched &= ~ARF_AttnDispatch
+ #define FLAG_SCHEDDISPATCH_SET          SysBase->AttnResched |= ARF_AttnDispatch
+ #else
+-#define IDNESTCOUNT_INC                 AROS_ATOMIC_INC(SysBase->IDNestCnt)
+-#define IDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(SysBase->IDNestCnt)
+-#define TDNESTCOUNT_INC                 AROS_ATOMIC_INC(SysBase->TDNestCnt)
+-#define TDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(SysBase->TDNestCnt)
+-#define FLAG_SCHEDQUANTUM_CLEAR         AROS_ATOMIC_AND(SysBase->SysFlags, ~SFF_QuantumOver)
+-#define FLAG_SCHEDQUANTUM_SET           AROS_ATOMIC_OR(SysBase->SysFlags, SFF_QuantumOver)
+-#define FLAG_SCHEDSWITCH_CLEAR          AROS_ATOMIC_AND(SysBase->SysFlags, ~SFF_AttnSwitch)
+-#define FLAG_SCHEDSWITCH_SET            AROS_ATOMIC_OR(SysBase->SysFlags, SFF_AttnSwitch)
++#define IDNESTCOUNT_INC                 AROS_ATOMIC_INC(HOSTED_EXEC_FIELD(IDNestCnt))
++#define IDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(HOSTED_EXEC_FIELD(IDNestCnt))
++#define TDNESTCOUNT_INC                 AROS_ATOMIC_INC(HOSTED_EXEC_FIELD(TDNestCnt))
++#define TDNESTCOUNT_DEC                 AROS_ATOMIC_DEC(HOSTED_EXEC_FIELD(TDNestCnt))
++#define FLAG_SCHEDQUANTUM_CLEAR         AROS_ATOMIC_AND(HOSTED_EXEC_FIELD(SysFlags), ~SFF_QuantumOver)
++#define FLAG_SCHEDQUANTUM_SET           AROS_ATOMIC_OR(HOSTED_EXEC_FIELD(SysFlags), SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_CLEAR          AROS_ATOMIC_AND(HOSTED_EXEC_FIELD(SysFlags), ~SFF_AttnSwitch)
++#define FLAG_SCHEDSWITCH_SET            AROS_ATOMIC_OR(HOSTED_EXEC_FIELD(SysFlags), SFF_AttnSwitch)
+ #define FLAG_SCHEDDISPATCH_CLEAR        AROS_ATOMIC_AND(SysBase->AttnResched, ~ARF_AttnDispatch)
+ #define FLAG_SCHEDDISPATCH_SET          AROS_ATOMIC_OR(SysBase->AttnResched, ARF_AttnDispatch)
+ #endif
+-#define SCHEDQUANTUM_SET(val)           (SysBase->Quantum=(val))
+-#define SCHEDQUANTUM_GET                (SysBase->Quantum)
+-#define SCHEDELAPSED_SET(val)           (SysBase->Elapsed=(val))
+-#define SCHEDELAPSED_GET                (SysBase->Elapsed)
+-#define IDNESTCOUNT_GET                 (SysBase->IDNestCnt)
+-#define IDNESTCOUNT_SET(val)            (SysBase->IDNestCnt=(val))
+-#define TDNESTCOUNT_GET                 (SysBase->TDNestCnt)
+-#define TDNESTCOUNT_SET(val)            (SysBase->TDNestCnt=(val))
+-#define FLAG_SCHEDQUANTUM_ISSET         (SysBase->SysFlags & SFF_QuantumOver)
+-#define FLAG_SCHEDSWITCH_ISSET          (SysBase->SysFlags & SFF_AttnSwitch)
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++#define SCHEDQUANTUM_SET(val)           HOSTED_EXEC_SET(Quantum, (val))
++#define SCHEDQUANTUM_GET                (HOSTED_EXEC_GET(Quantum))
++#define SCHEDELAPSED_SET(val)           HOSTED_EXEC_SET(Elapsed, (val))
++#define SCHEDELAPSED_GET                (HOSTED_EXEC_GET(Elapsed))
++#define IDNESTCOUNT_GET                 (HOSTED_EXEC_GET(IDNestCnt))
++#define IDNESTCOUNT_SET(val)            HOSTED_EXEC_SET(IDNestCnt, (val))
++#define TDNESTCOUNT_GET                 (HOSTED_EXEC_GET(TDNestCnt))
++#define TDNESTCOUNT_SET(val)            HOSTED_EXEC_SET(TDNestCnt, (val))
++#define FLAG_SCHEDQUANTUM_ISSET         (HOSTED_EXEC_GET(SysFlags) & SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_ISSET          (HOSTED_EXEC_GET(SysFlags) & SFF_AttnSwitch)
+ #define FLAG_SCHEDDISPATCH_ISSET        (SysBase->AttnResched & ARF_AttnDispatch)
+ 
+-#define GET_THIS_TASK                   (SysBase->ThisTask)
+-#define SET_THIS_TASK(x)                (SysBase->ThisTask=(x))
++#define GET_THIS_TASK                   (HOSTED_EXEC_GET(ThisTask))
++#else
++#define SCHEDQUANTUM_SET(val)           (HOSTED_EXEC_FIELD(Quantum)=(val))
++#define SCHEDQUANTUM_GET                (HOSTED_EXEC_FIELD(Quantum))
++#define SCHEDELAPSED_SET(val)           (HOSTED_EXEC_FIELD(Elapsed)=(val))
++#define SCHEDELAPSED_GET                (HOSTED_EXEC_FIELD(Elapsed))
++#define IDNESTCOUNT_GET                 (HOSTED_EXEC_FIELD(IDNestCnt))
++#define IDNESTCOUNT_SET(val)            (HOSTED_EXEC_FIELD(IDNestCnt)=(val))
++#define TDNESTCOUNT_GET                 (HOSTED_EXEC_FIELD(TDNestCnt))
++#define TDNESTCOUNT_SET(val)            (HOSTED_EXEC_FIELD(TDNestCnt)=(val))
++#define FLAG_SCHEDQUANTUM_ISSET         (HOSTED_EXEC_FIELD(SysFlags) & SFF_QuantumOver)
++#define FLAG_SCHEDSWITCH_ISSET          (HOSTED_EXEC_FIELD(SysFlags) & SFF_AttnSwitch)
++#define FLAG_SCHEDDISPATCH_ISSET        (SysBase->AttnResched & ARF_AttnDispatch)
++
++#if defined(__AROSEXEC_SMP__)
++/* Outside the kernel and exec (tests), which cannot reach the CPU's slot */
++#define GET_THIS_TASK                   FindTask(NULL)
++#else
++#define GET_THIS_TASK                   (HOSTED_EXEC_FIELD(ThisTask))
++#endif
++#endif
++#if defined(__AROSEXEC_SMP__)
++#include <aros/types/spinlock_s.h>
++
++struct Hook;
++#define TS_UNSPIN 0x10
++#define EXEC_REMTASK_NEEDSSWITCH
++/* Run list moves (arch/all-linux/smp/exec/exec_smp.c) */
++void Exec_HostedRescheduleTask(struct Task *, ULONG, struct ExecBase *);
++void Exec_HostedRemSwitch(struct ExecBase *);
++void core_HostedSupervisorEnter(void);
++void core_HostedSupervisorLeave(void);
++#define krnSysCallReschedTask(task, state) Exec_HostedRescheduleTask((task), (state), SysBase)
++#define krnSysCallSwitch() Exec_HostedRemSwitch(SysBase)
++
++extern void Kernel_49_KrnSpinInit(spinlock_t *, void *);
++extern spinlock_t *Kernel_52_KrnSpinLock(spinlock_t *, struct Hook *, ULONG, void *);
++extern void Kernel_53_KrnSpinUnLock(spinlock_t *, void *);
++
++#define EXEC_SPINLOCK_INIT(lock) Kernel_49_KrnSpinInit((lock), NULL)
++#define EXEC_SPINLOCK_LOCK(lock, hook, mode) Kernel_52_KrnSpinLock((lock), (hook), (mode), NULL)
++#define EXEC_SPINLOCK_UNLOCK(lock) Kernel_53_KrnSpinUnLock((lock), NULL)
++#define EXEC_MEMORY_BARRIER() asm volatile("" ::: "memory")
++
++/* Private SysFlags bits for the shared scheduler. */
++#define HOSTED_SCHED_PARK (1U << 12)
++#define HOSTED_SCHED_EVICT (1U << 11)
++#define FLAG_SCHEDPARK_SET HOSTED_EXEC_FLAGS("orw", HOSTED_SCHED_PARK)
++#define FLAG_SCHEDPARK_CLEAR HOSTED_EXEC_FLAGS("andw", ~HOSTED_SCHED_PARK)
++#define FLAG_SCHEDPARK_ISSET (HOSTED_EXEC_GET(SysFlags) & HOSTED_SCHED_PARK)
++#define FLAG_SCHEDEVICT_SET HOSTED_EXEC_FLAGS("orw", HOSTED_SCHED_EVICT)
++#define FLAG_SCHEDEVICT_CLEAR HOSTED_EXEC_FLAGS("andw", ~HOSTED_SCHED_EVICT)
++#define FLAG_SCHEDEVICT_ISSET (HOSTED_EXEC_GET(SysFlags) & HOSTED_SCHED_EVICT)
++
++#define SET_THIS_TASK_LOCKED(task) do { \
++    struct Task *nextTask = (task); \
++    HOSTED_EXEC_SET(ThisTask, nextTask); \
++    if (nextTask) \
++        AddHead(&PrivExecBase(SysBase)->TaskRunning, &nextTask->tc_Node); \
++} while (0)
++
++#define SET_THIS_TASK(task) do { \
++    EXEC_SPINLOCK_LOCK(&PrivExecBase(SysBase)->TaskRunningSpinLock, NULL, SPINLOCK_MODE_WRITE); \
++    SET_THIS_TASK_LOCKED(task); \
++    EXEC_SPINLOCK_UNLOCK(&PrivExecBase(SysBase)->TaskRunningSpinLock); \
++} while (0)
++#else
++#define SET_THIS_TASK(x)                (HOSTED_EXEC_FIELD(ThisTask)=(x))
++
++#endif
+ 
+ #endif /* __EXEC_PLATFORM_H */
+diff --git a/arch/all-unix/kernel/alloccpumask.c b/arch/all-unix/kernel/alloccpumask.c
+new file mode 100644
+index 0000000000..7f35447877
+--- /dev/null
++++ b/arch/all-unix/kernel/alloccpumask.c
+@@ -0,0 +1,68 @@
++/*
++    Copyright (C) 2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#include <proto/exec.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH0(void *, KrnAllocCPUMask,
++
++/*  SYNOPSIS */
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 42, Kernel)
++
++/*  FUNCTION
++        Allocate a zero-initialized CPU affinity mask.
++
++    INPUTS
++
++    RESULT
++        Pointer to the allocated mask, or NULL if allocation fails (or the
++        platform has no CPU masks, as on uniprocessor builds).
++
++    NOTES
++        Masks are a fixed size for the lifetime of the boot, large enough
++        for every CPU the platform can number, so a mask stays valid as
++        CPUs come online.
++        A NULL mask is not valid: no CPU is ever selected by it. The
++        TASKAFFINITY_ANY and TASKAFFINITY_ALL_BUT_SELF values are sentinels
++        rather than mask storage.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnFreeCPUMask(), KrnGetCPUNumber(), KrnClearCPUMask(),
++        KrnGetCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG cpus = core_HostedAffinityCapacity();
++    if (cpus)
++        return AllocMem((IPTR)krnCPUMaskWords(cpus) * sizeof(ULONG),
++                        MEMF_PUBLIC | MEMF_CLEAR);
++#endif
++    return NULL;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/clearcpumask.c b/arch/all-unix/kernel/clearcpumask.c
+new file mode 100644
+index 0000000000..c73bfc58ab
+--- /dev/null
++++ b/arch/all-unix/kernel/clearcpumask.c
+@@ -0,0 +1,63 @@
++/*
++    Copyright (C) 2017-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH1(void, KrnClearCPUMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 44, Kernel)
++
++/*  FUNCTION
++        Clear all CPU selections in an affinity mask.
++
++    INPUTS
++        mask - CPU affinity mask allocated by KrnAllocCPUMask().
++
++    RESULT
++        None.
++
++    NOTES
++        NULL and the TASKAFFINITY_* sentinels are ignored.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnGetCPUNumber(), KrnAllocCPUMask(), KrnFreeCPUMask(),
++        KrnGetCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG words = krnCPUMaskWords(core_HostedAffinityCapacity());
++    if (krnCPUMaskIsStorage(mask))
++        for (ULONG i = 0; i < words; i++)
++            ((ULONG *)mask)[i] = 0;
++#endif
++    return;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/cpuinmask.c b/arch/all-unix/kernel/cpuinmask.c
+new file mode 100644
+index 0000000000..a9ada3b18d
+--- /dev/null
++++ b/arch/all-unix/kernel/cpuinmask.c
+@@ -0,0 +1,77 @@
++/*
++    Copyright (C) 2017-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#include <kernel_ipiport.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH2(BOOL, KrnCPUInMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(uint32_t, id, D0),
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 46, Kernel)
++
++/*  FUNCTION
++        Determine whether a CPU is selected in an affinity mask.
++
++    INPUTS
++        id   - CPU number to test.
++        mask - CPU affinity mask allocated by KrnAllocCPUMask().
++
++    RESULT
++        TRUE if the CPU is selected; FALSE otherwise. TRUE for any CPU
++        with TASKAFFINITY_ANY, and for any CPU but the caller's with
++        TASKAFFINITY_ALL_BUT_SELF.
++
++    NOTES
++        A NULL mask is not valid and selects no CPU, so FALSE is returned
++        for it on SMP platforms. This generic uniprocessor version, where
++        KrnAllocCPUMask() returns NULL and affinity is never in force,
++        returns TRUE.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnGetCPUNumber(), KrnAllocCPUMask(), KrnClearCPUMask(), KrnGetCPUMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG cpus = core_HostedAffinityCapacity();
++    if (cpus)
++    {
++        if (id >= cpus || !mask)
++            return FALSE;
++        if ((IPTR)mask == TASKAFFINITY_ANY)
++            return TRUE;
++        if ((IPTR)mask == TASKAFFINITY_ALL_BUT_SELF)
++            return id != krnIPIPortThisCPU();
++        return krnCPUMaskTestBit(mask, id);
++    }
++#endif
++    return TRUE;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/freecpumask.c b/arch/all-unix/kernel/freecpumask.c
+new file mode 100644
+index 0000000000..5597997a3a
+--- /dev/null
++++ b/arch/all-unix/kernel/freecpumask.c
+@@ -0,0 +1,62 @@
++/*
++    Copyright (C) 2017-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#include <proto/exec.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH1(void, KrnFreeCPUMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 43, Kernel)
++
++/*  FUNCTION
++        Release storage used by a CPU affinity mask.
++
++    INPUTS
++        mask - CPU affinity mask returned by KrnAllocCPUMask().
++
++    RESULT
++        NULL.
++
++    NOTES
++        NULL and the TASKAFFINITY_* sentinels are ignored.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnAllocCPUMask(), KrnGetCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    ULONG cpus = core_HostedAffinityCapacity();
++    if (cpus && krnCPUMaskIsStorage(mask))
++        FreeMem(mask, (IPTR)krnCPUMaskWords(cpus) * sizeof(ULONG));
++#endif
++    return;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/getcpuattr.c b/arch/all-unix/kernel/getcpuattr.c
+new file mode 100644
+index 0000000000..8b0f81c287
+--- /dev/null
++++ b/arch/all-unix/kernel/getcpuattr.c
+@@ -0,0 +1,32 @@
++/*
++    Copyright (C) 2026, The AROS Development Team. All rights reserved.
++
++    Desc: KrnGetCPUAttr() for hosted ports
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#include <proto/kernel.h>
++
++#include "kernel_intern.h"
++
++/* See rom/kernel/getcpuattr.c for documentation */
++
++AROS_LH2(intptr_t, KrnGetCPUAttr,
++        AROS_LHA(uint32_t, id, D0),
++        AROS_LHA(uint32_t, cpu, D1),
++        struct KernelBase *, KernelBase, 71, Kernel)
++{
++    AROS_LIBFUNC_INIT
++
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    if (id == KATTR_CPULoad)
++        return core_HostedCPULoad(cpu);
++#endif
++
++    return -1;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/getcpucount.c b/arch/all-unix/kernel/getcpucount.c
+new file mode 100644
+index 0000000000..340e86dca5
+--- /dev/null
++++ b/arch/all-unix/kernel/getcpucount.c
+@@ -0,0 +1,58 @@
++/*
++    Copyright (C) 1995-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH0(unsigned int, KrnGetCPUCount,
++
++/*  SYNOPSIS */
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 40, Kernel)
++
++/*  FUNCTION
++        Return the number of processors running AROS
++
++    INPUTS
++        None
++
++    RESULT
++        Number of running CPUs in this system, at least 1. It grows while
++        secondary CPUs are brought up, then stays fixed; CPUs the
++        hardware describes but that are not running are not counted.
++
++    NOTES
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++    /* The implementation of this function is architecture-specific */
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    extern ULONG core_HostedOnlineCPUCount(void);
++    return core_HostedOnlineCPUCount();
++#else
++    return 1;
++#endif
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/getcpumask.c b/arch/all-unix/kernel/getcpumask.c
+new file mode 100644
+index 0000000000..f8b51d6f16
+--- /dev/null
++++ b/arch/all-unix/kernel/getcpumask.c
+@@ -0,0 +1,64 @@
++/*
++    Copyright (C) 2015-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++#ifdef AROS_LINUX_HOSTED_IPI
++#include <kernel_cpumask.h>
++#endif
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH2(void, KrnGetCPUMask,
++
++/*  SYNOPSIS */
++        AROS_LHA(uint32_t, id, D0),
++        AROS_LHA(void *, mask, A0),
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 45, Kernel)
++
++/*  FUNCTION
++        Add a CPU to an affinity mask.
++
++    INPUTS
++        id   - CPU number to select.
++        mask - CPU affinity mask allocated by KrnAllocCPUMask().
++
++    RESULT
++        None.
++
++    NOTES
++        The CPU is added to whatever the mask already selects, so a set
++        of CPUs is built with repeated calls. NULL, the TASKAFFINITY_*
++        sentinels and out-of-range CPU numbers are ignored.
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++        KrnGetCPUNumber(), KrnAllocCPUMask(), KrnClearCPUMask(), KrnCPUInMask()
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (id < core_HostedAffinityCapacity() && krnCPUMaskIsStorage(mask))
++        krnCPUMaskSetBit(mask, id);
++#endif
++    return;
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/getcpunumber.c b/arch/all-unix/kernel/getcpunumber.c
+new file mode 100644
+index 0000000000..0ee4910e63
+--- /dev/null
++++ b/arch/all-unix/kernel/getcpunumber.c
+@@ -0,0 +1,59 @@
++/*
++    Copyright (C) 1995-2020, The AROS Development Team. All rights reserved.
++
++    Desc:
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include <kernel_base.h>
++
++/*****************************************************************************
++
++    NAME */
++#include <proto/kernel.h>
++
++        AROS_LH0(uint32_t, KrnGetCPUNumber,
++
++/*  SYNOPSIS */
++
++/*  LOCATION */
++        struct KernelBase *, KernelBase, 41, Kernel)
++
++/*  FUNCTION
++        Return number of the caller CPU
++
++    INPUTS
++        None
++
++    RESULT
++        Number of the CPU on which the function is called: a logical
++        number from 0 to KrnGetCPUCount() - 1, the boot CPU being 0. CPU
++        masks and KrnGetCPUAttr() are indexed by it; the hardware id
++        behind it is KrnGetCPUAttr(KATTR_CPUHardwareID, n).
++
++    NOTES
++
++    EXAMPLE
++
++    BUGS
++
++    SEE ALSO
++
++    INTERNALS
++
++******************************************************************************/
++{
++    AROS_LIBFUNC_INIT
++
++    /* The actual implementation is entirely architecture-specific */
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++    extern ULONG core_HostedOnlineCPUNumber(void);
++    return core_HostedOnlineCPUNumber();
++#else
++    return 0;
++#endif
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/issuper.c b/arch/all-unix/kernel/issuper.c
+index 304bff78fa..48cbe20d8d 100644
+--- a/arch/all-unix/kernel/issuper.c
++++ b/arch/all-unix/kernel/issuper.c
+@@ -6,13 +6,28 @@
+ 
+ #include "kernel_base.h"
+ #include "kernel_unix.h"
++#ifdef AROS_LINUX_HOSTED_IPI
++#include "kernel_globals.h"
++#endif
+ 
+ AROS_LH0I(int, KrnIsSuper,
+           struct KernelBase *, KernelBase, 13, Kernel)
+ {
+     AROS_LIBFUNC_INIT
+ 
+-    return UKB(KernelBase)->SupervisorCount;
++#ifdef AROS_LINUX_HOSTED_IPI
++    /*
++     * KrnSpinLock() calls this directly, without the base (spinlock.c),
++     * also while the kernel starts up and allocates memory, before
++     * KernelBase exists. That code is not a task: as on native ports,
++     * where boot code runs in supervisor mode, it counts as supervisor,
++     * so a lock taken then records no owner and changes no priority.
++     */
++    KernelBase = getKernelBase();
++    if (!KernelBase)
++        return 1;
++#endif
++    return SUPERVISOR_COUNT(KernelBase);
+ 
+     AROS_LIBFUNC_EXIT
+ }
+diff --git a/arch/all-unix/kernel/kernel_cpumask.h b/arch/all-unix/kernel/kernel_cpumask.h
+new file mode 100644
+index 0000000000..0d026c25a2
+--- /dev/null
++++ b/arch/all-unix/kernel/kernel_cpumask.h
+@@ -0,0 +1,38 @@
++#ifndef KERNEL_CPUMASK_H
++#define KERNEL_CPUMASK_H
++
++/*
++    Copyright (C) 2026, The AROS Development Team. All rights reserved.
++
++    CPU masks of the Linux hosted SMP port.
++*/
++
++#include <exec/types.h>
++#include <exec/tasks.h>
++
++/* CPU masks are arrays of 32-bit words. Callers own bounds and sentinels. */
++static inline ULONG krnCPUMaskWords(ULONG cpus)
++{
++    return cpus / 32 + (cpus % 32 != 0);
++}
++
++static inline void krnCPUMaskSetBit(ULONG *mask, ULONG cpu)
++{
++    mask[cpu / 32] |= (ULONG)1 << (cpu % 32);
++}
++
++static inline BOOL krnCPUMaskTestBit(const ULONG *mask, ULONG cpu)
++{
++    return (mask[cpu / 32] & ((ULONG)1 << (cpu % 32))) != 0;
++}
++
++/* CPUs an affinity mask can name: the online CPUs, fixed at boot */
++ULONG core_HostedAffinityCapacity(void);
++
++static inline BOOL krnCPUMaskIsStorage(const void *mask)
++{
++    return mask && (IPTR)mask != TASKAFFINITY_ANY &&
++           (IPTR)mask != TASKAFFINITY_ALL_BUT_SELF;
++}
++
++#endif
+diff --git a/arch/all-unix/kernel/kernel_unix.h b/arch/all-unix/kernel/kernel_unix.h
+index ce4e9e22a5..abd7745e70 100644
+--- a/arch/all-unix/kernel/kernel_unix.h
++++ b/arch/all-unix/kernel/kernel_unix.h
+@@ -17,14 +17,39 @@ struct UnixKernelBase
+ 
+ #define UKB(base) ((struct UnixKernelBase *)base)
+ 
+-#ifdef AROS_NO_ATOMIC_OPERATIONS
++#ifdef AROS_LINUX_HOSTED_IPI
++extern unsigned int hosted_cpu_local;
++BOOL cpu_SetupLocalAccounting(void);
++unsigned int *core_LocalSupervisor(void);
++/* One GS-relative access each, for the reason in hosted_exec_state.h: tasks
++ * ask too (KrnIsSuper()), and must not read another CPU's count. */
++#include "hosted_exec_state.h"
++#define SUPERVISOR_LOCAL HOSTED_CPU_SLOT(unsigned int, HOSTED_CPU_SUPERVISOR)
++#define SUPERVISOR_COUNT(base) (__atomic_load_n(&hosted_cpu_local, __ATOMIC_ACQUIRE) ? \
++    SUPERVISOR_LOCAL : UKB(base)->SupervisorCount)
++#define SUPERVISOR_CHANGE(base, insn) do { \
++    if (__atomic_load_n(&hosted_cpu_local, __ATOMIC_ACQUIRE)) \
++        asm volatile(insn " %0" : "+m"(SUPERVISOR_LOCAL) : : "cc", "memory"); \
++    else \
++        asm volatile(insn " %0" : "+m"(UKB(base)->SupervisorCount) : : "cc", "memory"); \
++} while (0)
++#else
++#define SUPERVISOR_COUNT(base) (UKB(base)->SupervisorCount)
++#endif
++
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++
++#define SUPERVISOR_ENTER SUPERVISOR_CHANGE(KernelBase, "incl")
++#define SUPERVISOR_LEAVE SUPERVISOR_CHANGE(KernelBase, "decl")
++
++#elif defined(AROS_NO_ATOMIC_OPERATIONS)
+ 
+-#define SUPERVISOR_ENTER UKB(KernelBase)->SupervisorCount++
+-#define SUPERVISOR_LEAVE UKB(KernelBase)->SupervisorCount--
++#define SUPERVISOR_ENTER SUPERVISOR_COUNT(KernelBase)++
++#define SUPERVISOR_LEAVE SUPERVISOR_COUNT(KernelBase)--
+ 
+ #else
+ 
+-#define SUPERVISOR_ENTER AROS_ATOMIC_INC(UKB(KernelBase)->SupervisorCount)
+-#define SUPERVISOR_LEAVE AROS_ATOMIC_DEC(UKB(KernelBase)->SupervisorCount)
++#define SUPERVISOR_ENTER AROS_ATOMIC_INC(SUPERVISOR_COUNT(KernelBase))
++#define SUPERVISOR_LEAVE AROS_ATOMIC_DEC(SUPERVISOR_COUNT(KernelBase))
+ 
+ #endif
+diff --git a/arch/all-unix/kernel/mmakefile.src b/arch/all-unix/kernel/mmakefile.src
+index a1d0cee3c6..9bb9016fc3 100644
+--- a/arch/all-unix/kernel/mmakefile.src
++++ b/arch/all-unix/kernel/mmakefile.src
+@@ -49,6 +49,13 @@ FUNCS := cause cli issuper kernel_debug maygetchar sti setprotection \
+ 	 allocpages freepages
+ FILES := kernel_startup kernel kernel_cpu kernel_intr cpu_$(CPU)
+ SUPPORTFILES := kernel_cpusupport
++# The Linux SMP port (all-linux make.opts) has its own CPU masks and CPU
++# figures; the ordinary build keeps the generic ones of rom/kernel. Its
++# scheduler and IPI call queues are in arch/all-linux/smp/kernel.
++ifneq ($(filter -DAROS_LINUX_HOSTED_IPI,$(USER_CPPFLAGS)),)
++FUNCS += schedulecpu alloccpumask clearcpumask cpuinmask freecpumask getcpumask \
++	 getcpucount getcpunumber getcpuattr
++endif
+ 
+ %build_archspecific \
+   mainmmake=kernel-kernel maindir=rom/kernel \
+diff --git a/arch/all-unix/kernel/schedulecpu.c b/arch/all-unix/kernel/schedulecpu.c
+new file mode 100644
+index 0000000000..304434077a
+--- /dev/null
++++ b/arch/all-unix/kernel/schedulecpu.c
+@@ -0,0 +1,41 @@
++/*
++    Copyright (C) 2017-2026, The AROS Development Team. All rights reserved.
++*/
++
++#include <aros/kernel.h>
++#include <aros/libcall.h>
++
++#include "kernel_base.h"
++#include "kernel_intern.h"
++#include <kernel_syscall.h>
++
++#ifdef AROS_LINUX_HOSTED_IPI
++BOOL core_HostedScheduleCPUs(void *mask, struct KernelBase *KernelBase);
++void core_HostedRescheduleSelf(struct KernelBase *KernelBase);
++#endif
++
++/*
++ * Exec SMP asks CPUs to reschedule through this call, including the
++ * calling CPU (SetTaskPri(), RemTask(), NewAddTask(), Cause(),
++ * SetTaskAffinity()). Native SMP sends each CPU in the mask, itself too,
++ * a reschedule IPI: an interrupt, which waits for Disable() to end and
++ * does not switch tasks inside Forbid(). Hosted SMP keeps that contract:
++ * the other CPUs get a directed IPI and the calling CPU gets a pending
++ * switch that Permit(), Enable() or the interrupt exit act on.
++ */
++AROS_LH1(void, KrnScheduleCPU,
++         AROS_LHA(void *, cpu_mask, A0),
++         struct KernelBase *, KernelBase, 47, Kernel)
++{
++    AROS_LIBFUNC_INIT
++
++#ifdef AROS_LINUX_HOSTED_IPI
++    if (core_HostedScheduleCPUs(cpu_mask, KernelBase))
++        core_HostedRescheduleSelf(KernelBase);
++#else
++    (void)cpu_mask;
++    krnSysCall(SC_SCHEDULE);
++#endif
++
++    AROS_LIBFUNC_EXIT
++}
+diff --git a/arch/all-unix/kernel/sti.c b/arch/all-unix/kernel/sti.c
+index 53285e3fe6..1a42ff7060 100644
+--- a/arch/all-unix/kernel/sti.c
++++ b/arch/all-unix/kernel/sti.c
+@@ -15,11 +15,18 @@ AROS_LH0(void, KrnSti,
+ {
+     AROS_LIBFUNC_INIT
+ 
+-    if (!UKB(KernelBase)->SupervisorCount)
++    if (!SUPERVISOR_COUNT(KernelBase))
+     {
+         if (KernelBase->kb_PlatformData->iface)
+         {
+-            KernelBase->kb_PlatformData->iface->KRN_SIGMASK(SIG_UNBLOCK, &KernelBase->kb_PlatformData->sig_int_mask, NULL);
++            struct PlatformData *pd = KernelBase->kb_PlatformData;
++#if defined(AROS_LINUX_HOSTED_IPI) && defined(__AROSEXEC_SMP__)
++            sigset_t mask = pd->sig_int_mask;
++            core_HostedDeviceSignals(pd, &mask, FALSE);
++            pd->iface->KRN_SIGMASK(SIG_UNBLOCK, &mask, NULL);
++#else
++            pd->iface->KRN_SIGMASK(SIG_UNBLOCK, &pd->sig_int_mask, NULL);
++#endif
+             AROS_HOST_BARRIER
+         }
+     }

@@ -6,6 +6,8 @@ base below and these patches, the tree is rebuilt without any fork.
 - **Upstream base**: `aros-development-team/AROS` commit
   `4bdb4827f9d4103be334f62381a2b6b618a5a711`
   ("m68kemu: Recognise a new process at the first task's address (#2779)").
+- **Upstream-bound consolidation (C4)**: see [`c4/`](c4/README.md), on a
+  newer base (`d02e9b6ff6`); X-1 and the bisectable X-2 series.
 - **Series**: `0001`-`0071`, applied in name order with `git apply`. Most
   files are plain diffs; their rationale is in the commit text of the
   branch below and, durably, in `AI_context/` (each patch number is cited

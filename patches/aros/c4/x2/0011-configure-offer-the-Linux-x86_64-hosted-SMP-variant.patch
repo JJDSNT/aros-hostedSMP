@@ -1,0 +1,49 @@
+configure: offer the Linux x86_64 hosted SMP variant
+
+--enable-target-variant=smp for linux-x86_64 builds the hosted SMP
+kernel of the previous commits: __AROSEXEC_SMP__ is defined, the
+make.opts of arch/all-linux define AROS_LINUX_HOSTED_IPI, and the
+arch=linux-smp blocks of exec, kernel and task are built. The result is
+installed in bin/linux-x86_64-smp, with its own boot/linux-smp
+(AROSBootstrap.conf, kernel). Other CPUs are refused: the variant
+depends on x86_64 (%gs CPU slots, the x86 spinlock atomics).
+
+The ordinary linux-x86_64 build is unchanged.
+
+
+
+
+diff --git a/configure b/configure
+index 09236731f0..7991667520 100755
+--- a/configure
++++ b/configure
+@@ -10895,6 +10895,12 @@ case "$target_os" in
+                 ;;
+         esac
+         case "$aros_target_variant" in
++            smp)
++                if test "$aros_target_cpu" != "x86_64"; then
++                    as_fn_error $? "The Linux hosted SMP variant requires x86_64" "$LINENO" 5
++                fi
++                ENABLE_EXECSMP="#define __AROSEXEC_SMP__"
++            ;;
+             android)
+ 
+                                 if test "$android_ndk_arch" = ""; then
+diff --git a/configure.in b/configure.in
+index de169535da..c5d1d65c6d 100644
+--- a/configure.in
++++ b/configure.in
+@@ -1593,6 +1593,12 @@ case "$target_os" in
+                 ;;
+         esac
+         case "$aros_target_variant" in
++            smp)
++                if test "$aros_target_cpu" != "x86_64"; then
++                    AC_MSG_ERROR([The Linux hosted SMP variant requires x86_64])
++                fi
++                ENABLE_EXECSMP="#define __AROSEXEC_SMP__"
++            ;;
+             android)
+ 
+                 dnl Not all Linux CPUs are supported by Android

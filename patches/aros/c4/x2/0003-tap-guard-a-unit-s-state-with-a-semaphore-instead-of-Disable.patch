@@ -1,0 +1,540 @@
+tap: guard a unit's state with a semaphore instead of Disable()
+
+A tap unit's state (its openers and their pending reads, the write
+queue, S2_ONEVENT requests, type trackers, multicast ranges, the held
+frame, flags and statistics) is shared by the tasks that send commands,
+abort them and open and close the unit, and by the unit's I/O task.
+The senders changed it under Disable(), and the I/O task walked the
+lists without any guard: that was safe only because the I/O task runs
+at priority 50 on one CPU, so no sender runs during its walk. With more
+than one CPU neither holds, and the lists can be corrupted, an opener
+used after it is freed, or a request replied twice (an abort and a
+reception on two CPUs).
+
+No interrupt touches the state (the unixio handler only signals the I/O
+task), so a semaphore per unit guards it now, held by every one of them
+while it reads or changes that state, also across the replies it makes
+and the opener's buffer functions. Opening and closing are serialised by
+a semaphore in the base. Commands must come from tasks, as SANA-II has
+them.
+
+Behaviour on one CPU is unchanged apart from the locking itself.
+
+
+diff --git a/arch/all-unix/devs/networks/tap/command.c b/arch/all-unix/devs/networks/tap/command.c
+index 6cf23d6a43..cb1b24757f 100644
+--- a/arch/all-unix/devs/networks/tap/command.c
++++ b/arch/all-unix/devs/networks/tap/command.c
+@@ -105,26 +105,22 @@ static BOOL tap_onevent(struct IOSana2Req *req, struct tap_unit *unit) {
+     /* in flight until it is replied to: CheckIO() and WaitIO() go by that */
+     req->ios2_Req.io_Flags &= ~IOF_QUICK;
+     req->ios2_Req.io_Message.mn_Node.ln_Type = NT_MESSAGE;
+-    Disable();
+     AddTail((struct List *) &unit->events, (struct Node *) req);
+-    Enable();
+     return FALSE;
+ }
+ 
+-/* An event: the requests that wait for it come back with it. */
++/* An event: the requests that wait for it come back with it. unit->lock is held. */
+ void tap_event(struct tap_unit *unit, ULONG event) {
+     struct MinList done;
+     struct IOSana2Req *req, *next;
+ 
+     NEWLIST((struct List *) &done);
+-    Disable();
+     ForeachNodeSafe(&unit->events, req, next) {
+         if (req->ios2_WireError & event) {
+             Remove((struct Node *) req);
+             AddTail((struct List *) &done, (struct Node *) req);
+         }
+     }
+-    Enable();
+     while ((req = (struct IOSana2Req *) RemHead((struct List *) &done)) != NULL) {
+         req->ios2_Req.io_Error = 0;
+         req->ios2_WireError = event;
+@@ -193,7 +189,6 @@ static BOOL tap_read(struct IOSana2Req *req, struct tap_unit *unit) {
+     opener = req->ios2_BufferManagement;
+ 
+     req->ios2_Req.io_Flags &= ~IOF_QUICK;
+-    Disable();
+     /* a type an opener reads: a frame of it is held, not dropped, while
+      * no request waits for it */
+     for (i = 0; i < unit->nrxtypes && unit->rxtypes[i] != req->ios2_PacketType; i++)
+@@ -202,7 +197,6 @@ static BOOL tap_read(struct IOSana2Req *req, struct tap_unit *unit) {
+         unit->rxtypes[unit->nrxtypes++] = req->ios2_PacketType;
+     PutMsg(&(opener->read_pending), (struct Message *) req);
+     held = unit->rxheld;
+-    Enable();
+ 
+     /* the I/O task may hold a frame this request takes */
+     if (held)
+@@ -249,9 +243,7 @@ static BOOL tap_track_type(struct IOSana2Req *req, struct tap_unit *unit) {
+     tracker->refcount = 1;
+     tracker->packet_type = packet_type;
+ 
+-    Disable();
+     AddTail((APTR) &(unit->trackers), (APTR) tracker);
+-    Enable();
+ 
+     D(bug("[tap] [%d] now tracking\n", unit->num));
+ 
+@@ -272,9 +264,7 @@ static BOOL tap_untrack_type(struct IOSana2Req *req, struct tap_unit *unit) {
+             if (tracker->refcount == 0) {
+                 D(bug("[tap] [%d] refcount is 0, not tracking any longer\n", unit->num));
+ 
+-                Disable();
+                 Remove((APTR) tracker);
+-                Enable();
+ 
+                 FreeVec(tracker);
+             }
+@@ -399,9 +389,7 @@ static BOOL tap_add_multicast(struct IOSana2Req *req, struct tap_unit *unit) {
+     CopyMem((APTR) lower, range->lower, ETH_ALEN);
+     CopyMem((APTR) upper, range->upper, ETH_ALEN);
+ 
+-    Disable();
+     AddTail((APTR) &(unit->mcast_ranges), (APTR) range);
+-    Enable();
+ 
+     return TRUE;
+ }
+@@ -424,9 +412,7 @@ static BOOL tap_del_multicast(struct IOSana2Req *req, struct tap_unit *unit) {
+     }
+ 
+     if (-- range->refcount == 0) {
+-        Disable();
+         Remove((APTR) range);
+-        Enable();
+ 
+         FreeVec(range);
+     }
+@@ -438,6 +424,7 @@ void tap_handle_request(struct IOSana2Req *req) {
+     struct tap_unit *unit = (struct tap_unit *) req->ios2_Req.io_Unit;
+     BOOL completed = FALSE;
+ 
++    ObtainSemaphore(&unit->lock);
+     switch (req->ios2_Req.io_Command) {
+ #if NEWSTYLE_DEVICE
+         case NSCMD_DEVICEQUERY:
+@@ -558,6 +545,7 @@ void tap_handle_request(struct IOSana2Req *req) {
+             completed = TRUE;
+             break;
+     }
++    ReleaseSemaphore(&unit->lock);
+ 
+     if (completed && ! (req->ios2_Req.io_Flags & IOF_QUICK))
+         ReplyMsg((APTR) req);
+diff --git a/arch/all-unix/devs/networks/tap/init.c b/arch/all-unix/devs/networks/tap/init.c
+index 18b5257462..744d377534 100644
+--- a/arch/all-unix/devs/networks/tap/init.c
++++ b/arch/all-unix/devs/networks/tap/init.c
+@@ -64,8 +64,11 @@ static int GM_UNIQUENAME(init)(LIBBASETYPEPTR LIBBASE)
+         return FALSE;
+     }
+ 
+-    for (i = 0; i < MAX_TAP_UNITS; i ++)
++    InitSemaphore(&LIBBASE->lock);
++    for (i = 0; i < MAX_TAP_UNITS; i ++) {
+         LIBBASE->unit[i].num = i;
++        InitSemaphore(&LIBBASE->unit[i].lock);
++    }
+ 
+     return TRUE;
+ }
+@@ -114,6 +117,8 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+     
+     req->ios2_Req.io_Unit = NULL;
+ 
++    ObtainSemaphore(&LIBBASE->lock);
++
+     /* remember the callers buffer management functions */
+     tags = req->ios2_BufferManagement;
+     req->ios2_BufferManagement = NULL;
+@@ -279,9 +284,9 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+     if (error == 0) {
+         req->ios2_Req.io_Unit = (APTR) unit;
+ 
+-        Disable();
++        ObtainSemaphore(&unit->lock);
+         AddTail((APTR) &(unit->openers), (APTR) opener);
+-        Enable();
++        ReleaseSemaphore(&unit->lock);
+ 
+         unit->refcount ++;
+ 
+@@ -318,6 +323,7 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+             /* fastest way to kill it */
+             memset(unit, 0, sizeof(struct tap_unit));
+             unit->num = unitnum;
++            InitSemaphore(&unit->lock);
+         }
+ 
+         /* free the opener structure too */
+@@ -325,6 +331,7 @@ static int GM_UNIQUENAME(open)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req, U
+     }
+ 
+     req->ios2_Req.io_Error = error;
++    ReleaseSemaphore(&LIBBASE->lock);
+ 
+     D(bug("[tap] open returning %d\n", error));
+ 
+@@ -340,21 +347,25 @@ static int GM_UNIQUENAME(close)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req)
+ 
+     D(bug("[tap] in close\n"));
+ 
++    ObtainSemaphore(&LIBBASE->lock);
++
+     /* an opener's S2_ONEVENT requests still waiting end with it (the
+-     * caller should have aborted them; the others' go on waiting) */
++     * caller should have aborted them; the others' go on waiting), and
++     * the opener leaves the unit before the unit may go */
+     {
+         struct MinList done;
+         struct IOSana2Req *ev, *ev_next;
+ 
+         NEWLIST((struct List *) &done);
+-        Disable();
++        ObtainSemaphore(&unit->lock);
+         ForeachNodeSafe(&unit->events, ev, ev_next) {
+             if (ev->ios2_BufferManagement == (APTR) opener) {
+                 Remove((struct Node *) ev);
+                 AddTail((struct List *) &done, (struct Node *) ev);
+             }
+         }
+-        Enable();
++        Remove((APTR) opener);
++        ReleaseSemaphore(&unit->lock);
+         while ((ev = (struct IOSana2Req *) RemHead((struct List *) &done)) != NULL) {
+             ev->ios2_Req.io_Error = IOERR_ABORTED;
+             ev->ios2_WireError = S2WERR_GENERIC_ERROR;
+@@ -400,24 +411,25 @@ static int GM_UNIQUENAME(close)(LIBBASETYPEPTR LIBBASE, struct IOSana2Req *req)
+         /* fastest way to kill it */
+         memset(unit, 0, sizeof(struct tap_unit));
+         unit->num = unitnum;
++        InitSemaphore(&unit->lock);
+     }
+ 
+-    /* cleanup the opener structure too */
+-    Disable();
+-    Remove((APTR) opener);
+-    Enable();
++    /* cleanup the opener structure too: it is off the unit's list */
+     FreeVec(opener);
+ 
+     /* a frame held for its reads would wait for good: the I/O task drops
+      * it, and the remaining openers record their types again */
+     if (unit->refcount > 0) {
++        ObtainSemaphore(&unit->lock);
+         unit->rxreset = TRUE;
++        ReleaseSemaphore(&unit->lock);
+         Signal(unit->iotask, 1 << unit->io_signal);
+     }
+ 
+     req->ios2_Req.io_Unit = NULL;
+     req->ios2_BufferManagement = NULL;
+ 
++    ReleaseSemaphore(&LIBBASE->lock);
+     return TRUE;
+ }
+ 
+@@ -441,20 +453,25 @@ AROS_LH1(long, abort_io, AROS_LHA(struct IOSana2Req *, req, A1), LIBBASETYPEPTR,
+     AROS_LIBFUNC_INIT
+ 
+     struct tap_opener *opener = (struct tap_opener *) req->ios2_BufferManagement;
++    struct tap_unit *unit = (struct tap_unit *) req->ios2_Req.io_Unit;
+     struct Node *node;
+     long result = -1;   /* not ours / not pending -> nothing aborted */
+ 
+     D(bug("[tap] abort_io req=%p cmd=%d\n", req, req->ios2_Req.io_Command));
+ 
++    if (unit == NULL)
++        return result;
++
+     /*
+      * A queued CMD_READ sits on the opener's read_pending port until a matching
+      * packet arrives (see tap_read()/iotask).  Without this the request can only
+      * ever complete on traffic, so a caller tearing an interface down would hang
+-     * in WaitIO().  Pull it back off the queue under Disable() (the same lock the
+-     * iotask uses to Remove()) and reply it IOERR_ABORTED.
++     * in WaitIO().  Pull it back off the queue under the unit's lock, which the
++     * iotask holds while it takes a request and replies it, and reply it
++     * IOERR_ABORTED.  A request the iotask has taken is not found here.
+      */
++    ObtainSemaphore(&unit->lock);
+     if (opener != NULL) {
+-        Disable();
+         ForeachNode(&(opener->read_pending.mp_MsgList), node) {
+             if (node == (struct Node *) req) {
+                 Remove((struct Node *) req);
+@@ -462,14 +479,10 @@ AROS_LH1(long, abort_io, AROS_LHA(struct IOSana2Req *, req, A1), LIBBASETYPEPTR,
+                 break;
+             }
+         }
+-        Enable();
+     }
+ 
+     /* an S2_ONEVENT request waits on its unit's list (command.c) */
+-    if (result != 0 && req->ios2_Req.io_Unit != NULL) {
+-        struct tap_unit *unit = (struct tap_unit *) req->ios2_Req.io_Unit;
+-
+-        Disable();
++    if (result != 0) {
+         ForeachNode(&unit->events, node) {
+             if (node == (struct Node *) req) {
+                 Remove((struct Node *) req);
+@@ -477,8 +490,8 @@ AROS_LH1(long, abort_io, AROS_LHA(struct IOSana2Req *, req, A1), LIBBASETYPEPTR,
+                 break;
+             }
+         }
+-        Enable();
+     }
++    ReleaseSemaphore(&unit->lock);
+ 
+     if (result == 0) {
+         req->ios2_Req.io_Error = IOERR_ABORTED;
+diff --git a/arch/all-unix/devs/networks/tap/iotask.c b/arch/all-unix/devs/networks/tap/iotask.c
+index c295d97e1e..5a686cb9fe 100644
+--- a/arch/all-unix/devs/networks/tap/iotask.c
++++ b/arch/all-unix/devs/networks/tap/iotask.c
+@@ -40,15 +40,18 @@ static void tap_receive(struct tap_base *TAPBase, struct tap_unit *unit)
+         nread = unit->rxheld;
+     else
+         nread = Hidd_UnixIO_ReadFile(TAPBase->unixio, unit->fd, buf, unit->frame_max, &ioerr);
++    ObtainSemaphore(&unit->lock);
+     unit->rxheld = 0;
+     if (nread == -1)
+     {
+         D(bug("[tap] [io:%d] read failed (%d)\n", unit->num, ioerr));
++        ReleaseSemaphore(&unit->lock);
+         return;
+     }
+ 
+     if (!(unit->flags & tu_ONLINE)) {
+         D(bug("[tap] [io:%d] we're offline, dropping it\n", unit->num));
++        ReleaseSemaphore(&unit->lock);
+         return;
+     }
+ 
+@@ -148,9 +151,7 @@ static void tap_receive(struct tap_base *TAPBase, struct tap_unit *unit)
+                     D(bug("[tap] [io:%d] packet copied successfully\n", unit->num));
+                 }
+ 
+-                Disable();
+                 Remove((APTR) req);
+-                Enable();
+                 ReplyMsg((APTR) req);
+ 
+                 accepted = TRUE;
+@@ -172,7 +173,6 @@ static void tap_receive(struct tap_base *TAPBase, struct tap_unit *unit)
+     if (! wanted) {
+         ULONG i;
+ 
+-        Disable();
+         for (i = 0; i < unit->nrxtypes && unit->rxtypes[i] != packet_type; i++)
+             ;
+         if (i < unit->nrxtypes) {
+@@ -181,12 +181,12 @@ static void tap_receive(struct tap_base *TAPBase, struct tap_unit *unit)
+             else
+                 unit->rxheld = nread;
+         }
+-        Enable();
+         unit->rxexpired = FALSE;
+         if (unit->rxheld) {
+             D(bug("[tap] [io:%d] no request for the packet yet, holding it\n", unit->num));
+             if (! was_held)
+                 unit->rxholdseq++;
++            ReleaseSemaphore(&unit->lock);
+             return;
+         }
+     }
+@@ -212,6 +212,7 @@ static void tap_receive(struct tap_base *TAPBase, struct tap_unit *unit)
+     unit->stats.PacketsReceived ++;
+     if (! accepted)
+         unit->stats.UnknownTypesReceived ++;
++    ReleaseSemaphore(&unit->lock);
+ }
+ 
+ /* this fires whenever we can write to the tap descriptor */
+@@ -225,8 +226,11 @@ static void tap_send(struct tap_base *TAPBase, struct tap_unit *unit)
+     int ioerr, nwritten = 0;
+     struct tap_tracker *tracker, *tracker_next;
+ 
+-    if (!unit->write_queue->mp_MsgList.lh_Head->ln_Succ)
++    ObtainSemaphore(&unit->lock);
++    if (!unit->write_queue->mp_MsgList.lh_Head->ln_Succ) {
++        ReleaseSemaphore(&unit->lock);
+         return;
++    }
+ 
+     /* grab the first pending request */
+     req = (struct IOSana2Req *) unit->write_queue->mp_MsgList.lh_Head;
+@@ -261,9 +265,8 @@ static void tap_send(struct tap_base *TAPBase, struct tap_unit *unit)
+         req->ios2_Req.io_Error = S2ERR_MTU_EXCEEDED;
+         req->ios2_WireError = S2WERR_GENERIC_ERROR;
+ 
+-        Disable();
+         Remove((APTR) req);
+-        Enable();
++        ReleaseSemaphore(&unit->lock);
+         ReplyMsg((APTR) req);
+         return;
+     }
+@@ -321,9 +324,8 @@ static void tap_send(struct tap_base *TAPBase, struct tap_unit *unit)
+     }
+ 
+     /* remove and reply to the request */
+-    Disable();
+     Remove((APTR) req);
+-    Enable();
++    ReleaseSemaphore(&unit->lock);
+     ReplyMsg((APTR) req);
+ };
+ 
+@@ -373,8 +375,13 @@ static void tap_link_check(struct tap_base *TAPBase, struct tap_unit *unit)
+ {
+     int up = tap_link_read(TAPBase, unit);
+ 
+-    if (up < 0 || !(unit->flags & tu_LINKWATCH))
++    if (up < 0)
++        return;
++    ObtainSemaphore(&unit->lock);
++    if (!(unit->flags & tu_LINKWATCH)) {
++        ReleaseSemaphore(&unit->lock);
+         return;
++    }
+     if (up && !(unit->flags & tu_LINKUP)) {
+         unit->flags |= tu_LINKUP;
+         D(bug("[tap] [io:%d] link up\n", unit->num));
+@@ -384,6 +391,7 @@ static void tap_link_check(struct tap_base *TAPBase, struct tap_unit *unit)
+         D(bug("[tap] [io:%d] link down\n", unit->num));
+         tap_event(unit, S2EVENT_DISCONNECT);
+     }
++    ReleaseSemaphore(&unit->lock);
+ }
+ 
+ void tap_iotask(struct tap_base *TAPBase, struct tap_unit *unit)
+@@ -472,6 +480,7 @@ void tap_iotask(struct tap_base *TAPBase, struct tap_unit *unit)
+         {
+             ULONG mode;
+ 
++            ObtainSemaphore(&unit->lock);
+             if (unit->rxreset) {
+                 unit->rxreset = FALSE;
+                 unit->rxheld = 0;
+@@ -480,9 +489,13 @@ void tap_iotask(struct tap_base *TAPBase, struct tap_unit *unit)
+ 
+             /* a held frame first: a read request may have come for it;
+              * while it stays held, the descriptor is not read */
+-            if (unit->rxheld)
++            if (unit->rxheld) {
++                ReleaseSemaphore(&unit->lock);
+                 tap_receive(TAPBase, unit);
++                ObtainSemaphore(&unit->lock);
++            }
+             mode = (unit->rxheld ? 0 : vHidd_UnixIO_Read) | write_flag;
++            ReleaseSemaphore(&unit->lock);
+             if (mode == 0)
+                 break;
+ 
+@@ -511,6 +524,7 @@ void tap_iotask(struct tap_base *TAPBase, struct tap_unit *unit)
+ 
+         /* one timer per hold: a frame held since timer_seq's hold is
+          * dropped when it fires; without a timer, a frame is not held */
++        ObtainSemaphore(&unit->lock);
+         if (timer_armed && (! unit->rxheld || timer_seq != unit->rxholdseq)) {
+             AbortIO((struct IORequest *) timer);
+             WaitIO((struct IORequest *) timer);
+@@ -526,9 +540,11 @@ void tap_iotask(struct tap_base *TAPBase, struct tap_unit *unit)
+                 timer_armed = TRUE;
+             } else {
+                 unit->rxexpired = TRUE;
++                ReleaseSemaphore(&unit->lock);
+                 continue;
+             }
+         }
++        ReleaseSemaphore(&unit->lock);
+ 
+         D(bug("[tap] [io:%d] waiting for an event\n", unit->num));
+ 
+@@ -537,11 +553,13 @@ void tap_iotask(struct tap_base *TAPBase, struct tap_unit *unit)
+         if (timer_armed && (signaled & timer_signal_mask) && CheckIO((struct IORequest *) timer)) {
+             WaitIO((struct IORequest *) timer);
+             timer_armed = FALSE;
++            ObtainSemaphore(&unit->lock);
+             if (unit->rxheld && timer_seq == unit->rxholdseq) {
+                 D(bug("[tap] [io:%d] no read request in %d ms, dropping the held frame\n",
+                       unit->num, TAP_HOLD_MS));
+                 unit->rxexpired = TRUE;
+             }
++            ReleaseSemaphore(&unit->lock);
+         }
+ 
+         if (link_timer != NULL && (signaled & link_signal_mask) &&
+@@ -589,21 +607,18 @@ void tap_iotask(struct tap_base *TAPBase, struct tap_unit *unit)
+     }
+     if (link_port != NULL)
+         DeleteMsgPort(link_port);
+-    unit->flags &= ~(tu_LINKWATCH | tu_LINKUP);
+-
+     /* what still waits for an event will have none from this unit */
+     {
+         struct IOSana2Req *req;
+ 
+-        Disable();
++        ObtainSemaphore(&unit->lock);
++        unit->flags &= ~(tu_LINKWATCH | tu_LINKUP);
+         while ((req = (struct IOSana2Req *) RemHead((struct List *) &unit->events)) != NULL) {
+-            Enable();
+             req->ios2_Req.io_Error = IOERR_ABORTED;
+             req->ios2_WireError = S2WERR_GENERIC_ERROR;
+             ReplyMsg((struct Message *) req);
+-            Disable();
+         }
+-        Enable();
++        ReleaseSemaphore(&unit->lock);
+     }
+ 
+     Hidd_UnixIO_RemInterrupt(TAPBase->unixio, &unit->irq);
+diff --git a/arch/all-unix/devs/networks/tap/tap.h b/arch/all-unix/devs/networks/tap/tap.h
+index 4c823c8490..6e09ece633 100644
+--- a/arch/all-unix/devs/networks/tap/tap.h
++++ b/arch/all-unix/devs/networks/tap/tap.h
+@@ -113,11 +113,29 @@ struct tap_mcast_range {
+     UBYTE                       upper[ETH_ALEN];
+ };
+ 
++/*
++ * Concurrency. A unit's state (its openers and their pending reads, the
++ * write queue, S2_ONEVENT requests, type trackers, multicast ranges, the
++ * held frame, flags and statistics) is shared by the tasks that send
++ * commands, abort them and open and close the unit, and by the unit's I/O
++ * task. No interrupt touches it (the unixio handler only signals the I/O
++ * task), so a semaphore guards it: unit->lock, held by every one of them
++ * while it reads or changes that state, also across the replies it makes
++ * and the opener's buffer functions. Opening and closing are serialised by
++ * tap_base->lock. Commands must come from tasks, as SANA-II has them.
++ *
++ * Disable() used to guard the changes, and the I/O task, at priority 50,
++ * walked the lists unguarded: on one CPU the senders could not run while
++ * it did. With more than one CPU neither holds, and a request could be
++ * replied twice (an abort and a reception on two CPUs).
++ */
+ struct tap_unit
+ {
+     ULONG                       num;
+     ULONG                       refcount;
+ 
++    struct SignalSemaphore      lock;           /* the unit's state, see above */
++
+     int                         fd;
+ 
+     char                        name[IFNAMSIZ];
+@@ -175,6 +193,7 @@ struct tap_unit
+ struct tap_base
+ {
+     struct Device           tap_device;
++    struct SignalSemaphore  lock;               /* open and close */
+     struct tap_unit         unit[MAX_TAP_UNITS];
+     OOP_AttrBase	    UnixIOAttrBase;
+     OOP_Object		   *unixio;

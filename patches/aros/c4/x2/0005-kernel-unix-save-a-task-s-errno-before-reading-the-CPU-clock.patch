@@ -1,0 +1,110 @@
+kernel (unix): save a task's errno before reading the CPU clock
+
+cpu_Switch() read the host CPU-time clock and then saved the task's
+host errno. A failing clock_gettime() sets errno, so the task would get
+back the clock's error instead of its own. The errno is now saved
+before the clock is read.
+
+The CPU time accounting also assumed the clock never fails and never
+goes back: a failed read left garbage in the stamp (the bootstrap's
+host_GetTime() stored the time whatever clock_gettime() returned), and
+a later stamp below the earlier one made a huge unsigned difference.
+host_GetTime() now stores the time only when the read succeeds; a
+dispatch whose clock read fails stores an invalid stamp, and a switch
+accounts time only from a valid stamp and a successful read that is not
+below it.
+
+The clock and the errno location are each reached through one place
+(task_clock, context_errno()), which a port variant can change.
+
+
+diff --git a/arch/all-unix/bootstrap/hostlib.c b/arch/all-unix/bootstrap/hostlib.c
+index eef4f7094a..2067188b46 100644
+--- a/arch/all-unix/bootstrap/hostlib.c
++++ b/arch/all-unix/bootstrap/hostlib.c
+@@ -51,7 +51,10 @@ int Host_HostLib_GetTime(int _id, uint64_t *seconds, uint64_t *ns)
+     struct timespec ts;  // HOST timespec, 32 bits or (likely) 64 bits
+     clockid_t clk_id = (clockid_t)_id;
+     int result = clock_gettime(clk_id, &ts);
+-    *seconds = ts.tv_sec;
+-    *ns = ts.tv_nsec;
++    if (result == 0)
++    {
++        *seconds = ts.tv_sec;
++        *ns = ts.tv_nsec;
++    }
+     return result;
+ }
+diff --git a/arch/all-unix/kernel/kernel_cpu.c b/arch/all-unix/kernel/kernel_cpu.c
+index fc1878afe8..2ca698f8ac 100644
+--- a/arch/all-unix/kernel/kernel_cpu.c
++++ b/arch/all-unix/kernel/kernel_cpu.c
+@@ -26,6 +26,14 @@ extern UQUAD getIETPriv1(struct Task *);
+ extern void setIETPriv1(struct Task *, UQUAD);
+ extern void setIETPrivTime(struct Task *, ULONG, ULONG, ULONG);
+ 
++#define INVALID_CPU_STAMP (~0ULL)
++static clockid_t task_clock = CLOCK_PROCESS_CPUTIME_ID;
++
++static int *context_errno(struct PlatformData *pd)
++{
++    return pd->errnoPtr;
++}
++
+ /*
+  * Task exception handler.
+  * Exceptions work in a way similar to MinGW32 port. We can't manipulate stack inside
+@@ -85,16 +93,24 @@ void cpu_Switch(regs_t *regs)
+     D(bug("[KRN] cpu_Switch(), task %p (%s)\n", task, task->tc_Node.ln_Name));
+     D(PRINT_SC(regs));
+ 
+-    HostIFace->host_GetTime(CLOCK_PROCESS_CPUTIME_ID, &seconds, &ns);
++    int saved_errno = *context_errno(KernelBase->kb_PlatformData);
++    int accounted = HostIFace->host_GetTime(task_clock, &seconds, &ns) == 0;
+ 
+     SAVEREGS(ctx, regs);
+-    ctx->errno_backup = *KernelBase->kb_PlatformData->errnoPtr;
++    ctx->errno_backup = saved_errno;
+     task->tc_SPReg = (APTR)SP(regs);
+ 
+     tp1 = getIETPriv1(task);
+-    diff = BILLION * (seconds - (tp1 >> 32)) + ns - (tp1 & 0xFFFFFFFF);
+-
+-    setIETPrivTime(task, diff, diff / BILLION, diff % BILLION);
++    if (accounted && tp1 != INVALID_CPU_STAMP)
++    {
++        UQUAD now = BILLION * seconds + ns;
++        UQUAD then = BILLION * (tp1 >> 32) + (tp1 & 0xFFFFFFFF);
++        if (now >= then)
++        {
++            diff = now - then;
++            setIETPrivTime(task, diff, diff / BILLION, diff % BILLION);
++        }
++    }
+ 
+     core_Switch();
+ }
+@@ -122,8 +138,12 @@ void cpu_Dispatch(regs_t *regs)
+ 
+     D(bug("[KRN] cpu_Dispatch(), task %p (%s)\n", task, task->tc_Node.ln_Name));
+ 
+-    HostIFace->host_GetTime(CLOCK_PROCESS_CPUTIME_ID, &seconds, &ns);
+-    setIETPriv1(task, ((seconds << 32) | ns));
++    if (HostIFace->host_GetTime(task_clock, &seconds, &ns) == 0)
++    {
++        setIETPriv1(task, (seconds << 32) | ns);
++    }
++    else
++        setIETPriv1(task, INVALID_CPU_STAMP);
+ 
+     cpu_DispatchContext(task, regs, pd);
+ }
+@@ -133,7 +153,7 @@ void cpu_DispatchContext(struct Task *task, regs_t *regs, struct PlatformData *p
+     struct AROSCPUContext *ctx = task->tc_UnionETask.tc_ETask->et_RegFrame;
+ 
+     RESTOREREGS(ctx, regs);
+-    *pd->errnoPtr = ctx->errno_backup;
++    *context_errno(pd) = ctx->errno_backup;
+ 
+     D(PRINT_SC(regs));
+ 
