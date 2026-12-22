@@ -1,0 +1,49 @@
+# C-Ray 256x256 -s 128 -t 32x32, render times (Finished render in)
+## anycpu build, kernel bf0b4c65, M3 bootstrap 38eebbbb (one-shot slice) - up.Wtom81 (a1..a8 = -j 1,2,4,8)
+a1 5.49s
+a2 5.50s
+a4 5.47s
+a8 5.51s
+## anycpu, kernel bf0b4c65, bootstrap 3a65d01e (periodic slice, b0541e07e9) - up.YwRKDP
+h6 135ms
+j1-1 5.58s
+j1-2 5.93s
+j1-3 6.06s
+j2-1 3.14s
+j2-2 3.31s
+j2-3 3.34s
+j4-1 2.15s
+j4-2 2.10s
+j4-3 2.26s
+j8-1 2.88s
+j8-2 2.92s
+j8-3 3.09s
+## anycpu, idle tick 1 ms (experiment kernel 0a4d5f36) - up.5f0v6R
+h6 105ms
+j1-1 6.93s
+j1-2 7.07s
+j1-3 7.09s
+j2-1 3.98s
+j2-2 3.71s
+j2-3 3.82s
+j4-1 2.41s
+j4-2 2.47s
+j4-3 2.49s
+j8-1 1.79s
+j8-2 1.84s
+j8-3 1.86s
+## anycpu, idle tick 20 ms (experiment kernel d180cee2) - up.wMFa37
+j1-1 6.15s
+j1-2 6.16s
+j8-1 2.33s
+j8-2 2.31s
+## anycpu, idle tick one VBlank (commit 2cee493ad8, kernel aa75f1a3) - up.o2quVa
+j1-1 5.95s
+j1-2 6.07s
+j8-1 2.37s
+j8-2 2.29s
+## Linux host, same source and options (gcc -O2), 4 cores / 8 threads i7-8550U
+j1 4.26s
+j2 2.39s
+j4 1.45s
+j8 1.01s

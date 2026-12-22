@@ -1,0 +1,24 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -10,7 +10,21 @@
+ 
+ #include "c-ray.h"
+ 
++#ifdef __AROS__
++#include <proto/exec.h>
++#include <proto/task.h>
++#include <exec/tasks.h>
++APTR TaskResBase;
++#endif
+ int main(int argc, char *argv[]) {
++#ifdef __AROS__
++	/*
++	 * A new task inherits its parent's CPUs, and programs start on the
++	 * boot CPU: let the render threads, created after this, run on any.
++	 */
++	if ((TaskResBase = OpenResource("task.resource")))
++		SetTaskAffinity(FindTask(NULL), (APTR)TASKAFFINITY_ANY);
++#endif
+ 	cr_log("c-ray v%s%s [%.8s], © 2015-2023 Valtteri Koskivuori\n", cr_get_version(), is_debug() ? "D" : "", cr_get_git_hash());
+ 	cr_initialize();
+ 	cr_parse_args(argc, argv);

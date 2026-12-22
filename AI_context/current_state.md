@@ -329,6 +329,13 @@ research and development staging repository for Linux hosted SMP.
     (decorator gradient, SIGFPE), and had since M2. Negative and positive
     controls recorded:
     [evidence](evidence/M4/stackcall-fp/README.md).
+  - `b0541e07e9` and `2cee493ad8`: an idle secondary never took work made
+    ready for any CPU: its one-shot slice timer left it with no interrupt.
+    The timer now repeats, and the idle task looks once a tick. Default
+    placement (a new task inherits its parent's CPUs, which are CPU 0 for
+    programs) is the maintainer's design, also on pc: an owner decision,
+    not changed. C-Ray asks for any CPU through an app-side patch.
+    [evidence](evidence/M4/placement/README.md).
   - Next: C-Ray (P2), the simultaneous-use demonstration (M4-5), the
     harness check for unexpected alerts, and a new layer and frozen
     `artifacts-m4`.

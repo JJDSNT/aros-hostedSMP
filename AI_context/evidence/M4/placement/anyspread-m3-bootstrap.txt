@@ -1,0 +1,6 @@
+anyspread: cpus=8 expected=8
+anyspread: 8 tasks with the inherited affinity 5.840 s (on 1 CPUs), not checked
+anyspread: one task 0.735 s (on 1 CPUs), 8 tasks 5.805 s (on 1 CPUs), ratio 7.89
+FAIL: 8 tasks took 7.89 times one task's time
+FAIL: the tasks ran on 1 of 8 CPUs
+anyspread: failures=2

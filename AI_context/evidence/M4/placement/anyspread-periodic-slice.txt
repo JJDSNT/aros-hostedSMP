@@ -1,0 +1,5 @@
+anyspread: cpus=8 expected=8
+anyspread: 8 tasks with the inherited affinity 5.885 s (on 1 CPUs), not checked
+anyspread: one task 0.746 s (on 1 CPUs), 8 tasks 1.010 s (on 8 CPUs), ratio 1.35
+PASS: work that may run anywhere spreads over the idle CPUs
+anyspread: failures=0
