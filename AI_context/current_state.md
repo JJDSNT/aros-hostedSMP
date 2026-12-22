@@ -347,9 +347,24 @@ research and development staging repository for Linux hosted SMP.
     - C-Ray `getSysCores()` on AROS (Contrib);
     - event-driven offer of ready tasks to idle CPUs (scheduler; needs
       technical grounding and the maintainer's view).
-  - Next: C-Ray (P2), the simultaneous-use demonstration (M4-5), the
-    harness check for unexpected alerts, and a new layer and frozen
-    `artifacts-m4`.
+  - **State on 2026-12-22.**
+    - Done:
+      - the frozen `artifacts-m4` and layer `smp-m4`;
+      - formal qualification: ALL PASS;
+      - the C-Ray scaling run: 2.46× at `-j 8`;
+      - the M4-5 demo (no unexpected alert; CPU 0 delays come from the
+        harness's screen captures);
+      - patches 0068-0071 (`verify-aros-series.sh m4` PASS).
+    - Draft report: [m4-report](evidence/M4/m4-report.md).
+    - **Open before acceptance:** one Guru at boot under host load ("EMU
+      went out of stack limits", host SP). Seen once in at least 27 boots
+      under load; root cause unknown.
+    - **Large-file read hang identified as BUG-0002** (see
+      [bug-0002-overlay](evidence/M4/bug-0002-overlay/README.md)). Not SMP.
+      - Cause: the emul-handler's `O_RDWR` open, overlayfs copy-up and
+        the 5 ms `SA_RESTART` timer.
+      - Candidate fix `509de0b` (from 2026-12-15) unqualified; owner to
+        decide.
   - Planning findings: hosted `KATTR_CPULoad` was not implemented
     (SysMon read 0 % on every CPU; fixed by P1). The Contrib C-Ray
     revision caps workers at 2 on AROS (`getSysCores()` falls back to 1

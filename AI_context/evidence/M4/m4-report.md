@@ -230,13 +230,22 @@ Not reproduced so far: a rare event (1 in at least 27 boots under load).
 
 ## Findings that are not defects of this series
 
-- **Reading a 25 MB file from the hosted filesystem hangs the reader.**
-  - `Copy` and `Sha256Sum` of `SYS:Libs/mesa3dgl26-3.library` never
-    return.
-  - Seen on the pinned pair's own kernel, on our UP kernel and on SMP, so
-    it predates this project.
-  - Files up to 12 MB are fine.
-  - Not investigated further (not SMP); recorded for the owner.
+- **Reading a 25 MB file hangs the reader: BUG-0002.** `Copy` and
+  `Sha256Sum` of `SYS:Libs/mesa3dgl26-3.library` never return, on SMP, our
+  UP kernel and the pinned pair's kernel. This is BUG-0002, found on
+  2026-12-15 in aros-modelhub/aros-inference work. See
+  [bug-0002-overlay](bug-0002-overlay/README.md).
+  - **Cause.** The hosted emul-handler opens files with `O_RDWR` even for
+    reads. Our harness mounts guests on overlayfs, so that open copies
+    the file up, and the 5 ms `SIGALRM` with `SA_RESTART` restarts the
+    copy-up indefinitely.
+  - **Confirmed here.** The December host reproducer hangs on this very
+    file (25 MB) and not on the 12 MB one. In the guest, the same file
+    placed in the run's upper layer (no copy-up) copies at once, with
+    the right sha256, on SMP and UP.
+  - **Status.** Not SMP and not this series. The candidate fix
+    (JJDSNT/AROS `509de0b`) is unqualified. Resuming it is the owner's
+    decision.
 - **SysMon's per-task "CPU %"** reads 0 on hosted, UP and SMP: a gap of
   the hosted port.
   - It does not compromise use: per-CPU graphs and per-task CPU time
@@ -278,3 +287,6 @@ Not reproduced so far: a rare event (1 in at least 27 boots under load).
 - C-Ray `getSysCores()` on AROS (Contrib).
 - Later, with grounding: offering ready tasks to idle CPUs (scheduler).
 - Still pending from M3: 0067 eviction race (`upstream/evict-wait-race/`).
+- BUG-0002 (hosted emul-handler `O_RDWR` open, overlayfs copy-up, 5 ms
+  `SA_RESTART` timer): candidate `509de0b`, unqualified; tracked in
+  aros-modelhub.

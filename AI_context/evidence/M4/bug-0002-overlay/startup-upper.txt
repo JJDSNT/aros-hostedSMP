@@ -1,0 +1,6 @@
+Echo "copy start" >> SYS:out/bug2.log
+Date >> SYS:out/bug2.log
+Copy SYS:Libs/mesa3dgl26-3.library RAM:mesa
+Echo "copy rc $RC" >> SYS:out/bug2.log
+Date >> SYS:out/bug2.log
+Sha256Sum RAM:mesa >> SYS:out/bug2.log
