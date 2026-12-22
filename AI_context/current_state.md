@@ -445,17 +445,32 @@ research and development staging repository for Linux hosted SMP.
       - `guest-remwait` PASS.
     - **X-1 submitted** ahead of X-2 (owner): upstream PR #2871
       (`evidence/C4/x1-stackcall-fp-pr.md`). Native pc-x86_64 is not
-      validated, and the PR says so. X-2 will be rebased onto `0a4d195b82`.
-    - **Pending:** split into a bisectable series; UP identity per commit;
-      qualification of the final tip.
+      validated, and the PR says so.
+    - **X-2 ready for the owner's review (2026-12-22).**
+      - **Series.** 11 bisectable commits on `0a4d195b82`, fork branch
+        `claude/hosted-smp-x2` at `34c574988d` (local), exported as
+        `patches/aros/c4/` (applied tree `d4bdd968fd`, the series tip).
+      - **Per-commit checks** (`evidence/C4/x2-series.md`):
+        - UP builds at every commit, and each commit changes on UP only
+          what it states;
+        - the SMP kobjs compile at commits 7-10;
+        - the SMP kernel and bootstrap link at the tip;
+        - outside `arch/all-unix` and `arch/all-linux`, only `configure`.
+      - **Final qualification of the tip**
+        (`evidence/C4/x2-final-qualification.md`):
+        - the M4 suite, all green: smoke 7/7, cpuload, anyspread, fpmath,
+          remwait, affmove;
+        - C-Ray -j 8 at 2.63×;
+        - upstream suite 22 ok (MMap is the known stub);
+        - 30/30 boots under host load;
+        - demo run twice with 0 alerts;
+        - the installed tree boots by itself.
   - **Next:**
-    1. fetch upstream (owner authorisation);
-    2. rebase;
-    3. re-organise into `arch/`;
-    4. E-1;
-    5. qualification;
-    6. show X-1 and X-2 to the owner.
-  - The EMU Guru is watched in the final qualification.
+    1. the owner reviews X-2;
+    2. submission only with the owner's approval;
+    3. the open owner questions: `AROS_HOSTED_SMP=0`, the tone of the
+       `nbug("[SMP] …")` boot messages, qemu, pushes and tags, C-Ray
+       Contrib.
     - **Large-file read hang identified as BUG-0002** (see
       [bug-0002-overlay](evidence/M4/bug-0002-overlay/README.md)). Not SMP.
       - Cause: the emul-handler's `O_RDWR` open, overlayfs copy-up and

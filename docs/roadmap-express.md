@@ -134,7 +134,8 @@ separate PRs:
    - Possible pc defect, recorded off the critical path: a self-removing
      task uses `SC_SWITCH`, which also dispatches another task (arm uses
      `SC_REMSWITCH`). Unverified.
-6. **Qualification of the re-organised binary.**
+6. **Qualification of the re-organised binary.** Done 2026-12-22
+   (`AI_context/evidence/C4/x2-final-qualification.md`); the details follow.
    - **Configurations:**
      - smoke on full, lane, sparse, pair, fallback, smp-one and up;
      - the upstream SMP suite;
