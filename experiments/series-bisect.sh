@@ -13,11 +13,13 @@
 # usage: series-bisect.sh WORKTREE UP_BUILD SMP_BUILD OUTDIR RESTORE_BRANCH \
 #            "C1 C2 ..." "SMP_C1 SMP_C2 ..."
 set -u
-wt=$1 up=$2 smp=$3 out=$4 restore=$5 commits=$6 smpcommits=$7
+wt=$1 up=$2 smp=$3 out=$4 restore=$5
+commits=$(echo $6) smpcommits=$(echo $7)   # trims the lists
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$out"
 git=/usr/bin/git
 last=${commits##* }
+[ -n "$last" ] || { echo "empty commit list"; exit 2; }
 status=0
 for c in $commits; do
     $git -C "$wt" checkout -q "$c" || { echo "$c checkout FAIL"; status=1; break; }
