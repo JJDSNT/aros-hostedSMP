@@ -2,6 +2,8 @@
 
 **Submitted 2026-12-22:** aros-development-team/AROS PR #2871, from
 `JJDSNT:claude/x86_64-stackcall-fp` (`1155207bc7`) into `master`.
+On the owner's request the Claude attribution was removed: the description
+footer, and the commit trailers (same tree, now `0a4d195b82`, force-pushed).
 
 The owner authorised opening the X-1 pull request ahead of X-2 (2026-12-22),
 once the targeted `guest-fpmath` check passed on the rebased version and

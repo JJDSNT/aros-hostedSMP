@@ -439,7 +439,7 @@ research and development staging repository for Linux hosted SMP.
       - `guest-remwait` PASS.
     - **X-1 submitted** ahead of X-2 (owner): upstream PR #2871
       (`evidence/C4/x1-stackcall-fp-pr.md`). Native pc-x86_64 is not
-      validated, and the PR says so. X-2 will be rebased onto `1155207bc7`.
+      validated, and the PR says so. X-2 will be rebased onto `0a4d195b82`.
     - **Pending:** split into a bisectable series; UP identity per commit;
       qualification of the final tip.
   - **Next:**
