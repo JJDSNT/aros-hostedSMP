@@ -1,0 +1,14 @@
+cpuload: cpus=8 processors=8 expected=8 KATTR_CPULoad(0)=0
+cpuload: idle             2   0   0   0   0   0   0   0
+cpuload: one on CPU 0   100   0   0   0   0   0   0   0
+cpuload: one on CPU 1     1 100   0   0   0   0   0   0
+cpuload: one on CPU 2     1   0 100   0   0   0   0   0
+cpuload: one on CPU 3     2   0   0 100   0   0   0   0
+cpuload: one on CPU 4     2   0   0   0 100   0   0   0
+cpuload: one on CPU 5     1   0   0   0   0 100   0   0
+cpuload: one on CPU 6     1   0   0   0   0   0 100   0
+cpuload: one on CPU 7     1   0   0   0   0   0   0 100
+cpuload: one per CPU    100 100 100 100 100 100 100 100
+cpuload: after            2   0   0   0   0   0   0   0
+PASS: each CPU's load rises with work pinned to it and falls after
+cpuload: failures=0

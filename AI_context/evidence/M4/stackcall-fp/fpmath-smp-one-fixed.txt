@@ -1,0 +1,20 @@
+du: cannot read directory '/home/jaime/aros-hostedsmp-runs-claude/up.33UNEV/work/work': Permission denied
+du: cannot read directory '/home/jaime/aros-hostedsmp-runs-claude/up.HVHRhl/work/work': Permission denied
+Run directory: /home/jaime/aros-hostedsmp-runs-claude/up.JEVZLE
+0
+count=1 cpu=0 expected=1
+[SMP] Exec scheduler affinity active on one online CPU
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=1, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=1 cpu=0 expected=2
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+fpmath: main cos=0.707106781187 sin=0.707106781187
+fpmath: child cos=0.707106781187 sin=0.707106781187 cos again=0.707106781187 done=1
+fpmath: child initial mxcsr=1f80 fcw=037f fsw=0000 ftw=ffff
+fpmath: child local a*a+0.5=1.116850275068 mxcsr after first cos=1fa0
+fpmath: failures=0
+accepted

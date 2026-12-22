@@ -1,0 +1,36 @@
+[Bootstrap] RAM memory block allocated: 0x4084c000 - 0x5084c000 (268435456 bytes)
+[Bootstrap] Entering kernel at 0x5084c000...
+[KRN] Protecting host process stack (0x00007ffca53f0240 - 0x00007ffca53fa240)
+[SMP] available host logical CPUs=8
+[SMP] guest CPU 1 pinned to Linux CPU 1
+[SMP] guest CPU 2 pinned to Linux CPU 2
+[SMP] guest CPU 3 pinned to Linux CPU 3
+[SMP] guest CPU 4 pinned to Linux CPU 4
+[SMP] guest CPU 5 pinned to Linux CPU 5
+[SMP] guest CPU 6 pinned to Linux CPU 6
+[SMP] guest CPU 7 pinned to Linux CPU 7
+[SMP] boot CPU 0 pinned to Linux CPU 0
+[SMP] Exec scheduler active on 8 online CPUs
+Xlib:  extension "XFree86-VidModeExtension" missing on display ":103".
+[KRN] Trap signal 8, SysBase 000000004184e8f0, KernelBase 0000000041850748
+    RSP=0000000041926690  RBP=00000000419266e0  RIP=0000000041c5f35a
+    RAX=0000000000000000  RBX=0000000049b77e93  RCX=0000000000000000  RDX=0000000000000000
+    RDI=0000000000000000  RSI=000000000000013c  RFLAGS=0000000000010246
+    R8 =0000000049b77e93  R9 =0000000000000000  R10=00000000000000f3  R11=00000000000000f3
+    R12=0000000000000000  R13=00000000000000f3  R14=00000000fffffffe  R15=00000000fffffffe
+[UserAlert] Program failed
+Task : 0x000000004191A5C0 - input.device
+Error: 0x8000000B - Line 1111 (F) Emulator/Coprocessor error
+PC   : 0x0000000041C5F35A
+Module decorator.library Segment 1 .text (0x0000000041C5B1A0) Offset 0x00000000000041BA
+Function FillMemoryBufferRGBGradient (0x0000000041C5F150) Offset 0x000000000000020A
+Wait for disk activity to finish.
+[exec] reset callback 'intuition.library' did not complete - moving on
+[SMP] CPU 7 left the scheduler before shutdown
+[SMP] CPU 6 left the scheduler before shutdown
+[SMP] CPU 5 left the scheduler before shutdown
+[SMP] CPU 4 left the scheduler before shutdown
+[SMP] CPU 3 left the scheduler before shutdown
+[SMP] CPU 2 left the scheduler before shutdown
+[SMP] CPU 1 left the scheduler before shutdown
+[SMP] secondary vCPU threads joined: 7

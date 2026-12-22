@@ -22,6 +22,20 @@ binaries `artifacts-m3r`).
 - Preserve the maintainer's architecture. Consolidation and upstream
   work come after M4.
 
+## Objective (owner, 2026-12-21, on approving this plan)
+
+The earlier milestones qualified the infrastructure. M4 qualifies its
+practical use: an end user can use AROS hosted SMP normally, see the
+benefit of parallel processing and trust the environment's stability.
+
+- P1 and P2 are approved.
+- A simple demonstration of applications used at the same time is added
+  (M4-5).
+- Scaling: keep the measurements. A limit that compromises practical use
+  is investigated to its root cause, not accepted or worked around.
+- M4 does not become an SMP optimisation project. Performance work that
+  does not compromise use is recorded as future work.
+
 ## Findings before any change
 
 1. **Hosted per-CPU load does not exist.**
@@ -126,10 +140,33 @@ Alternatives rejected for P1:
 - Every other M3 result stands: P1 does not touch the scheduler, IPIs,
   bring-up or eviction.
 
+**M4-5. Applications at the same time: stability and responsiveness.**
+- On full 8, while C-Ray renders with `-j 8`, the following run at the
+  same time:
+  - SysMon, open on the per-CPU graph;
+  - an interactive-style workload: a task that wakes every 20 ms
+    (`Delay(1)` and a timer request) and records its wake-up lateness;
+  - a shell that does file work: copy, list and compare a directory
+    tree on the hosted filesystem;
+  - (if the image has it) a second GUI application opened and closed.
+- Pass:
+  - everything completes;
+  - the render matches the reference;
+  - no guest or host error;
+  - the file work produces identical copies;
+  - the periodic task's wake-up lateness stays within the M3 bounds on
+    CPUs other than 0 (at most 25 ms). The same figure is recorded on
+    CPU 0 against the known global-timer limit.
+- Three runs, plus one under host load.
+- Screen captures at the start, middle and end record that the GUI
+  stays live.
+- A lateness that would be noticeable to a user (over about 100 ms
+  outside the documented `Disable()` case) is investigated to its cause.
+
 ## Cost
 
 - Development smoke runs as usual.
-- Formal qualification is about 30 min, on frozen `artifacts-m4`:
+- Formal qualification is about 30-40 min (M4-5 added), on frozen `artifacts-m4`:
   - M4-1: 6 boots;
   - M4-2: about 14 renders;
   - M4-4: about 10 boots.

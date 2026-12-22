@@ -131,6 +131,23 @@ fi
 if [[ -n $renderer ]]; then
     sha256sum "$renderer" "$scene" >> "$run/manifest"
 fi
+# Milestone 4 applications. AROS_HOSTEDSMP_APP=DIR: DIR/files is copied
+# over the guest's root and DIR/startup (AmigaDOS) runs after the checks,
+# before the shutdown; results are left in SYS:out for the caller to check.
+# AROS_HOSTEDSMP_XSCHED=FILE: x-session.sh drives the X display by FILE's
+# schedule (screen captures into the run directory, pointer and keys).
+if [[ -n ${AROS_HOSTEDSMP_APP:-} ]]; then
+    AROS_HOSTEDSMP_APP=$(realpath -e -- "$AROS_HOSTEDSMP_APP")
+    export AROS_HOSTEDSMP_APP
+    printf 'app=%s\n' "$AROS_HOSTEDSMP_APP" >> "$run/manifest"
+    (cd "$AROS_HOSTEDSMP_APP" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >> "$run/manifest"
+fi
+if [[ -n ${AROS_HOSTEDSMP_XSCHED:-} ]]; then
+    AROS_HOSTEDSMP_XSCHED=$(realpath -e -- "$AROS_HOSTEDSMP_XSCHED")
+    AROS_HOSTEDSMP_XSESSION=$project/experiments/x-session.sh
+    export AROS_HOSTEDSMP_XSCHED AROS_HOSTEDSMP_XSESSION
+    sha256sum "$AROS_HOSTEDSMP_XSCHED" "$AROS_HOSTEDSMP_XSESSION" >> "$run/manifest"
+fi
 
 "$pair/bin/x86_64-aros-gcc" -std=gnu11 -O2 -Wall -Wextra -Werror \
     "$project/experiments/guest-up.c" -o "$run/h0-up"
@@ -280,6 +297,10 @@ If NOT WARN
 EndIf
 STARTUP
 fi
+if [[ -n ${AROS_HOSTEDSMP_APP:-} ]]; then
+    [[ -d $AROS_HOSTEDSMP_APP/files ]] && cp -a "$AROS_HOSTEDSMP_APP/files/." .
+    cat "$AROS_HOSTEDSMP_APP/startup" >> S/h0-up
+fi
 cat >> S/h0-up <<'STARTUP'
 Shutdown
 STARTUP
@@ -287,7 +308,7 @@ status=0
 if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
     bash "$AROS_HOSTEDSMP_NETSCRIPT" start "$run" > "$run/net.log" 2>&1
 fi
-AROS_HOSTED_SMP="$([[ -n $smp && -z $h2 ]] && echo 0)" timeout "${AROS_HOSTEDSMP_TIMEOUT:-$([[ -n $m2 || -n $smptest || -n $timer || -n $program ]] && echo 240s || echo 60s)}" xvfb-run -a ${AROS_HOSTEDSMP_PRELOAD:+env LD_PRELOAD=$AROS_HOSTEDSMP_PRELOAD} boot/linux/AROSBootstrap \
+AROS_HOSTED_SMP="$([[ -n $smp && -z $h2 ]] && echo 0)" timeout "${AROS_HOSTEDSMP_TIMEOUT:-$([[ -n $m2 || -n $smptest || -n $timer || -n $program ]] && echo 240s || echo 60s)}" xvfb-run -a ${AROS_HOSTEDSMP_XSCHED:+-s "-screen 0 1280x1024x24"} ${AROS_HOSTEDSMP_XSCHED:+bash "$AROS_HOSTEDSMP_XSESSION" "$run" "$AROS_HOSTEDSMP_XSCHED"} ${AROS_HOSTEDSMP_PRELOAD:+env LD_PRELOAD=$AROS_HOSTEDSMP_PRELOAD} boot/linux/AROSBootstrap \
     > "$run/serial.log" 2>&1 || status=$?
 if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
     bash "$AROS_HOSTEDSMP_NETSCRIPT" stop "$run" >> "$run/net.log" 2>&1 || true

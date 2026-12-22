@@ -1,0 +1,22 @@
+cpuload: cpus=8 processors=8 expected=8 KATTR_CPULoad(0)=310550566
+cpuload: spin            12   5   5   5   5   5   5   5
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: spin           100 100 100 100 100 100 100 100
+cpuload: failures=0

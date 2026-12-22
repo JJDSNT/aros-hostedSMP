@@ -316,8 +316,23 @@ research and development staging repository for Linux hosted SMP.
   dependencies between contributions; further qualification for upstream;
   definitive PRs. Which fixes go upstream independently is decided after
   M4. No PR or maintainer contact without the owner.
-- **M4 planning (2026-12-21)**: [plan and criteria](evidence/M4/m4-plan.md),
-  awaiting the owner's review before any change. Findings: hosted
+- **M4 in progress (2026-12-21)**, AROS branch `claude/hosted-smp-m4` (from
+  `hostedsmp-m3`), [plan](evidence/M4/m4-plan.md) approved by the owner
+  (goal: the end user can use hosted SMP normally):
+  - `4e45b0fcec` P1 hosted `KATTR_CPULoad`: idle = waiting in
+    `cpu_Dispatch()` or running the CPU's idle (bootstrap) task. The
+    `guest-cpuload` development run on 8 CPUs passes: 0-2 % idle, 100 %
+    with work pinned to one CPU, all fall back after. SysMon shows the
+    8 graphs. The UP kernel is still `37a5e11f`.
+  - `91b1601d7a` stack-call thunk keeps `%xmm0-7`: an upstream x86_64 ABI
+    defect. On the SMP build any drawn window stopped input.device
+    (decorator gradient, SIGFPE), and had since M2. Negative and positive
+    controls recorded:
+    [evidence](evidence/M4/stackcall-fp/README.md).
+  - Next: C-Ray (P2), the simultaneous-use demonstration (M4-5), the
+    harness check for unexpected alerts, and a new layer and frozen
+    `artifacts-m4`.
+  - Earlier note: the plan was Findings: hosted
   `KATTR_CPULoad` is not implemented (SysMon reads 0 % on every CPU);
   the Contrib C-Ray revision caps workers at 2 on AROS (`getSysCores()`
   falls back to 1 outside Linux/macOS/Windows).
