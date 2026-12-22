@@ -5,8 +5,8 @@
 | Milestone | Status | Evidence still required |
 | --- | --- | --- |
 | Admit CPU 1 to the Exec scheduler | Validated on Linux hosted x86_64 | Two CPUs remained online after DOS startup. Ordinary tasks preempted on both CPUs and overlapped on distinct Linux CPUs. [Evidence](evidence/H3/guest-online-secondary.md) |
-| Qualify two-CPU Exec and hosted services | In progress | [Cross-CPU Wait/Signal, parked and running-task migration, and remote removal](evidence/H3/guest-running-task-migration.md) passed on full and sparse Linux affinity masks. [Exec Forbid/Disable contracts, spinlock and semaphore contention, message ports, priority inversion, DOS host I/O and UP fallback](evidence/H3/guest-m2-contracts.md) passed 200/200 with and without host load after fixing five inherited defects (0046–0049). Open: global timer rate, other hosted drivers, blocking host calls, upstream SMP suite, owner approval of the criteria. |
-| Match the Linux process's eligible CPU count | Pending | The scheduler exposes and uses the full eligible count, including sparse Linux masks. |
+| Qualify two-CPU Exec and hosted services | Closed by the owner (2026-12-21) | [Cross-CPU Wait/Signal, parked and running-task migration, and remote removal](evidence/H3/guest-running-task-migration.md) passed on full and sparse Linux affinity masks. [Exec Forbid/Disable contracts, spinlock and semaphore contention, message ports, priority inversion, DOS host I/O and UP fallback](evidence/H3/guest-m2-contracts.md) passed 200/200 with and without host load after fixing five inherited defects (0046–0049). Open: global timer rate, other hosted drivers, blocking host calls, upstream SMP suite, owner approval of the criteria. |
+| Match the Linux process's eligible CPU count | Done, awaiting owner acceptance (2026-12-21) | One guest CPU per eligible Linux CPU (8 here; sparse masks dense), patches 0064-0067, qualified on frozen binaries: [M3 report](evidence/M3/m3-report.md). |
 | Qualify applications and regressions | Pending | Per-CPU load, a distributed C-Ray render and the ordinary UP regression suite pass. |
 
 See the [roadmap](../docs/roadmap.md#remaining-milestones) for the four
@@ -279,16 +279,16 @@ research and development staging repository for Linux hosted SMP.
 - **C2 closed by the owner and published (2026-12-21)**: project main and
   tag `hostedsmp-c2` at 7fee1a8; AROS `claude/hosted-smp-c2` with tag
   `hostedsmp-c2`. M3 authorized and in progress.
-- **M3 in progress (2026-12-21)**, AROS branch `claude/hosted-smp-m3`
+- **M3 done (2026-12-21), awaiting the owner's acceptance**, AROS branch `claude/hosted-smp-m3`
   (local only), [plan](evidence/M3/m3-plan.md):
-  - `c72b6c940e` brings every eligible Linux CPU online (guest CPU k on
+  - `ba006d99e4` (0064) brings every eligible Linux CPU online (guest CPU k on
     the k-th eligible Linux CPU). Smoke PASS on full 8, lane, sparse,
     pair, fallback, smp-one, up and D5 for CPU 1 and CPU 3.
-  - `f125516b84` IPI pool: with 8 CPUs the 64-entry pool fills in ordinary
+  - `08b9c7e51b` (0065) IPI pool: with 8 CPUs the 64-entry pool fills in ordinary
     signal-heavy work; SMP-SigRace phase 3 deadlocked 3/3 because the
     hosted `krnIPIPortCanServe()` answered FALSE. Contract fix; 3/3 PASS.
     [Evidence](evidence/M3/ipi-pool/README.md).
-  - `48a4324c4b` SMP-SoftInt hang (5/6 with 4+ CPUs): ABBA between
+  - `5009a601f8` (0066) SMP-SoftInt hang (5/6 with 4+ CPUs): ABBA between
     TaskReadySpinLock and TaskRunningSpinLock, because the hosted
     reschedule ran in task mode where native ports use a supervisor
     system call; `KrnSpinLock()`'s priority restore then took TaskRunning
@@ -297,5 +297,22 @@ research and development staging repository for Linux hosted SMP.
     A related shared-code exposure (SetTaskPri's own priority restore) is
     recorded by static analysis only.
   - Global timer, H4 on 8 CPUs (kernel 0a0984a4), once without load: Delay(1) on the other CPU at most 25 ms and spin gap at most 1 ms (M2: 49 ms and 28 ms); Disable() on CPU 0 still delays CPU 1 timers about 1 s (known M2 limit). No intervention. [Results](evidence/M3/timer/h4-full8-results.txt).
-  - Pending: freeze artifacts-m3, incremental
+  - `c927d5e812` (0067) RemTask/Wait eviction race, upstream origin
+    (f70ea3aa5e): `core_Switch()` completes the eviction of a task marked
+    while it switched away; contract fix in shared code; guest-remwait
+    4/4 hang before, all PASS after. [Evidence](evidence/M3/eviction-race/README.md).
+    Prepared as an independent upstream PR candidate in
+    `upstream/evict-wait-race/` (not submitted). Definitive preparation,
+    native pc compile and QEMU (KVM/TCG) validation deferred by the owner
+    until after the hosted SMP work.
+  - Qualification: `artifacts-m3` (43 min) and the complement on
+    `artifacts-m3r` (20 min), all PASS except SMP-MMap (known limit).
+    Series 0001-0067 reproduces the tree (digest 0fca4a6c...).
+    [M3 report](evidence/M3/m3-report.md), awaiting the owner. M4 not
+    started. Nothing pushed since C2.
     qualification (~30-40 min), patches 0064+, docs. Nothing pushed.
+- **Owner's sequence (2026-12-21):** formal M3 acceptance; M4; definitive
+  consolidation of the patch series; technical independence and
+  dependencies between contributions; further qualification for upstream;
+  definitive PRs. Which fixes go upstream independently is decided after
+  M4. No PR or maintainer contact without the owner.

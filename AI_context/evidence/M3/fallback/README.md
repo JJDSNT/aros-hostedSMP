@@ -1,7 +1,7 @@
 # M3: partial fallback and the M3 criteria
 
 Requested by the owner before the freeze (2026-12-21). Code:
-- AROS `e05bbf3be1` (bring-up `e020d33542`);
+- AROS `c927d5e812` (bring-up `ba006d99e4`, patch 0064);
 - bootstrap `arch/all-unix/bootstrap/h1_worker.c`;
 - kernel `arch/all-unix/kernel/kernel.c` (`hosted_start_online_secondary()`,
   the `core_Start()` loop).

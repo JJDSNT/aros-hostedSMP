@@ -28,6 +28,10 @@ The owner controls gate acceptance.
    dense guest IDs even for sparse Linux affinity masks. Verify counts
    and active scheduling with one, two and more eligible CPUs where
    available, including the full allocation.
+   **Done 2026-12-21, awaiting the owner's acceptance**: one guest CPU per
+   eligible Linux CPU (8 on this host; sparse masks give dense IDs),
+   patches 0064-0067; see the
+   [M3 report](../AI_context/evidence/M3/m3-report.md).
 4. **Qualify applications and regressions.** Show per-CPU load in SysMon
    or an equivalent monitor. Run C-Ray with multiple workers, verify the
    rendered output and confirm work runs across vCPUs. Repeat the normal
@@ -178,6 +182,14 @@ Done 2026-12-21 ([report](../AI_context/evidence/C2/c2-report.md), patches
 moved to unix overrides), 4 ([hosted-smp-design.md](hosted-smp-design.md))
 and 5 (incremental, 46 boots; no C-Ray baseline exists before M4). Item 3
 was deferred by plan: no repair of ours blocks milestone 3.
+
+Sequence after milestone 3 (owner, 2026-12-21): formal M3 acceptance;
+M4; definitive consolidation of the series; technical independence and
+dependencies between the contributions; further qualification needed for
+upstream (for example the native pc-x86_64 SMP build under QEMU, KVM or
+TCG, for the eviction-race fix); definitive PRs. Which fixes go upstream
+independently and which stay with the hosted implementation is decided
+after M4, on the whole set of changes.
 
 Moved to after milestone 4: the architectural review of the whole series
 for upstream, the classification of 0001-0045, and the organisation of the

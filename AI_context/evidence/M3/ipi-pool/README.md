@@ -1,7 +1,7 @@
 # M3: IPI call pool with eight CPUs
 
 Date: 2026-12-21. AROS branch `claude/hosted-smp-m3`.
-Fix: `f125516b84` "hosted: run the queued IPI calls of a CPU that cannot
+Fix: `08b9c7e51b` (0065; `f125516b84` before a message-only rebase) "hosted: run the queued IPI calls of a CPU that cannot
 take its IPI".
 
 ## Measurement
@@ -50,7 +50,7 @@ two-CPU runs never exercised it.
 |---|---|
 | production, before the fix | 2 FAIL of 2 ("IPI pool exhaustion deadlock"), `sigrace-GgqpsS.txt` |
 | measurement kernel, before the fix | 1 FAIL of 1 |
-| with f125516b84 | 3 PASS of 3 (194 PASS, 0 FAIL), `suite-fix.txt`, `sigrace-iXD3FA.txt` |
+| with 08b9c7e51b (0065; f125516b84 before a message-only rebase) | 3 PASS of 3 (194 PASS, 0 FAIL), `suite-fix.txt`, `sigrace-iXD3FA.txt` |
 
 ## Fix
 

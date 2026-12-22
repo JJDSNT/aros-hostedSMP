@@ -11,34 +11,43 @@ runtime or a second Exec implementation.
 
 ## Status
 
-**Shared scheduler tested on one Exec CPU (2026-12-19).** Initial static comparison is recorded
-against upstream AROS master
-[`ac8f8469ba0c2a46f152dbffe4469bc22430d8a3`](https://github.com/aros-development-team/AROS/commit/ac8f8469ba0c2a46f152dbffe4469bc22430d8a3).
-Concurrent Exec scheduling, performance results and upstream acceptance
-remain pending.
+**Milestone 3 done, awaiting the owner's acceptance (2026-12-21).** On
+Linux hosted x86_64 the SMP build brings one AROS CPU online per logical
+CPU the Linux process may run on at boot (8 on the development host;
+sparse affinity masks give dense guest IDs), and ordinary Exec tasks run
+on all of them at once under the upstream Exec SMP scheduler. The
+ordinary uniprocessor build is unchanged.
 
-The first [H0 Linux host probe](AI_context/evidence/H0/host-signal.md)
-verified directed signals and per-thread alternate signal stacks.
-The [single-CPU guest baseline](AI_context/evidence/H0/guest-up.md)
-passed four boots of the qualified SDK image and one boot with an
-incrementally rebuilt kernel.
-The [H1 guest lifecycle test](AI_context/evidence/H1/guest-lifecycle.md)
-started, parked and joined a secondary Linux thread inside the hosted
-guest while Exec remained single-CPU.
-The [H1 AROS patch](patches/aros/0001-linux-hosted-parked-secondary.patch)
-is kept in this repository. The [H2 host probe](AI_context/evidence/H2/host-ipi.md)
-verified that one coalesced wake can preserve two independently posted requests.
-The [guest tests](AI_context/evidence/H2/guest-ipi.md) use the shared AROS
-IPI queue in both directions. They also verify guarded alternate signal
-stacks and register preservation across one-CPU Exec preemption.
-The [H3 guest tests](AI_context/evidence/H3/guest-shared-scheduler.md)
-exercise the shared x86 scheduler with real tasks on CPU 0 and check
-private Exec state on the parked secondary through the IPI path.
+| Stage | State | Evidence |
+|---|---|---|
+| H0-H2: host probes, guest lifecycle, IPI transport | done | [H0](AI_context/evidence/H0/), [H1](AI_context/evidence/H1/), [H2](AI_context/evidence/H2/) |
+| M1: CPU 1 in the Exec scheduler | done | [H3](AI_context/evidence/H3/guest-online-secondary.md) |
+| M2: Exec and hosted services on two CPUs | closed by the owner, tag `hostedsmp-m2` | [M2 report](AI_context/evidence/H3/m2-acceptance-report.md) |
+| C2: consolidation before M3 | closed by the owner, tag `hostedsmp-c2` | [C2 report](AI_context/evidence/C2/c2-report.md) |
+| M3: every eligible Linux CPU | done, awaiting acceptance | [M3 report](AI_context/evidence/M3/m3-report.md) |
+| M4: applications and regressions | not started | [roadmap](docs/roadmap.md) |
 
-Initial target: Linux hosted x86_64. The first scheduling test uses two
-vCPUs. The final experimental SMP configuration discovers the host
-allocation at every boot and exposes one online AROS vCPU per logical CPU
-available to the Linux process. Preserve ordinary single-CPU builds.
+- **AROS side.** 67 patches against upstream `4bdb4827f9` in
+  [patches/aros/](patches/aros/README.md); `experiments/verify-aros-series.sh`
+  rebuilds the tree from them and checks its digest. The fork branches
+  (`claude/hosted-smp-m2`, `-c2`, `-m3` in JJDSNT/AROS) are copies.
+- **Qualification.** Incremental, on frozen binaries, with negative controls
+  for every defect fixed: guest tests in [experiments/](experiments/),
+  the upstream SMP test suite, host-side fault injection for CPU start-up
+  failures, and the uniprocessor build as control.
+- **Design and limits.** [docs/hosted-smp-design.md](docs/hosted-smp-design.md).
+  Global time and host device signals stay on CPU 0 (`Disable()` there
+  delays other CPUs' timers); the CPU set is fixed at boot; SMP-MMap fails
+  (a stub outside the SMP scope). Native SMP is not claimed.
+- **Upstream.** Nothing has been submitted. Candidate fixes are classified
+  in [docs/upstream.md](docs/upstream.md); the RemTask/Wait eviction race
+  fix (generic, found here) is prepared as an independent candidate in
+  [upstream/evict-wait-race/](upstream/evict-wait-race/README.md), pending
+  the owner's approval. The consolidation of the series comes after M4.
+
+Initial static comparison was recorded against upstream AROS master
+[`ac8f8469ba0c2a46f152dbffe4469bc22430d8a3`](https://github.com/aros-development-team/AROS/commit/ac8f8469ba0c2a46f152dbffe4469bc22430d8a3);
+the series is based on `4bdb4827f9d4103be334f62381a2b6b618a5a711`.
 
 ## Architectural direction
 
@@ -58,7 +67,9 @@ available to the Linux process. Preserve ordinary single-CPU builds.
 
 - [Research baselines and source audit](docs/source-audit.md)
 - [Candidate architecture and open decisions](docs/architecture.md)
-- [Incremental roadmap H0–H7](docs/roadmap.md)
+- [Roadmap and milestones](docs/roadmap.md)
+- [Hosted SMP production design and limits](docs/hosted-smp-design.md)
+- [AROS patch series](patches/aros/README.md)
 - [H1 parked-secondary proposal](docs/h1-proposal.md)
 - [Validation and acceptance plan](docs/validation.md)
 - [Upstream contribution strategy](docs/upstream.md)

@@ -1,7 +1,7 @@
 # M3: SMP-SoftInt hang, a TaskReady/TaskRunning lock inversion
 
 Date: 2026-12-21. AROS branch `claude/hosted-smp-m3`.
-Fix: `48a4324c4b` "hosted: change task states in supervisor mode, as the
+Fix: `5009a601f8` (0066; `48a4324c4b` before a message-only rebase) "hosted: change task states in supervisor mode, as the
 native system call does".
 
 ## Symptom
@@ -12,10 +12,10 @@ serial log stops after "part 4: Ns" and the run times out.
 
 | kernel | CPUs | result |
 |---|---|---|
-| candidate-m3 before the fix (with the CanServe fix f125516b84) | 8 | 1 hung of 1 (suite-full8) |
+| candidate-m3 before the fix (with the CanServe fix 08b9c7e51b (0065; f125516b84 before a message-only rebase)) | 8 | 1 hung of 1 (suite-full8) |
 | same | 4 (taskset 0-3) | 3 hung of 3 |
 | measurement kernel without the CanServe fix | 4 (taskset 4-7) | 2 hung of 3 |
-| candidate-m3 with 48a4324c4b | 4 + 4 (two lanes) | 6 PASS of 6 (28 PASS, 0 FAIL each) |
+| candidate-m3 with 5009a601f8 (0066; 48a4324c4b before a message-only rebase) | 4 + 4 (two lanes) | 6 PASS of 6 (28 PASS, 0 FAIL each) |
 | same | 8 | 2 PASS of 2, plus SigRace, MultiWake, Stress and RemRun ok |
 
 The hang predates the CanServe fix: it also happens on the kernel that does
@@ -120,7 +120,7 @@ The fix adds:
 Kind: **platform adaptation**, the hosted counterpart of the native system
 call.
 
-The CanServe fix (f125516b84) is kept. It is unrelated: the hang also
+The CanServe fix (08b9c7e51b (0065; f125516b84 before a message-only rebase)) is kept. It is unrelated: the hang also
 happens without it.
 
 ## A related shared-code exposure (static analysis only, not tested)
