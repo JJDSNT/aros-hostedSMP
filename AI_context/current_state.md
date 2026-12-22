@@ -480,9 +480,10 @@ research and development staging repository for Linux hosted SMP.
         - demo run twice with 0 alerts;
         - the installed tree boots by itself.
   - **Next:**
-    1. #2871: Kalamatee asked to extend the fix to the rellib stub. The
-       owner chose a squash, prepared locally as `8567a56d18`, pending a
-       full UP build and the owner's go to force-push and reply;
+    1. #2871: the review (rellib stub) is answered. The fix is squashed
+       into `8567a56d18`, the full UP build is clean and all 2043 rellib
+       stubs were checked; it was force-pushed and the reply posted
+       (2026-12-22). Waiting for the maintainer;
     2. X-2 after #2871 is merged: rebase onto master, new PR;
     2. the generic fixes (X-0 `SetTaskAffinity`, IPI target admission)
        are future independent contributions;

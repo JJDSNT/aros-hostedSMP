@@ -106,6 +106,22 @@ the patch's isolation was confirmed.
   `add $0x80,%rsp` before the pops. `%r11`, which holds the vector base,
   is untouched by the restores. The stack is 16-byte aligned at the call
   (8 + 56 + 128).
-- **Not yet done.** No full build or runtime test of the rellib modules
-  with the change. Pushing to the PR branch and replying to the reviewer
-  wait for the owner.
+- **Squashed (owner).** The two commits became one, `8567a56d18`, on
+  `d02e9b6ff6`, titled "x86_64: keep the floating-point argument registers
+  across library entry stubs". It has the same tree as the two-commit
+  version and no attribution.
+- **Build check (`PULL_REQUESTS.md`: build the affected components).**
+  - A full build of the ordinary linux-x86_64 tree at `8567a56d18`
+    succeeded in 20 minutes with no errors (UP build dir,
+    `build-x1s.log`).
+  - Before it, the objects left from the SMP work (`host_smp`, the old
+    `kernel`) were removed (`stale-x1s.log`).
+  - All 2043 `*_relstub.o` contain the `%xmm0-7` save and restore,
+    checked by disassembly (e.g. `png_write_chunk` in png.library).
+- **Not covered.** No runtime test reaches a rellib function with a
+  floating-point argument on a task's first call. The reply says so.
+- **Published (owner's go, 2026-12-22).**
+  - Force-push with lease, `0a4d195b82` to `8567a56d18`, on
+    `claude/x86_64-stackcall-fp`. PR #2871 now has 1 commit.
+  - Reply posted: https://github.com/aros-development-team/AROS/pull/2871#issuecomment-7950947748
+  - The PR title and body still describe only the stack-call thunk.
