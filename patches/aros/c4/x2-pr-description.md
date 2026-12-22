@@ -1,12 +1,32 @@
-# X-2 PR description (draft for the owner's review)
+# X-2 PR description (approved by the owner, 2026-12-22)
 
 - **Branch:** `linux-hosted-smp` (fork JJDSNT/AROS), target `master`.
 - **Title:** `Linux x86_64 hosted: an SMP variant (--enable-target-variant=smp)`
-- **Status:** not submitted. It needs the owner's approval, and PR #2871
-  (X-1) is a prerequisite: this series sits on top of it.
+- **Status:** submitted as upstream PR **#2873**,
+  https://github.com/aros-development-team/AROS/pull/2873 (owner
+  authorisation, 2026-12-22). It is open and mergeable, and lists 12
+  commits (the X-1 commit of #2871, then the 11). The body is the text
+  below, with no attribution.
+- **Documentation adjustments made before submission (owner):**
+  - the dependency on #2871 is stated in the body;
+  - the `AROS_HOSTED_SMP=0` reading is softened (it suggests, does not
+    prove);
+  - the public ABI (no intentional change) is kept apart from the binary
+    compatibility the tests showed;
+  - 32-bit and big-endian are out of scope rather than untested.
 - **Attribution:** none to Claude. The text below is the PR body.
 
 ---
+
+## Depends on #2871
+
+This branch is based on #2871 (x86_64: keep the floating-point argument
+registers across a stack-call entry), and its first commit is that
+change. Until #2871 is merged, this PR also lists that commit. The
+hosted SMP variant needs it: a new task's first floating-point call
+into a stack-call library (`cos()` in stdc.library) can otherwise
+receive a corrupted argument. Please review or merge #2871 first; this
+PR's own changes are the 11 commits that follow it.
 
 ## What
 
@@ -58,8 +78,8 @@ does build are the separate driver and kernel fixes below.
 
 **Diagnostic switch.** `AROS_HOSTED_SMP=0` in the host environment runs
 the SMP build on its boot CPU only, with no IPI port and no secondary
-thread. If a problem goes away with it, it lies in what several CPUs do
-at once.
+thread. If a problem goes away with it, that suggests a relation to
+what several CPUs do at once, but does not prove that this is the cause.
 - It differs from `taskset -c 0`, which starts the IPI port and goes
   through the fallback to one CPU.
 - It also differs from the ordinary build, which has no SMP code.
@@ -110,8 +130,19 @@ from the file it copies.
 - **Nothing in `rom/`,** `arch/all-pc` or the shared headers changes.
   task.resource needs no `archspecific` flag for its copy, because
   `build_module` takes arch objects for every module.
-- **No user-visible ABI changes.** The bootstrap interface is private
-  between the hosted bootstrap and kernel.
+- **Public ABI.** No intentional change: no library vector, public
+  structure or public header changes. The new bootstrap interface is
+  private between the hosted bootstrap and kernel.
+- **Binary compatibility shown by the tests.**
+  - One bootstrap, the one the ordinary build makes, starts both the
+    ordinary and the SMP kernel.
+  - Programs built with the ordinary toolchain run unchanged on the SMP
+    variant and on the ordinary kernel: the test programs, C-Ray, and the
+    tools of an ordinary system image.
+  - The SMP variant was run with its own build's modules over an
+    ordinary system image.
+  - Not shown: running the SMP build's modules with the ordinary kernel,
+    or a general guarantee for every third-party binary.
 
 ## Testing
 
@@ -146,7 +177,12 @@ tip.
   during a full render (CPUs 1-7: p99 5 ms).
 - **Only Linux x86_64.** `configure` refuses the variant on other CPUs:
   it relies on `%gs` CPU slots and the x86 spinlock atomics.
-- **Big-endian and 32-bit** hosts are not tested.
+
+## Out of scope
+
+32-bit and big-endian hosts. The variant is defined for Linux x86_64
+only, so these are not pending qualification. The ordinary hosted builds
+for other CPUs are unaffected.
 
 ## Kept out of this PR
 

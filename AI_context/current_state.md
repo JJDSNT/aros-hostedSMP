@@ -455,9 +455,11 @@ research and development staging repository for Linux hosted SMP.
         - That revision had a targeted validation: full, smp-one,
           fallback, up and sparse, plus the packaging boot
           (`x2-series.md`, revision).
-        - The PR description draft is in
-          `patches/aros/c4/x2-pr-description.md`, awaiting the owner's
-          review.
+        - **Submitted as upstream PR #2873**
+          (https://github.com/aros-development-team/AROS/pull/2873),
+          2026-12-22, with the owner's authorisation. It depends on #2871
+          (X-1), as the body states. Body:
+          `patches/aros/c4/x2-pr-description.md`.
       - **Per-commit checks** (`evidence/C4/x2-series.md`):
         - UP builds at every commit, and each commit changes on UP only
           what it states;
@@ -474,8 +476,10 @@ research and development staging repository for Linux hosted SMP.
         - demo run twice with 0 alerts;
         - the installed tree boots by itself.
   - **Next:**
-    1. the owner reviews X-2;
-    2. submission only with the owner's approval;
+    1. follow PRs #2871 and #2873; replies to maintainers only with the
+       owner's guidance;
+    2. the generic fixes (X-0 `SetTaskAffinity`, IPI target admission)
+       are future independent contributions;
     3. the open owner questions: `AROS_HOSTED_SMP=0`, the tone of the
        `nbug("[SMP] …")` boot messages, qemu, pushes and tags, C-Ray
        Contrib.

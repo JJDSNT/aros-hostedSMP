@@ -152,6 +152,9 @@ separate PRs:
        critical path.
    - Same-binary reuse where possible.
 7. **Owner review, then submission of X-1 and X-2.**
+   Done 2026-12-22: X-1 is upstream PR #2871 and X-2 is upstream PR #2873
+   (https://github.com/aros-development-team/AROS/pull/2873), branch
+   `linux-hosted-smp`, with X-2 stating that it depends on #2871.
 
 ### X-2 series structure: bisectability is a quality criterion (owner, 2026-12-22)
 
