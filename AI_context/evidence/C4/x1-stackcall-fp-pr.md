@@ -81,3 +81,31 @@ the patch's isolation was confirmed.
   in the hosted SMP build. The thunk still breaks the SysV x86_64 calling
   convention on every x86_64 target, because `%xmm0-%xmm7` are
   caller-saved argument registers.
+
+## Review by Kalamatee (2026-12-22): rellib stub
+
+- **Review.** "One change needed": `__AROS_GM_RELLIBFUNCSTUB()` in the
+  same header saves the seven integer registers, calls
+  `__aros_getoffsettable()` (an ordinary C function that reaches
+  task.resource on a task's first call), restores them and jumps through
+  the vector table. `%xmm0-7` are lost exactly as in the stack-call
+  thunk. The stub is generated for the rellib modules (stdcio, bz2, png,
+  tiff, graphics, partition).
+- **Checked.** The header has exactly two `call` sites: the stack-call
+  thunk (already fixed) and the rellib stub. `__AROS_GM_LIBFUNCSTUB` only
+  jumps. The review is correct.
+- **Prepared, not pushed.** Commit `e4838763a0` on
+  `claude/x86_64-stackcall-fp`, after `0a4d195b82`, with no attribution.
+  - The same 128-byte reservation and `movdqu` save and restore around
+    the call, with a header comment as for the stack-call thunk.
+  - Owner's suggestion: the copyright sign was a Latin-1 `©`, the file's
+    only non-ASCII byte. It is now spelled `(C)`, as in most of the tree
+    (4446 files against about 590), and the file is ASCII.
+- **Check.** The pair's cross compiler expanded the macro into a stub.
+  Its disassembly shows the eight saves, the call, the eight restores and
+  `add $0x80,%rsp` before the pops. `%r11`, which holds the vector base,
+  is untouched by the restores. The stack is 16-byte aligned at the call
+  (8 + 56 + 128).
+- **Not yet done.** No full build or runtime test of the rellib modules
+  with the change. Pushing to the PR branch and replying to the reviewer
+  wait for the owner.
