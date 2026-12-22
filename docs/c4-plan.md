@@ -83,7 +83,20 @@ The audit's main results, which revise the PRs below:
 - **The four driver fixes can be independent PRs.** Each is checked by
   building UP with and without it (AUDIT §7).
 
-The original plan follows.
+**Architectural priority (owner, 2026-12-22): compartmentalisation over
+deduplication.** The comparison with the other targets is in
+[c4-architecture-patterns.md](c4-architecture-patterns.md).
+- Every SMP port owns its scheduler, spinlocks and IPI glue in `arch/`;
+  `rom/` has no port-name conditionals.
+- So C4 undoes the M4 code motion out of `arch/all-pc` and keeps pc
+  unchanged.
+- Hosted SMP gets port-owned copies in `arch/all-unix` / `arch/all-linux`,
+  using the existing port headers.
+- PR-7 is dropped: outside the hosted arch directories, only
+  `configure.in`/`configure` change.
+- Generic fixes stay shared and separate.
+
+The original plan follows; PR-7 below is superseded.
 
 - **Per patch** `0001`-`0071`, record:
   - files;
@@ -339,7 +352,7 @@ and PR-6d eth.device, each with a UP build comparison and a UP smoke
   - UP regression on the final binaries;
   - confirm the UP code path is unchanged, or argue that it is harmless.
 
-### PR-7 shared kernel/exec prerequisites for a hosted SMP port
+### PR-7 shared kernel/exec prerequisites for a hosted SMP port (superseded: dropped, see c4-architecture-patterns.md §5)
 
 - **Scope:** the shared hunks of `0002`-`0048`, `0061`-`0063`, `0066`,
   after folding:

@@ -105,6 +105,14 @@ back, so nothing of them reaches the final series:
 | 0069 | x86_64 stack-call thunk keeps `%xmm0-7` | `arch/x86_64-all` | C (upstream ABI) | PR: stack-call thunk |
 | 0070, 0071 | periodic secondary slice timer; idle tick | unix | H | hosted SMP |
 
+> **Superseded in part (owner, 2026-12-22).** Compartmentalisation comes
+> before removing duplication. §3's "or replace it by a named port hook",
+> and §6's shared prerequisites, are replaced by
+> [c4-architecture-patterns.md](../../docs/c4-architecture-patterns.md):
+> - the code motion from `arch/all-pc` is undone;
+> - hosted SMP carries port-owned copies in `arch/`;
+> - no new hooks are added to shared code.
+
 ## 3. Main finding: hosted-only blocks inside shared `rom/` files
 
 The end state has `#if defined(AROS_LINUX_HOSTED_IPI)` blocks in shared

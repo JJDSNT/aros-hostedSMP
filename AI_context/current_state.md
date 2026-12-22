@@ -385,8 +385,17 @@ research and development staging repository for Linux hosted SMP.
     - installing `qemu-system-x86` (sudo) for the native checks;
     - publishing the M4 tags;
     - approving the C-Ray submission.
-  - **Next:** the PR-1, PR-1b and PR-2 branches, and the relocation of
-    the `rom/` hosted blocks.
+  - **Owner's rule (2026-12-22): compartmentalisation over
+    deduplication.**
+    - The AROS pattern analysis is in
+      [c4-architecture-patterns](../docs/c4-architecture-patterns.md).
+    - The M4 code motion out of `arch/all-pc` is undone and pc stays
+      unchanged.
+    - Hosted SMP keeps port-owned copies in `arch/`; no new hooks in
+      `rom/`.
+    - PR-7 is dropped.
+  - **Next:** the PR-1, PR-1b and PR-2 branches, then the re-organisation
+    of the hosted series into `arch/`.
   - The EMU Guru is watched in the final qualification.
     - **Large-file read hang identified as BUG-0002** (see
       [bug-0002-overlay](evidence/M4/bug-0002-overlay/README.md)). Not SMP.
