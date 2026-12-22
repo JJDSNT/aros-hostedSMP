@@ -437,6 +437,9 @@ research and development staging repository for Linux hosted SMP.
         move); latency is within one quantum (worst 80 ms);
       - X-0 is off the critical path by the owner's rule;
       - `guest-remwait` PASS.
+    - **X-1 submitted** ahead of X-2 (owner): upstream PR #2871
+      (`evidence/C4/x1-stackcall-fp-pr.md`). Native pc-x86_64 is not
+      validated, and the PR says so. X-2 will be rebased onto `1155207bc7`.
     - **Pending:** split into a bisectable series; UP identity per commit;
       qualification of the final tip.
   - **Next:**

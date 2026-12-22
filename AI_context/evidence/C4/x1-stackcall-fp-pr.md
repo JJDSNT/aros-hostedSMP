@@ -1,5 +1,8 @@
 # X-1: stack-call thunk keeps %xmm0-%xmm7, submission evidence (2026-12-22)
 
+**Submitted 2026-12-22:** aros-development-team/AROS PR #2871, from
+`JJDSNT:claude/x86_64-stackcall-fp` (`1155207bc7`) into `master`.
+
 The owner authorised opening the X-1 pull request ahead of X-2 (2026-12-22),
 once the targeted `guest-fpmath` check passed on the rebased version and
 the patch's isolation was confirmed.
