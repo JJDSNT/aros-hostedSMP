@@ -78,3 +78,24 @@ qualification, not by this test.
     fix is in place and requalified.
 - **Where the fix can go: an owner decision.** task.resource is built with
   `archspecific=no`, so it has no arch override. See the tracker.
+
+### Measurement: 6 × sparse M2 on candidate c4b (`c4b-d4/sparse-m2.txt`)
+
+The same binaries were used as in `c4b-smoke`. `guest-m2` now also waits
+up to 50 ticks after a stall.
+
+| Run | Result | Stalls in 3000 rewrites | Worst stall |
+|---|---|---|---|
+| #1 | PASS | 0 | – |
+| #2 | FAIL | 1 | 1 tick |
+| #3 | FAIL | 2 | 1 tick |
+| #4 | PASS | 0 | – |
+| #5 | FAIL | 5 | 1 tick |
+| #6 | PASS | 0 | – |
+
+- **Reading.** With upstream `rom/task`, the missed wake-up reproduces in
+  half the runs. It is always recovered within one tick (about 20 ms), by
+  the next tick on the idle CPU.
+- **Not an abandoned task.** It is a lost IPI: the task does not run until
+  the next tick, although its CPU was free.
+- **The M2 D4 criterion** forbids it, and M4 (0060) eliminated it.
