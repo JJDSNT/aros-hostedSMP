@@ -1,33 +1,101 @@
 /*
- * RunOn - run a command on a chosen set of CPUs.
- *
- *   RunOn ANY <command line>
- *   RunOn CPUS=1,2,3 <command line>
- *
- * Template: ANY/S,CPUS/K,COMMAND/F/A
- *
- * On an SMP build a new task gets its parent's CPUs, and programs started
- * from the Shell or Workbench run on the boot CPU only: that keeps
- * software written for one CPU working. A program that is known to be
- * safe on several CPUs at once can be started with RunOn instead. The
- * command, and every task and thread it creates, may then run on the
- * CPUs named (ANY: every CPU, including ones that come online later).
- *
- * This is a conscious choice, not a guarantee. Programs that keep their
- * own tasks apart with Forbid() or Disable(), or that otherwise assume
- * one CPU, can fail when their tasks run at the same time on different
- * CPUs.
- *
- * Only public calls are used. RunOn runs inside the calling Shell's
- * process, so it keeps a copy of that process's CPU set
- * (QueryTaskTagList() TaskTag_CPUAffinity), sets the new one with
- * task.resource SetTaskAffinity(), runs the command line with
- * SystemTagList() - the new Shell process that runs the command inherits
- * the set when it is created - and puts the caller's set back when the
- * command ends. Without SMP (one CPU, or no task.resource), RunOn says so
- * and runs the command unchanged.
- * The command's return code is RunOn's.
- */
+    Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+    Desc: Run a command on a chosen set of CPUs.
+*/
+
+/**************************************************************************
+
+    NAME
+        RunOn
+
+    FORMAT
+        RunOn ANY <command line>
+        RunOn CPUS=<n>[,<n>...] <command line>
+
+    SYNOPSIS
+        ANY/S,CPUS/K,COMMAND/F/A
+
+    LOCATION
+        C:
+
+    FUNCTION
+        Runs a command, and every task and thread it creates, on the
+        CPUs given, on an SMP system.
+
+        A new task normally runs on the same CPUs as the task that
+        created it, and programs started from the Shell or the
+        Workbench run on the boot CPU only. This keeps programs written
+        for a single CPU working. A program known to be safe on several
+        CPUs at once can be started with RunOn to let it use more of
+        them, for example to render or compress with several threads.
+
+        RunOn waits until the command ends, and its return code is the
+        command's.
+
+    INPUTS
+        ANY     -- the command may run on every CPU, including CPUs
+                   that come online later.
+
+        CPUS    -- a comma-separated list of CPU numbers, from 0 to the
+                   number of CPUs minus one, with no spaces. The command
+                   runs on those CPUs only.
+
+        COMMAND -- the command line to run, with its arguments. The
+                   command reads and writes RunOn's input and output, so
+                   a redirection such as >file given to RunOn applies to
+                   the command too.
+
+        Exactly one of ANY and CPUS must be given.
+
+    RESULT
+        The command's return code, or 20 (FAIL) if the arguments are
+        wrong, a CPU number is not valid, the CPU set is refused or the
+        command could not be started.
+
+    NOTES
+        Running on several CPUs is a choice, not a guarantee of
+        compatibility. Programs that keep their own tasks apart with
+        Forbid() or Disable(), or that otherwise assume that only one of
+        their tasks runs at a time, can fail when their tasks run on
+        different CPUs at once. Use RunOn for programs made for it, such
+        as programs that use POSIX threads with proper locking.
+
+        On a system with one CPU, or without SMP support, RunOn says so
+        and runs the command normally.
+
+        RunOn uses only public calls: task.resource SetTaskAffinity() and
+        QueryTaskTagList(), kernel.resource CPU masks and
+        dos.library SystemTagList(). While the command runs, the calling
+        Shell's CPU set is the one given; it is put back when the
+        command ends.
+
+    EXAMPLE
+        1.SYS:> RunOn ANY c-ray scene.json -j 8 -o sphere.png
+
+            Renders with 8 threads, which may run on every CPU.
+
+        1.SYS:> RunOn CPUS=2,3 MyProgram
+
+            Runs MyProgram, and the tasks it creates, on CPUs 2 and 3
+            only.
+
+        1.SYS:> RunOn ANY Quit 7
+        1.SYS:> Echo $RC
+        7
+
+    SEE ALSO
+        Run, Execute, ChangeTaskPri, SysMon
+
+    INTERNALS
+        RunOn runs inside the calling Shell's process. It keeps a copy
+        of that process's CPU set, sets the new one, starts the command
+        line in a new Shell process with SystemTagList() - the new
+        process takes its parent's set when it is created - and restores
+        the copy afterwards, also when the command fails or cannot be
+        started.
+
+**************************************************************************/
 #include <aros/kernel.h>
 #include <dos/dos.h>
 #include <dos/dostags.h>

@@ -167,3 +167,14 @@ failing launch) belongs to the consolidation.
   command** (a `workbench/c` candidate).
 - Implementation and validation of both are left to the consolidation
   after M4.
+
+### Autodoc (2026-12-21)
+
+`tools/RunOn.c` carries an AROS-style autodoc for users:
+- NAME, FORMAT, SYNOPSIS, LOCATION, FUNCTION, INPUTS, RESULT, NOTES
+  (the Forbid()/single-CPU risk), EXAMPLE, SEE ALSO, INTERNALS;
+- the frozen M4 binary is unchanged (`4daeeabc`, comment only).
+
+The `$VER` string and the template help (`exthelp`) that `workbench/c`
+commands carry change the binary. They are added at consolidation, with
+the `NP_Affinity` form, after which INTERNALS is rewritten.
