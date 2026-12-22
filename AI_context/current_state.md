@@ -437,9 +437,11 @@ research and development staging repository for Linux hosted SMP.
         move); latency is within one quantum (worst 80 ms);
       - X-0 off the critical path by the owner's rule, **suspended the same
         day**: M2's D4 check (in-place affinity rewrite against
-        `Signal()`) fails intermittently with upstream `rom/task`. The
-        hosted fix (M4 0060) must be restored; where it goes is an owner
-        decision (`e1-affinity.md`, revision);
+        `Signal()`) fails intermittently with upstream `rom/task`. Fixed
+        by a hosted SMP copy of `SetTaskAffinity.c` (M4 0060; owner option
+        A, without `archspecific=yes`, `rom/` untouched). D4 passes 12/12
+        and the smoke 5/5, so X-0 is off the critical path again; the
+        generic fix is a future independent contribution;
       - `guest-remwait` PASS.
     - **X-1 submitted** ahead of X-2 (owner): upstream PR #2871
       (`evidence/C4/x1-stackcall-fp-pr.md`). Native pc-x86_64 is not

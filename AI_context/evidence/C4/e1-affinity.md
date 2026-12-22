@@ -99,3 +99,23 @@ up to 50 ticks after a stall.
 - **Not an abandoned task.** It is a lost IPI: the task does not run until
   the next tick, although its CPU was free.
 - **The M2 D4 criterion** forbids it, and M4 (0060) eliminated it.
+
+### Fix and requalification (owner decision 2026-12-22: option A)
+
+- **Fix.** The hosted SMP copy is `arch/all-linux/smp/task/SetTaskAffinity.c`.
+  Its body is identical to M4's 0060, and it is built only by the
+  linux-smp variant. `archspecific=yes` was not needed and `rom/` is
+  untouched (`docs/c4-architecture-patterns.md` §3.1). WIP `762e764c4b`;
+  series commit 9.
+- **Candidate c4c.** SMP kernel `fcc08fa927b033de`; bootstrap and UP kernel
+  as in c4b; layer `smp-c4c`.
+- **D4 (`c4c-qual/sparse-m2.txt`).** 12/12 PASS, 0 stalls in 36,000
+  rewrites. worst_spin ranged from 13,771 to 236,771, well below the
+  4,000,000 window. Before the fix, 3 of 6 runs had failed.
+- **Smoke (`c4c-qual/smoke.txt`).** full, sparse, fallback, smp-one and up:
+  5/5 PASS.
+- **UP.** task.resource and every other UP object are unchanged
+  (`series/up-wip-task.txt`).
+- **Decision restored.** With the hosted fix in place and requalified, the
+  contract holds without the race, and X-0 stays off the critical path.
+  The generic fix remains a future independent contribution.

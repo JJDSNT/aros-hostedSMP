@@ -175,7 +175,27 @@ sizes, `git grep`, and diffs between ports.
     - `kernel_ipicall.c`: target admission, because hosted CPUs can be
       withdrawn, by partial fallback and at shutdown;
     - `signal.c`;
-    - the scheduler.
+    - the scheduler;
+    - `SetTaskAffinity.c` (added the same day, see below).
+- **`SetTaskAffinity()`: hosted copy with M4's fix 0060**
+  (`arch/all-linux/smp/task/`, owner decision, 2026-12-22).
+  - **Why.** With upstream `rom/task`, M2's D4 check strands a wake-up
+    during an in-place mask rewrite in 3 of 6 sparse runs
+    (`evidence/C4/e1-affinity.md`, revision). A defect already reproduced
+    on hosted stays fixed in the hosted implementation. The generic fix
+    remains a separate future contribution (X-0).
+  - **No `archspecific=yes`.** The owner authorised the flag in
+    `rom/task/mmakefile.src`, but it turned out not to be needed:
+    `build_module` generates the arch chains and takes `arch/*.o` for
+    every module (`config/make.tmpl`). The flag only moves a standalone
+    module's install directory to `boot/<arch>/`, which would have changed
+    task.resource on the ports that build it as a module (sam440, efika).
+  - **Result.** `rom/` is untouched, and the block `arch=linux-smp` is
+    built only by the linux smp variant (`kernel-task-linux-smp`).
+    - On UP, task.resource and all other objects are unchanged
+      (`series/up-wip-task.txt` equals `up-wip-ren.txt`).
+    - The UP kernel keeps the 3-byte stub; the SMP kernel has the 0x435-byte
+      copy.
 
 ## 4. Generic fixes stay shared, each its own contribution
 
