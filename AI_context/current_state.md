@@ -418,7 +418,22 @@ research and development staging repository for Linux hosted SMP.
       - `tasktest2`, broken since M4, compiles with `GET_THIS_TASK` set to
         `FindTask(NULL)` outside kernel/exec/task. Checked from the objects:
         task.resource and `FindTask()` itself read the CPU slot.
-    - **Pending:** smoke, UP build and identity, E-1, qualification.
+    - **Two defects in the first boot, both from returning `rom/` to
+      upstream; fixed in hosted copies:**
+      - SIGSEGV in `KrnIsSuper` from `KrnSpinLock` before `KernelBase`
+        exists. This was the reason for M4's `krnSpinEnabled`.
+      - A Guru in `Signal()` with a NULL `thisTask`: a hosted idle CPU has
+        no current task. Fixed by a hosted copy of `signal.c`.
+    - **Build:** hosted copies of `rom/` files are built by variant blocks
+      `arch/all-linux/smp/{exec,kernel}` (`arch=linux-smp`, the template's
+      variant chain), each in its rom/ module's context. Checked from the
+      gcc command lines.
+    - **Smoke `c4-smoke-3`:** full, sparse, fallback, smp-one and up all
+      PASS (unixio, M2).
+    - **Packaging:** the installed SMP tree boots on its own to the
+      Wanderer desktop, without the harness (roadmap-express).
+    - **Pending:** UP rebuild and identity, E-1, qualification, the split
+      into a bisectable series.
   - **Next:**
     1. fetch upstream (owner authorisation);
     2. rebase;

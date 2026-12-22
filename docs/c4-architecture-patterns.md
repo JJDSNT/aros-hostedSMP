@@ -135,6 +135,48 @@ sizes, `git grep`, and diffs between ports.
 - The hosted port gains about 1,300-1,700 lines of port-owned copies,
   more if `kernel_ipicall.c` or `signal.c` must be overridden.
 
+### 3.1 Decisions taken while building C4 (2026-12-22)
+
+- **Variant build blocks.** Hosted SMP's copies of rom/ files are built in
+  `arch/all-linux/smp/exec` and `arch/all-linux/smp/kernel`, as
+  `%build_archspecific` blocks named `arch=linux-smp`.
+  - `gen_archspecificrules` (config/make.tmpl) already chains
+    `kernel-<module>-linux` to `kernel-<module>-linux-<variant>`, so only
+    the smp variant builds them. There is no conditional and no flag save
+    and restore.
+  - Each block reproduces its rom/ module's compile context: includes, the
+    ROM optimisation, `-mgeneral-regs-only` on x86_64, and
+    `-D__AROS_EXEC_LIBRARY__` for the kernel only, as in
+    `rom/kernel/mmakefile.src`.
+  - Checked from the compiler command lines: neither block gets the host
+    includes. The normal `kernel-link-unix` chain builds both blocks.
+  - Exec and kernel go into the kickstart as `-kobj` objects; the hosted
+    build never links a standalone `exec.library`.
+- **`signal.c`: hosted copy** (`arch/all-linux/smp/exec/signal.c`).
+  - Upstream's file, plus a `thisTask` NULL check on the SMP path.
+  - The hosted SMP idle releases the outgoing task so that other CPUs can
+    run it, and keeps no idle task. pc keeps a "CPU Idle" task.
+    Uniprocessor dispatch leaves the last task current. So `ThisTask` is
+    NULL only on hosted SMP.
+  - Reproduced: without the check, smp-one boots and then Gurus in
+    `Exec_54_Signal` (NULL `thisTask`). A hosted idle task would be an
+    architectural change, so it is not taken.
+- **`krnSpinEnabled`: not needed.** Its reason was boot order.
+  `KrnSpinLock()` runs from the first memory allocation, before
+  `KernelBase` exists. The hosted `KrnIsSuper()` now answers supervisor
+  while there is no `KernelBase`, as native boot code runs in supervisor
+  mode: the lock then records no owner and changes no priority.
+  - Reproduced: without it, the kernel takes SIGSEGV in `KrnIsSuper` called
+    from `KrnSpinLock` in `nommu_AllocMem`.
+- **`rom/` and `arch/all-pc` stay at upstream.**
+  - Used unchanged: the shared `spin*.c`, `remtask.c` (through the port's
+    `krnSysCallSwitch`) and `preparecontext.c`.
+  - Hosted copies:
+    - `kernel_ipicall.c`: target admission, because hosted CPUs can be
+      withdrawn, by partial fallback and at shutdown;
+    - `signal.c`;
+    - the scheduler.
+
 ## 4. Generic fixes stay shared, each its own contribution
 
 They are applied in the layout upstream has, with no motion:

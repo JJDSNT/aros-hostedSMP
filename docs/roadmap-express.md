@@ -213,6 +213,29 @@ complete.**
   series and recording the result. The M4 qualification is not repeated
   per commit.
 
+### X-2 packaging: the installed SMP tree runs on its own (2026-12-22)
+
+- **The build installs a self-contained tree.** The smp variant installs
+  `bin/linux-x86_64-smp/AROS` with `boot/linux-smp/{AROSBootstrap,
+  AROSBootstrap.conf, kernel}` and its boot modules. The bootstrap reads
+  `boot/linux-smp/AROSBootstrap.conf`, and every path there is relative to
+  the tree.
+- **Started as a user starts it, it works.** The test copied the installed
+  tree unchanged and ran `boot/linux-smp/AROSBootstrap` under `xvfb-run`,
+  with no harness, layer or startup change:
+  - 8 CPUs online, "Exec scheduler active on 8 online CPUs";
+  - the Wanderer desktop after 60 s (screenshot), no Guru in 90 s.
+  - Evidence: `~/aros-hostedsmp-runs-claude/pkg-c4a/` (`serial-1.log`,
+    `serial-2.log`, `screen.png`).
+- **The UP bootstrap is a harness convention, not a platform
+  requirement.** The harness (`run-guest-up.sh`) stacks the SMP kernel and
+  module layer on the frozen UP reference image, whose layout is
+  `boot/linux`, so it takes a bootstrap that reads `boot/linux`.
+  - The SMP build's own bootstrap reads `boot/linux-smp` and fails there
+    ("Failed to load configuration file"), as expected.
+  - The bootstrap source is the same in both builds; only the variant
+    suffix in its configuration path differs.
+
 ## 3. Not on the critical path (documented, planned, not blocking)
 
 Kept in [c4-plan.md](c4-plan.md) and its linked documents. Submitted when
