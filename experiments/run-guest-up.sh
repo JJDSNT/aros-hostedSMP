@@ -308,8 +308,35 @@ status=0
 if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
     bash "$AROS_HOSTEDSMP_NETSCRIPT" start "$run" > "$run/net.log" 2>&1
 fi
+# CPU placement is read from the host, not from the guest's messages: once a
+# second while this run's bootstrap is alive (found by its working
+# directory, so other runs on the host are never sampled), the CPU list
+# each of its threads may run on.
+sampler=""
+if [[ -n $online ]]; then
+    (
+        seen=0
+        for i in $(seq 1 300); do
+            sleep 1
+            alive=0
+            for p in $(pgrep -x AROSBootstrap || true); do
+                [[ $(readlink "/proc/$p/cwd" 2>/dev/null) == "$PWD" ]] || continue
+                alive=1
+                for t in /proc/$p/task/*; do
+                    awk '/^Cpus_allowed_list:/ {print $2}' "$t/status" 2>/dev/null || true
+                done
+            done
+            [[ $alive == 1 ]] && seen=1
+            [[ $seen == 1 && $alive == 0 ]] && break
+        done | sort -u > "$run/thread-affinity.txt"
+    ) &
+    sampler=$!
+fi
 AROS_HOSTED_SMP="$([[ -n $smp && -z $h2 ]] && echo 0)" timeout "${AROS_HOSTEDSMP_TIMEOUT:-$([[ -n $m2 || -n $smptest || -n $timer || -n $program ]] && echo 240s || echo 60s)}" xvfb-run -a ${AROS_HOSTEDSMP_XSCHED:+-s "-screen 0 1280x1024x24"} ${AROS_HOSTEDSMP_XSCHED:+bash "$AROS_HOSTEDSMP_XSESSION" "$run" "$AROS_HOSTEDSMP_XSCHED"} ${AROS_HOSTEDSMP_PRELOAD:+env LD_PRELOAD=$AROS_HOSTEDSMP_PRELOAD} boot/linux/AROSBootstrap \
     > "$run/serial.log" 2>&1 || status=$?
+if [[ -n $sampler ]]; then
+    wait "$sampler" || true
+fi
 if [[ -n ${AROS_HOSTEDSMP_NETSCRIPT:-} ]]; then
     bash "$AROS_HOSTEDSMP_NETSCRIPT" stop "$run" >> "$run/net.log" 2>&1 || true
 fi
@@ -319,22 +346,16 @@ NAMESPACE
 out="$run/upper/out"
 grep -Fx 0 "$run/exit-status"
 linux_cpus=($(python3 -c 'import os; print(" ".join(map(str, sorted(os.sched_getaffinity(0)))))'))
-if [[ -n $h2 ]]; then
-    topology=$(grep -E '^\[SMP\] available host logical CPUs=[1-9][0-9]*$' "$run/serial.log")
-    printf '%s\n' "$topology"
-    [[ ${topology##*=} == "$ncpus" ]]
-fi
 if [[ -n $online ]]; then
-    # Guest CPU k on the k-th Linux CPU of the mask, ascending
-    for ((k = 1; k < ncpus; k++)); do
-        grep -Fx "[SMP] guest CPU $k pinned to Linux CPU ${linux_cpus[k]}" "$run/serial.log"
-        grep -Fx "[SMP] CPU $k left the scheduler before shutdown" "$run/serial.log"
+    # One thread pinned to each Linux CPU of the mask (the boot CPU and one
+    # per secondary), as seen from the host
+    for ((k = 0; k < ncpus; k++)); do
+        grep -Fx "${linux_cpus[k]}" "$run/thread-affinity.txt"
     done
-    grep -Fx "[SMP] boot CPU 0 pinned to Linux CPU ${linux_cpus[0]}" "$run/serial.log"
-    grep -Fx "[SMP] secondary vCPU threads joined: $((ncpus - 1))" "$run/serial.log"
-    # Secondaries leave from the highest number down
-    order=$(grep -oE '^\[SMP\] CPU [0-9]+ left the scheduler' "$run/serial.log" | awk '{print $3}' | tr '\n' ' ')
-    [[ $order == "$(seq -s ' ' $((ncpus - 1)) -1 1) " ]]
+    # Every secondary stopped and was joined at shutdown: no failure report
+    if grep -Eq '^\[SMP\] .*(not joined|abandoned|did not stop|shutdown failed)' "$run/serial.log"; then
+        exit 1
+    fi
 elif grep -Eq '^\[SMP\] (guest CPU|CPU [0-9]+ left|boot CPU|secondary vCPU)' "$run/serial.log"; then
     exit 1
 fi

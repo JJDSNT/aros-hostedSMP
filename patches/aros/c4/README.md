@@ -10,12 +10,17 @@ order with `git apply`.
   upstream PR #2871 (owner-authorised, 2026-12-22). Fork branch
   `claude/x86_64-stackcall-fp` at `0a4d195b82`.
 - **`x2/0001`-`0011`.** Linux x86_64 hosted SMP, as bisectable commits on
-  top of X-1. Fork branch `claude/hosted-smp-x2` at `34c574988d` (local,
-  not published). Not submitted: upstream submission needs the owner's
-  approval.
+  top of X-1. Upstream branch `linux-hosted-smp` at `bb0bf10fe7` (local,
+  not published). It includes the owner-approved revision of the boot
+  messages and `AROS_HOSTED_SMP`. Not submitted: upstream submission
+  needs the owner's approval.
+- **PR description.** The draft for the owner's review is
+  [`x2-pr-description.md`](x2-pr-description.md).
 - **Result.** x1 followed by x2 applied to the base gives git tree
-  `d4bdd968fdc75b781d1e8c87a61907e7a8dcbc06`. That is the series tip, and
-  the same tree as the qualified C4 WIP `762e764c4b`.
+  `23c2f5dfcefc47dd8311986fc5559cae16bc46f6`, the tree of
+  `linux-hosted-smp`, checked with a detached worktree. It is the
+  qualified tree (`762e764c4b`, tree `d4bdd968fd`) plus the message
+  revision, which was validated separately.
 - **Structure and per-commit checks.** See
   `AI_context/evidence/C4/x2-series.md`.
 - **Qualification.** See

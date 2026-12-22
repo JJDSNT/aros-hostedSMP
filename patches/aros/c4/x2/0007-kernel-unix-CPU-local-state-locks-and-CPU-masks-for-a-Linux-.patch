@@ -25,6 +25,7 @@ __AROSEXEC_SMP__.
   the CPUs of a mask to reschedule.
 
 
+
 diff --git a/arch/all-linux/exec/make.opts b/arch/all-linux/exec/make.opts
 new file mode 100644
 index 0000000000..3f5c7c6fdb

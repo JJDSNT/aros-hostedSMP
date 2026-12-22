@@ -447,9 +447,17 @@ research and development staging repository for Linux hosted SMP.
       (`evidence/C4/x1-stackcall-fp-pr.md`). Native pc-x86_64 is not
       validated, and the PR says so.
     - **X-2 ready for the owner's review (2026-12-22).**
-      - **Series.** 11 bisectable commits on `0a4d195b82`, fork branch
-        `claude/hosted-smp-x2` at `34c574988d` (local), exported as
-        `patches/aros/c4/` (applied tree `d4bdd968fd`, the series tip).
+      - **Series.** 11 bisectable commits on `0a4d195b82`, upstream branch
+        **`linux-hosted-smp`** at `bb0bf10fe7` (local, owner's name),
+        exported as `patches/aros/c4/`.
+        - It carries the owner-approved revision: per-CPU `[SMP]`
+          reports under `D()`, and `AROS_HOSTED_SMP=0` documented.
+        - That revision had a targeted validation: full, smp-one,
+          fallback, up and sparse, plus the packaging boot
+          (`x2-series.md`, revision).
+        - The PR description draft is in
+          `patches/aros/c4/x2-pr-description.md`, awaiting the owner's
+          review.
       - **Per-commit checks** (`evidence/C4/x2-series.md`):
         - UP builds at every commit, and each commit changes on UP only
           what it states;

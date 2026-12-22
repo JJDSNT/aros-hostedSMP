@@ -15,6 +15,15 @@ HOSTINTERFACE_SMP_VERSION) that only a kernel built with it uses:
 - a per-thread timer for a CPU's scheduling quantum, and the CPU count
   from the Linux affinity mask.
 
+AROS_HOSTED_SMP=0 in the host environment is a diagnostic switch: an SMP
+kernel then runs on its boot CPU alone, without the IPI port or any
+secondary thread, everything else being the SMP build. It differs from
+restricting the process to one Linux CPU (taskset -c 0), which starts the
+IPI port and goes through the fallback to one online CPU, and from the
+ordinary build, which has no SMP code. The per-CPU start-up and shutdown
+reports are debug output (D()); a failure, and the fallback, are always
+reported.
+
 The bootstrap reports the new interface version. A kernel that does not
 use it accepts it as before (Version >= HOSTINTERFACE_VERSION) and nothing
 is started: the threads, signals and timers exist only once an SMP
@@ -136,10 +145,10 @@ index 0000000000..29824251a3
 +#endif
 diff --git a/arch/all-unix/bootstrap/host_smp.c b/arch/all-unix/bootstrap/host_smp.c
 new file mode 100644
-index 0000000000..cfe68de0af
+index 0000000000..2df60c86d8
 --- /dev/null
 +++ b/arch/all-unix/bootstrap/host_smp.c
-@@ -0,0 +1,992 @@
+@@ -0,0 +1,1010 @@
 +/*
 +    Copyright (C) 2026, The AROS Development Team. All rights reserved.
 +*/
@@ -167,6 +176,13 @@ index 0000000000..cfe68de0af
 +#include "hostinterface.h"
 +#include "host_cpu_affinity.h"
 +#include "hosted_exec_state.h"
++
++/*
++ * Per-CPU start-up and shutdown reports. The kernel prints the summary
++ * (how many CPUs are online) and every failure or fallback is reported
++ * whatever this is set to.
++ */
++#define D(x)
 +
 +#define SMP_CLOSED (UINT_MAX ^ (UINT_MAX >> 1))
 +#define SMP_MASK_DEPTH 8
@@ -819,7 +835,7 @@ index 0000000000..cfe68de0af
 +        if (!host_cpu_running_on(boot_host_cpu))
 +            _Exit(EXIT_FAILURE);
 +        boot_pinned = 1;
-+        fprintf(stderr, "[SMP] boot CPU 0 pinned to Linux CPU %u\n", boot_host_cpu);
++        D(fprintf(stderr, "[SMP] boot CPU 0 pinned to Linux CPU %u\n", boot_host_cpu));
 +    }
 +    worker->online_started = 1;
 +    worker->entry = entry;
@@ -940,8 +956,7 @@ index 0000000000..cfe68de0af
 +        fputs("[SMP] secondary vCPU shutdown failed\n", stderr);
 +        _Exit(EXIT_FAILURE);
 +    }
-+    if (joined)
-+        fprintf(stderr, "[SMP] secondary vCPU threads joined: %u\n", joined);
++    D(if (joined) fprintf(stderr, "[SMP] secondary vCPU threads joined: %u\n", joined));
 +    if (held)
 +        fprintf(stderr, "[SMP] secondary vCPU threads not joined: %u; the process exits with them held in the host\n", held);
 +}
@@ -985,7 +1000,7 @@ index 0000000000..cfe68de0af
 +    if (restored && count == sizeof(report) && report.state == 'R')
 +    {
 +        worker->tid = report.tid;
-+        fprintf(stderr, "[SMP] guest CPU %u pinned to Linux CPU %u\n", worker->number, worker->host_cpu);
++        D(fprintf(stderr, "[SMP] guest CPU %u pinned to Linux CPU %u\n", worker->number, worker->host_cpu));
 +        return 1;
 +    }
 +
@@ -1017,7 +1032,19 @@ index 0000000000..cfe68de0af
 + */
 +static int smp_start_with_return(void (*drain)(void), void (*on_return)(void *))
 +{
-+    /* AROS_HOSTED_SMP=0 keeps the SMP kernel on one CPU, without the IPI port */
++    /*
++     * AROS_HOSTED_SMP=0 in the host environment is a diagnostic switch: the
++     * SMP kernel runs on its boot CPU alone, and neither the IPI port nor any
++     * secondary CPU thread is started. Everything else is the SMP build (CPU
++     * slots, spinlocks, the SMP scheduler and affinity calls), so a problem
++     * that goes away with it lies in what several CPUs do at once.
++     *
++     * - It is not the same as restricting the process to one Linux CPU
++     *   (taskset -c 0): then the IPI port starts, no secondary has a CPU of
++     *   its own, and the kernel goes through the fallback to one online CPU.
++     * - It is not the ordinary (UP) hosted build either: that one has no
++     *   __AROSEXEC_SMP__ code at all, and its bootstrap is used the same way.
++     */
 +    const char *smp = getenv("AROS_HOSTED_SMP");
 +    if (smp && strcmp(smp, "0") == 0)
 +        return 0;
@@ -1030,7 +1057,7 @@ index 0000000000..cfe68de0af
 +        return -1;
 +    }
 +    eligible_cpus = affinity.count;
-+    fprintf(stderr, "[SMP] available host logical CPUs=%u\n", eligible_cpus);
++    D(fprintf(stderr, "[SMP] available host logical CPUs=%u\n", eligible_cpus));
 +    senders = map_zeroed(eligible_cpus * sizeof(*senders));
 +    workers = map_zeroed(eligible_cpus * sizeof(*workers));
 +    int mapped = senders && workers && host_cpu_at(&affinity, 0, &boot_host_cpu);

@@ -40,6 +40,7 @@ rest is under AROS_LINUX_HOSTED_IPI or __AROSEXEC_SMP__.
 
 
 
+
 diff --git a/arch/all-linux/smp/exec/exec_smp.c b/arch/all-linux/smp/exec/exec_smp.c
 new file mode 100644
 index 0000000000..0c98bb26e6

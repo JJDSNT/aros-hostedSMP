@@ -11,7 +11,9 @@ AROS_LINUX_HOSTED_IPI and __AROSEXEC_SMP__ and so not built yet.
   run on are started one by one. A CPU that does not come up is given
   up together with those above it; if none does, the kernel runs on the
   boot CPU alone. The scheduling quantum and the idle CPU's tick come
-  from a per-thread timer.
+  from a per-thread timer. The kernel reports one line, the number of
+  online CPUs; a CPU that does not come up, and the fallback, are always
+  reported, and the per-CPU shutdown report is debug output.
 - Supervisor mode. Exec's run list changes run in supervisor mode on a
   native port (a system call); the hosted Exec makes the same change
   inside Disable(), and marks the CPU supervisor for that time, so that
@@ -25,10 +27,8 @@ AROS_LINUX_HOSTED_IPI and __AROSEXEC_SMP__ and so not built yet.
   load, from the dispatches it makes.
 
 
-
-
 diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
-index b6223ec178..69999bba8f 100644
+index b6223ec178..3350ad8ee4 100644
 --- a/arch/all-unix/kernel/kernel.c
 +++ b/arch/all-unix/kernel/kernel.c
 @@ -12,6 +12,7 @@
@@ -609,7 +609,7 @@ index b6223ec178..69999bba8f 100644
 +    core_HostedBootstrapRunning(task, cpu, FALSE);
 +    SUPERVISOR_LEAVE;
 +    krnIPIPortIntrRestore(flags);
-+    nbug("[SMP] CPU %u left the scheduler before shutdown\n", (unsigned int)cpu);
++    D(bug("[SMP] CPU %u left the scheduler before shutdown\n", (unsigned int)cpu);)
 +}
 +
 +enum HostedOnlineStart { ONLINE_STARTED, ONLINE_UNAVAILABLE, ONLINE_LOST };
@@ -696,14 +696,15 @@ index b6223ec178..69999bba8f 100644
  
      /*
       * These ones we consider as processor traps.
-@@ -346,6 +967,93 @@ int core_Start(void *libc)
+@@ -346,6 +967,94 @@ int core_Start(void *libc)
          krnPanic(KernelBase, "Unsupported Linux x86_64 signal FP state");
          return FALSE;
      }
 +#ifdef AROS_LINUX_HOSTED_IPI
 +    /*
 +     * Start the IPI port. The bootstrap answers 0 when SMP is turned off
-+     * (AROS_HOSTED_SMP=0): the boot continues on one CPU without it.
++     * (AROS_HOSTED_SMP=0, a diagnostic switch, see the bootstrap's
++     * host_smp.c): the boot continues on one CPU without it.
 +     */
 +    hosted_ipi = HostIFace->smp;
 +    int started = hosted_ipi->start_with_return(hosted_ipi_drain, hosted_ipi_signal_return);
