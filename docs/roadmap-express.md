@@ -152,6 +152,67 @@ separate PRs:
    - Same-binary reuse where possible.
 7. **Owner review, then submission of X-1 and X-2.**
 
+### X-2 series structure: bisectability is a quality criterion (owner, 2026-12-22)
+
+**Rules.**
+- The 71 experimental patches are not reproduced. The final series is
+  rebuilt as logically self-contained, incremental commits; fixes found
+  during development are folded into the commit that introduces the
+  feature they fix.
+- Order and granularity follow the real code dependencies; there is no
+  set number of commits.
+- Every commit:
+  - builds;
+  - keeps everything that worked before working;
+  - is one coherent technical change.
+
+**The SMP variant stays unavailable until its minimum infrastructure is
+complete.**
+- The `configure` hunk that offers `--enable-target-variant=smp` for
+  linux-x86_64 is the last commit.
+- Before it, the hosted SMP code is present but built by no configuration.
+  No intermediate state of the tree can produce a functionally invalid SMP
+  kernel.
+
+**Proposed order, by dependency (adjusted as the split is made):**
+1. Hosted driver SMP safety: timer.device, unixio, tap.device,
+   eth.device. Each is its own commit, behaviour-preserving on UP.
+2. UP-visible hosted kernel preparations:
+   - errno, the clock read and the `SUPERVISOR_COUNT` / `HOSTED_EXEC_*`
+     macros, with upstream's expansion on UP;
+   - the bootstrap host interface.
+3. Bootstrap vCPU threads, IPI signal and host CPU affinity
+   (`AROSBootstrap`, host side).
+4. Kernel CPU-local state: GS slots, per-CPU supervisor count, Exec
+   slots (`hosted_exec_state.h`).
+5. IPI transport and call queues (`kernel_ipiport.h`, `kernel_ipi.h`,
+   `kernel_ipicall.c` with target admission), spinlock atomics,
+   `KrnIsSuper()` without its base.
+6. CPU masks and CPU count, number and attributes
+   (`KrnAllocCPUMask()`... `KrnGetCPUAttr()`).
+7. Scheduler, run-list moves, eviction and affinity set-up
+   (`kernel_scheduler.c`, `exec_smp.c`, `kernel_evict.h`,
+   `exec_platform.h`).
+8. N-CPU bring-up, fallback and shutdown; idle, slice timer and idle
+   tick; per-CPU load.
+9. The build variant: `configure.in` and `configure` (and the `make.opts`
+   that turns the port on, if it cannot go earlier without effect).
+
+**Verification per commit, in proportion.**
+- **Every commit**, automated in one script:
+  - the UP build compiles the affected targets;
+  - the UP kernel and modules stay bit-identical to upstream at the same
+    base wherever the commit claims to preserve UP. Drivers are checked by
+    their own UP smoke instead.
+- **Commits 3-8:** in addition, an SMP compile-only check of the kernel
+  and exec targets. It uses a scratch copy of the final `configure` hunk,
+  never committed, so that each step's SMP code is known to build where it
+  stands.
+- **The last commit:** the full qualification (§2 step 6).
+- **The bisect property is shown** by running the script over the whole
+  series and recording the result. The M4 qualification is not repeated
+  per commit.
+
 ## 3. Not on the critical path (documented, planned, not blocking)
 
 Kept in [c4-plan.md](c4-plan.md) and its linked documents. Submitted when
