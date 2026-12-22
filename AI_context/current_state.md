@@ -394,8 +394,18 @@ research and development staging repository for Linux hosted SMP.
     - Hosted SMP keeps port-owned copies in `arch/`; no new hooks in
       `rom/`.
     - PR-7 is dropped.
-  - **Next:** the PR-1, PR-1b and PR-2 branches, then the re-organisation
-    of the hosted series into `arch/`.
+  - **Roadmap Express (owner, 2026-12-22)** governs C4: the critical path
+    is X-1 (x86_64 stack-call thunk), then X-2 (hosted SMP, port-owned,
+    with its driver commits). X-0 (shared affinity fix) only if E-1
+    shows hosted needs it. All other contributions are non-blocking
+    ([roadmap-express](../docs/roadmap-express.md)).
+  - **Next:**
+    1. fetch upstream (owner authorisation);
+    2. rebase;
+    3. re-organise into `arch/`;
+    4. E-1;
+    5. qualification;
+    6. show X-1 and X-2 to the owner.
   - The EMU Guru is watched in the final qualification.
     - **Large-file read hang identified as BUG-0002** (see
       [bug-0002-overlay](evidence/M4/bug-0002-overlay/README.md)). Not SMP.

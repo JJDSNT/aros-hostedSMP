@@ -4,6 +4,16 @@ Claude, 2026-12-22. **M4 accepted and C4 approved by the owner on
 2026-12-22.** Each contribution is shown to the owner when it is ready and
 qualified, and is submitted only with the owner's approval.
 
+**Priority (owner, 2026-12-22).** The critical path to submitting Linux
+hosted SMP is the [Roadmap Express](roadmap-express.md), and it governs
+C4.
+- It consists of the x86_64 stack-call fix (X-1) and the hosted SMP PR
+  itself (X-2). The shared affinity fix becomes X-0 only if a check
+  shows it is needed.
+- Every other contribution below stays planned but does not block or
+  delay the delivery. Where this document and the Roadmap Express
+  differ, the Roadmap Express wins.
+
 **Owner's adjustments (2026-12-22):**
 - The M4 reference is kept before the rebase. Done:
   - AROS tag `hostedsmp-m4` = `0468d43a6d` (local);
@@ -446,7 +456,10 @@ This stream is independent of the core and does not block it.
 | tests for the upstream SMP suite (`guest-remwait`, `guest-affmove`, `guest-fpmath`, `guest-taskusage`) | offered with the PRs they test, or as one tests PR |
 | findings without a patch | issue text: `KrnSpinLock()` priority restore, unbounded `krnIPICallAlloc()`, `SetTaskPri()` unlocked mask, O2 vectors, eth.device `CHECKSUM_PARTIAL` (see [upstream.md](upstream.md)) |
 
-## 4. Recommended order (revised)
+## 4. Recommended order (superseded by the [Roadmap Express](roadmap-express.md))
+
+The independent contributions follow the critical path. The list below
+only orders them among themselves.
 
 1. **First wave, small and independent:**
    - PR-9 C-Ray (Contrib);

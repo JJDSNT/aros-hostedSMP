@@ -25,9 +25,12 @@ C4, the final consolidation and the upstream contributions, is under way.**
   - Workbench and file work stay responsive during the render.
 - **The ordinary uniprocessor build is unchanged:** its kernel is bit for
   bit the M3 one.
-- **Next.** C4 consolidates the series and submits the contributions
-  one by one, each on the owner's approval; see the
-  [plan](docs/c4-plan.md). The first one ready is the Contrib C-Ray fix
+- **Next.** C4 follows the [Roadmap Express](docs/roadmap-express.md),
+  the critical path to submitting hosted SMP: the x86_64 stack-call fix,
+  then the compartmentalised hosted SMP port.
+  - The other contributions stay planned in [docs/c4-plan.md](docs/c4-plan.md)
+    and do not block it.
+  - Each submission needs the owner's approval. The first one ready is the Contrib C-Ray fix
   ([upstream/contrib-c-ray-cores](upstream/contrib-c-ray-cores/README.md)).
   Per-task CPU usage is planned as its own contribution
   ([plan](docs/task-cpu-usage-plan.md)).
@@ -98,7 +101,9 @@ the series is based on `4bdb4827f9d4103be334f62381a2b6b618a5a711`.
 - [H1 parked-secondary proposal](docs/h1-proposal.md)
 - [Validation and acceptance plan](docs/validation.md)
 - [Upstream contribution strategy](docs/upstream.md)
+- [Roadmap Express: critical path to the hosted SMP submission](docs/roadmap-express.md)
 - [C4: final consolidation and PR plan](docs/c4-plan.md)
+- [C4: AROS target patterns and compartmentalisation](docs/c4-architecture-patterns.md)
 - [Operational tracker and current state](AI_context/current_state.md)
 - [Contributor/agent guidance](AGENTS.md)
 

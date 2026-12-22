@@ -1,0 +1,140 @@
+# Roadmap Express: the critical path to submitting Linux hosted SMP
+
+Claude, 2026-12-22. **This is the plan that governs C4.**
+- **The owner's priority:** the main goal is SMP support for Linux
+  hosted. The critical path to that delivery is the Roadmap Express.
+- **The minimum set:** only the contributions without which a complete,
+  working, qualified, compartmentalised and low-intrusion hosted SMP
+  cannot be submitted.
+- **Everything else** stays documented and planned
+  ([c4-plan.md](c4-plan.md) §3) but neither conditions nor delays the
+  delivery, unless it is an indispensable technical dependency.
+- **C4 is not a general modernisation** of AROS SMP. Once the maintainer
+  sees the complete hosted SMP, complementary proposals can be weighed in
+  that light.
+
+Architectural rule (owner, 2026-12-22):
+[c4-architecture-patterns.md](c4-architecture-patterns.md).
+- Port-owned copies in `arch/` are preferred to hooks or conditionals in
+  `rom/`.
+- pc and the other ports stay unchanged.
+
+## 1. What hosted SMP needs from outside its own `arch/` directories
+
+**Method.** For every shared change of the M4 series, the question is:
+once the hosted port carries its own copies (C4 rule), does hosted SMP
+still need it upstream to be complete and qualified?
+
+| Shared change | Needed by hosted SMP upstream? | Why |
+|---|---|---|
+| **x86_64 stack-call thunk keeps `%xmm0-7` (0069)** | **yes, indispensable** | Without it, on an SMP build, a new task's first floating-point call through a stack-call library gets a wrong argument. In M4, decorator's gradient divided by zero and input.device stopped with SIGFPE whenever a window was drawn: hosted SMP is unusable. The thunk is shared x86_64 code that the hosted port cannot override for one target. It also fixes pc-x86_64 SMP, which the same build path exposes. |
+| `configure.in` / `configure`: `smp` variant for linux-x86_64 | **yes**, inside the hosted SMP PR | It is the variant switch, in the same form as pc, riscv and ESP32-P4. |
+| eviction race (0067) | **no** | Hosted's own `kernel_intr.c` and scheduler copy carry the corrected logic. The shared fix helps pc and the others: independent. |
+| `core_Dispatch()` `task`/`newtask` (pc) | **no** | Hosted's copy is corrected. pc's fix: independent. |
+| affinity contract (0047 + 0060, `rom/task/SetTaskAffinity.c`) | **probably not; checked in C4 (E-1 below)** | The hosted parts (the wake-up comparison and the migration notice) live in hosted's own copies. Without the shared part, the M2 measurement had late wake-ups of up to 88-90 ms after an affinity change; hosted's 20 ms idle tick (0071) now bounds such a delay, as pc's heartbeat does. If E-1 shows hosted within its criteria with `rom/task` unchanged, it leaves the critical path. |
+| `rom/exec/signal.c`, `remtask.c`, `exec_util.*`, `rom/kernel/*` hosted blocks and hooks | **no** | They become hosted port headers and overrides (patterns §3). |
+| spinlock and `kernel_ipicall.c` hooks | **no** | Hosted uses the shared file unchanged, or carries an override (patterns §7). |
+| pc small fixes (`1 << 31`, bootstrap name buffer, CPU mask check) | **no** | They are pc's; the hosted copies are written correctly. |
+
+**Inside the hosted SMP PR**, as hosted files of the port itself, without
+separate PRs:
+- the driver SMP safety of timer.device, unixio, tap.device and
+  eth.device. It is hosted code needed for a complete hosted SMP,
+  networking included; each is a separate commit so it can be reviewed
+  alone;
+- per-CPU load (`KATTR_CPULoad`);
+- the periodic secondary timer and the idle tick.
+
+## 2. Critical path
+
+### Contributions (two PRs, one conditional)
+
+| # | PR | Scope | Depends on | Evidence in hand | Still to run |
+|---|---|---|---|---|---|
+| X-1 | x86_64: keep the floating-point argument registers across a stack-call entry | `arch/x86_64-all/include/aros/genmodule.h`, one hunk | nothing | hosted SMP reproducer `guest-fpmath` fails before and passes after; decorator/input.device crash and its fix ([stackcall-fp](../AI_context/evidence/M4/stackcall-fp/README.md)); hosted UP unaffected by construction (shown) | rebase onto master; PR text. A pc-x86_64 SMP run under QEMU is useful but **not blocking**: offered if the maintainer asks, or added when QEMU is available |
+| X-2 | Linux hosted x86_64: SMP | `arch/all-unix`, `arch/all-linux`, `configure.in`/`configure`. Commits by subsystem: hosted driver SMP safety (4 commits); vCPU threads and IPI transport; CPU-local state; Exec integration with the port's own scheduler copy; N-CPU bring-up and fallback; timers, idle tick and per-CPU load; the build variant | X-1 (merged, or the PR states it needs X-1) | M2, C2, M3 and M4 reports; frozen binaries; negative controls | the C4 re-organisation and its qualification (§2 work items) |
+| X-0 (conditional) | task.resource: affinity contract | `rom/task/SetTaskAffinity.c` (+ pc's wake-up comparison, kept in pc's layout) | nothing | [d4](../AI_context/research/d4-affinity-mask-paths.md), [m2f](../AI_context/evidence/H3/m2f-migration-races.md) | only if E-1 shows hosted SMP needs it |
+
+**Submission order.**
+1. **X-1 as soon as it is rebased.** It is small, independent and a
+   precondition.
+2. **X-2 when its qualification passes.** If X-1 is still under review, X-2
+   states the dependency and does not carry X-1's change (no stacked
+   PRs).
+3. **X-0** only if needed, before X-2.
+
+### C4 work items on the critical path
+
+1. **Fetch upstream and rebase.** Needs the owner's authorisation for
+   `git fetch upstream` in `~/AROS`.
+2. **Re-organise the series into `arch/`** (patterns §3):
+   - undo the motion out of `arch/all-pc`;
+   - hosted carries its own scheduler, spinlock atomics, bootstrap,
+     eviction, resched and affinity code;
+   - port headers replace the `rom/` blocks;
+   - one commit per subsystem; our own repairs folded.
+3. **Remove the residue** (AUDIT §5): milestone names, discovery stories,
+   `nbug` review; `AROS_HOSTED_SMP=0` kept and documented, or dropped by
+   the owner's choice.
+4. **Code quality and documentation.**
+   - AROS style and headers.
+   - The autodocs touched: `KrnGetCPUAttr` on hosted, and
+     `KrnGetCPUNumber`/`Count`.
+   - A short design note for the PR, covering:
+     - the model: one thread per vCPU, directed IPIs;
+     - the limits: global time and devices on CPU 0; the CPU set fixed
+       at boot;
+     - how to build and run.
+5. **E-1: is the shared affinity fix needed?**
+   - Run `guest-affmove` on the re-organised hosted SMP with `rom/task`
+     at upstream.
+   - Pass when no moved task waits more than about two idle ticks
+     (40 ms).
+   - Decides X-0.
+6. **Qualification of the re-organised binary.**
+   - **Configurations:**
+     - smoke on full, lane, sparse, pair, fallback, smp-one and up;
+     - the upstream SMP suite;
+     - `guest-cpuload`, `anyspread`, `fpmath`, `remwait`, `affmove`;
+     - C-Ray `-j 8` (2.0× or better);
+     - the M4-5 simultaneous-use demo, once;
+     - 30 boots under host load as the EMU Guru watch.
+   - **Bit-identity and intrusion checks:**
+     - the UP hosted kernel is bit-identical to upstream at the same base,
+       without the series;
+     - `git diff --stat` outside `arch/all-unix` and `arch/all-linux`
+       shows only `configure.in`/`configure`. The pc build is therefore
+       unchanged by construction, and no pc build is needed on the
+       critical path.
+   - Same-binary reuse where possible.
+7. **Owner review, then submission of X-1 and X-2.**
+
+## 3. Not on the critical path (documented, planned, not blocking)
+
+Kept in [c4-plan.md](c4-plan.md) and its linked documents. Submitted when
+the owner chooses, preferably after X-2 is submitted, so as not to take
+review attention from it:
+
+| Contribution | Note |
+|---|---|
+| C-Ray core count (Contrib) | ready ([contrib-c-ray-cores](../upstream/contrib-c-ray-cores/README.md)); a different repository, so it can go at any time without competing with X-2 |
+| eviction race (pc + `rom/kernel`) | prepared ([evict-wait-race](../upstream/evict-wait-race/README.md)) |
+| `core_Dispatch()` `task`/`newtask` (pc) | one line, confirmed by comparison with arm, aarch64 and riscv |
+| affinity contract | unless E-1 makes it X-0 |
+| pc small fixes | `1 << 31`, bootstrap name buffer, CPU mask allocation |
+| dos.library `NP_Affinity` ownership, then RunOn (`workbench/c`) | user opt-in for spreading programs; the native pc SMP has no such command either, so hosted SMP is complete without it |
+| per-task CPU usage (TCU-1 to TCU-5) | [plan](task-cpu-usage-plan.md) |
+| tests for the upstream SMP suite | `guest-remwait`, `affmove`, `fpmath`, `taskusage` |
+| BUG-0002, event-driven placement, global timer off CPU 0 | separate initiatives |
+| findings without a patch | issue text |
+| EMU Guru | watched in qualification; resumed only if it recurs |
+
+The QEMU pc-x86_64 environment serves the independent contributions and
+the optional X-1 check. Setting it up runs in parallel and does not block
+X-2.
+
+## 4. Owner decisions on the critical path
+
+- Authorise `git fetch upstream` in `~/AROS` (blocks step 1).
+- Approve X-1 and X-2 when they are shown, qualified.
+- `AROS_HOSTED_SMP=0`: keep it (documented) or drop it.
