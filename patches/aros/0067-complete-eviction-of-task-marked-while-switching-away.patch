@@ -1,0 +1,205 @@
+From c927d5e8126714e793b3e136a0d2358f7eb21e23 Mon Sep 17 00:00:00 2001
+From: Jaime Dias <jaimejosediasnt@gmail.com>
+Date: Mon, 21 Dec 2026 21:52:55 -0300
+Subject: [PATCH 67/67] kernel: complete the eviction of a task marked while it
+ switched away
+
+RemTask() of a task running on another CPU marks it (TS_REMOVED and
+iet_Evict, under the TaskRunning lock) and waits until that CPU makes it
+TS_INVALID (f70ea3aa5e). The CPU does that in core_EvictTask(), when it
+enters the kernel and when it is about to return to the task. A task can
+be marked after the entry check, while it is already switching away by
+itself - in Wait(), or preempted. core_Switch() then takes it off
+TaskRunning as TS_TOMBSTONED, the CPU never returns to it, nothing makes
+it TS_INVALID, and RemTask() waits for ever.
+
+Seen on hosted SMP: the boot CPU spinning in RemTask()'s wait for
+TS_INVALID while the target's CPU sat idle, 4 times in about 45 boots of
+the milestone 3 qualification. A guest test that removes a task as it
+enters Wait() on another CPU (3000 times per boot) hung 4 boots of 4
+before this change and passes 6 of 6 after it (2 and 4 CPUs).
+
+core_Switch() now completes the eviction of a task it tombstones that
+carries the mark, as its last step, after everything it reads of the
+task. The steps are the ones core_EvictTask() took, moved to one helper
+(core_EvictComplete(), kernel_evict.h): the CPU's Forbid() count is
+dropped, FLAG_SCHEDEVICT is set and TS_INVALID is published last with
+release order. core_EvictTask() does them only if cpu_Switch() has not,
+which it tells from FLAG_SCHEDEVICT (clear on entry, set by the helper),
+so they are done once. A task that removes itself is never marked, and
+other tasks take the same path as before.
+
+The x86 scheduler is shared with the native pc port, where by reading
+the same window exists (an SC_SWITCH entered just before the mark); that
+is not tested. Ports with their own core_Switch() are unchanged.
+
+Kind: contract fix in shared code (the eviction contract of f70ea3aa5e).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+---
+ rom/kernel/kernel_evict.h           | 41 +++++++++++++++++++++++++++++
+ rom/kernel/kernel_evict.inc         | 27 ++++++-------------
+ rom/kernel/kernel_x86_scheduler.inc | 24 +++++++++++++++++
+ 3 files changed, 73 insertions(+), 19 deletions(-)
+ create mode 100644 rom/kernel/kernel_evict.h
+
+diff --git a/rom/kernel/kernel_evict.h b/rom/kernel/kernel_evict.h
+new file mode 100644
+index 0000000000..127423244e
+--- /dev/null
++++ b/rom/kernel/kernel_evict.h
+@@ -0,0 +1,41 @@
++/*
++    Copyright (C) 2026, The AROS Development Team. All rights reserved.
++
++    Remote task eviction (RemTask() of a task running on another CPU):
++    what the scheduler and the kernel entry points share.
++*/
++#ifndef KERNEL_EVICT_H
++#define KERNEL_EVICT_H
++
++#if defined(__AROSEXEC_SMP__) && defined(FLAG_SCHEDEVICT_SET)
++#if defined(AROS_LINUX_HOSTED_IPI)
++extern BOOL kernel_TaskEvictionPending(struct Task *task);
++#define CORE_TASK_EVICTION_PENDING(task) kernel_TaskEvictionPending(task)
++#else
++#include "etask.h"
++#define CORE_TASK_EVICTION_PENDING(task) \
++    ((task)->tc_Flags & TF_ETASK) && \
++    IntETask((task)->tc_UnionETask.tc_ETask)->iet_Evict
++#endif
++
++/*
++ * This CPU has switched away from a task that another CPU's RemTask()
++ * marked: it is off every list (TS_TOMBSTONED) and its context is saved.
++ * Complete the eviction. The CPU's Forbid() count was the task's, and goes
++ * with it; the next task would inherit it otherwise (the Disable() count is
++ * set from the next task when it is dispatched). The scheduler is told
++ * (FLAG_SCHEDEVICT) not to look at the task again. TS_INVALID is published
++ * last, with release order after everything this CPU did with the task:
++ * the RemTask() that waits for it may free the task at once, so nothing of
++ * it may be touched here after the store. Done once per eviction: the flag
++ * stays set until the next task is dispatched, and callers test it.
++ */
++static inline void core_EvictComplete(struct Task *task)
++{
++    TDNESTCOUNT_SET(-1);
++    FLAG_SCHEDEVICT_SET;
++    __atomic_store_n(&task->tc_State, TS_INVALID, __ATOMIC_RELEASE);
++}
++#endif
++
++#endif /* KERNEL_EVICT_H */
+diff --git a/rom/kernel/kernel_evict.inc b/rom/kernel/kernel_evict.inc
+index 1c182d947b..03d0d38bc1 100644
+--- a/rom/kernel/kernel_evict.inc
++++ b/rom/kernel/kernel_evict.inc
+@@ -5,15 +5,7 @@
+ #if defined(__AROSEXEC_SMP__) && defined(FLAG_SCHEDEVICT_SET)
+ #include <proto/kernel.h>
+ #include <aros/types/spinlock_s.h>
+-#if defined(AROS_LINUX_HOSTED_IPI)
+-extern BOOL kernel_TaskEvictionPending(struct Task *task);
+-#define CORE_TASK_EVICTION_PENDING(task) kernel_TaskEvictionPending(task)
+-#else
+-#include "etask.h"
+-#define CORE_TASK_EVICTION_PENDING(task) \
+-    ((task)->tc_Flags & TF_ETASK) && \
+-    IntETask((task)->tc_UnionETask.tc_ETask)->iet_Evict
+-#endif
++#include "kernel_evict.h"
+ #include "exec_intern.h"
+ 
+ /*
+@@ -27,8 +19,10 @@ extern BOOL kernel_TaskEvictionPending(struct Task *task);
+  * cpu_Switch() takes it off TaskRunning (TS_TOMBSTONED). The CPU is on its
+  * own stack, as on every SMP port in kernel context, so from the moment
+  * TS_INVALID is published nothing of the task is in use here and the
+- * RemTask() that waits for it may free everything. The scheduler is told
+- * (FLAG_SCHEDEVICT) not to look at the task again.
++ * RemTask() that waits for it may free everything (core_EvictComplete()).
++ * A scheduler that completes the eviction itself, for a task marked after
++ * the CPU's entry check, does it within cpu_Switch(); then it is not done
++ * again here.
+  *
+  * A task that removes itself is TS_REMOVED too, for a moment, but has no
+  * iet_Evict: it has its RemTask() to finish.
+@@ -46,14 +40,9 @@ static BOOL core_EvictTask(regs_t *regs)
+         return FALSE;
+ 
+     cpu_Switch(regs);
+-    /*
+-     * The CPU's Forbid() count was the task's, and goes with it; the next
+-     * task would inherit it otherwise. (The Disable() count is set from
+-     * the next task when it is dispatched.)
+-     */
+-    TDNESTCOUNT_SET(-1);
+-    FLAG_SCHEDEVICT_SET;
+-    __atomic_store_n(&task->tc_State, TS_INVALID, __ATOMIC_RELEASE);
++    /* The flag was clear on entry: set, the eviction is complete already */
++    if (!FLAG_SCHEDEVICT_ISSET)
++        core_EvictComplete(task);
+     cpu_Dispatch(regs);
+ 
+     return TRUE;
+diff --git a/rom/kernel/kernel_x86_scheduler.inc b/rom/kernel/kernel_x86_scheduler.inc
+index b9135650ab..2b1670c953 100644
+--- a/rom/kernel/kernel_x86_scheduler.inc
++++ b/rom/kernel/kernel_x86_scheduler.inc
+@@ -4,6 +4,7 @@
+     Shared x86 Exec scheduler. Each port supplies its CPU-local Exec
+     accessors, affinity predicate, spinlocks and stack-alert callback.
+ */
++#include "kernel_evict.h"
+ #if defined(__AROSEXEC_SMP__) && defined(KRN_SCHED_LEAVE_EXCLUDED_CPU)
+ /*
+  * A port that defines KRN_SCHED_LEAVE_EXCLUDED_CPU has a running task leave
+@@ -150,6 +151,9 @@ void core_Switch(void)
+     BOOL doSwitch = TRUE;
+ #if defined(__AROSEXEC_SMP__)
+     BOOL park;
++#if defined(FLAG_SCHEDEVICT_SET)
++    BOOL evicted = FALSE;
++#endif
+ #if defined(KRN_SCHED_NOTIFY_MIGRATION)
+     BOOL migrating = FALSE;
+ #endif
+@@ -228,7 +232,21 @@ void core_Switch(void)
+     newState = task->tc_State;
+ #if defined(__AROSEXEC_SMP__)
+     if (newState == TS_REMOVED)
++    {
+         newState = TS_TOMBSTONED;
++#if defined(FLAG_SCHEDEVICT_SET)
++        /*
++         * Another CPU's RemTask() marked the task (under the TaskRunning
++         * lock, held here) and waits for this CPU to let go of it. The
++         * mark may have come after this CPU checked for it on entry
++         * (core_EvictTask()), when the task was already switching away
++         * by itself, in Wait() for one; this CPU will not return to it,
++         * so the eviction is completed here, below. A task that removes
++         * itself is never marked.
++         */
++        evicted = CORE_TASK_EVICTION_PENDING(task);
++#endif
++    }
+     else if (park && (newState == TS_RUN))
+         newState = TS_WAIT;
+ #endif
+@@ -362,6 +380,12 @@ void core_Switch(void)
+ #else
+         Exec_StackProbe(task, SysBase);
+ #endif
++
++#if defined(__AROSEXEC_SMP__) && defined(FLAG_SCHEDEVICT_SET)
++    /* Last: nothing of an evicted task is touched once it is TS_INVALID */
++    if (evicted)
++        core_EvictComplete(task);
++#endif
+ }
+ 
+ /* Dispatch a "new" ready task on this cpu */
+-- 
+2.43.0
+

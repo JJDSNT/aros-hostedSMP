@@ -1,0 +1,9 @@
+# d5 2026-12-21T21:26:42-03:00 fault=read delays=300 2500 8000 -1 repeat=1 load=none cpu=7 of 8
+38eebbbbccbda5bb226c210528e27fc1e0ecb399e0369a5ac7df5ebe3b7ea5f5  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m3/AROSBootstrap
+0a0984a43e640a3769413552a39d6d8642ffcbc21c193128a921c60444adbac3  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m3/kernel-smp
+179731e39b0f2260118b711e9a5b2c46cd85fa11cf4095168d5392a0f1038a76  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m3/fault-online.so
+PASS delay=300 #1 load=none threads=8 [Exec scheduler active on 8 online CPUs] /home/jaime/aros-hostedsmp-runs-claude/up.fOuZqw
+PASS delay=2500 #1 load=none threads=8>7 [withdrawn before it was taken; vCPU thread joined] /home/jaime/aros-hostedsmp-runs-claude/up.8KY61u
+PASS delay=8000 #1 load=none threads=8>7 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.D7Bu9V
+PASS delay=-1 #1 load=none threads=8 [abandoned] /home/jaime/aros-hostedsmp-runs-claude/up.UQrDDA
+# total pass=4 fail=0

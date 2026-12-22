@@ -1,0 +1,2 @@
+count=2 cpu=0 expected=2
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs

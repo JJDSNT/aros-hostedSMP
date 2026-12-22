@@ -6,14 +6,14 @@ base below and these patches, the tree is rebuilt without any fork.
 - **Upstream base**: `aros-development-team/AROS` commit
   `4bdb4827f9d4103be334f62381a2b6b618a5a711`
   ("m68kemu: Recognise a new process at the first task's address (#2779)").
-- **Series**: `0001`-`0063`, applied in name order with `git apply`. Most
+- **Series**: `0001`-`0067`, applied in name order with `git apply`. Most
   files are plain diffs; their rationale is in the commit text of the
   branch below and, durably, in `AI_context/` (each patch number is cited
   there). `drafts/` holds unapplied drafts.
 - **Check**: `experiments/verify-aros-series.sh AROS_GIT_DIR` applies the
   series to the base in a scratch directory and compares the cumulative
-  diff with the recorded digest (`c2`, the default, or `m2` for
-  `0001`-`0060`). It needs only a clone that has the base commit.
+  diff with the recorded digest (`m3`, the default; `c2` for
+  `0001`-`0063`; `m2` for `0001`-`0060`). It needs only a clone that has the base commit.
 
 ## Milestone 2 qualified baseline (owner approval 2026-12-21)
 
@@ -34,6 +34,17 @@ base below and these patches, the tree is rebuilt without any fork.
 | Resulting tree | fork branch `claude/hosted-smp-c2` at `2c3ff69fe6`, git tree `0d48123c8249e67a63738318cd2d226d292d7df9` |
 | Binaries | bootstrap `526605353026ca34`, SMP kernel `813e7de41c427879`, UP kernel `37a5e11fa67cb97b`; full digests in `AI_context/evidence/C2/logs/c2-requalification/artifacts-SHA256SUMS` |
 | Report | `AI_context/evidence/C2/c2-report.md` |
+
+## Milestone 3 (every eligible Linux CPU)
+
+| Item | Reference |
+|---|---|
+| Patches | `0064`-`0067` on top of the C2 baseline |
+| Kinds | 0064 platform adaptation (N-CPU bring-up, partial fallback); 0065 contract fix in the hosted port (`krnIPIPortCanServe()`); 0066 platform adaptation (task state changes in supervisor mode, as the native system call); 0067 contract fix in shared code (`core_Switch()` completes the eviction of a task marked while it switched away; the eviction contract of upstream f70ea3aa5e; hosted-tested, native pc by reading only) |
+| Cumulative diff from the base | sha256 `0fca4a6c875467be17c35f3a8ff66cae5151f53a41f059756806d655d09d31ce` (70 files) |
+| Resulting tree | fork branch `claude/hosted-smp-m3` at `c927d5e812`, git tree `ddbdadea95c85f61398db8635ca6d5879f61d437` |
+| Binaries | bootstrap `38eebbbbccbda5bb`, SMP kernel `58745269782e9e8f`, UP kernel `37a5e11fa67cb97b` (rebuilt from the M3 tree: bit for bit the C2 one); full digests in `AI_context/evidence/M3/logs/m3-requalification/artifacts-SHA256SUMS` |
+| Report | `AI_context/evidence/M3/m3-report.md` |
 
 The fork branch is a convenience copy; this directory is authoritative.
 

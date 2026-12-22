@@ -1,0 +1,67 @@
+    6 new  arch/all-linux/kernel/kernel_ipiport.h
+    7 new  arch/all-linux/kernel/kernel_spinlock.h
+   57      arch/all-pc/exec/platform_init.c
+    8      arch/all-pc/kernel/alloccpumask.c
+   42      arch/all-pc/kernel/apic.c
+  263      arch/all-pc/kernel/kernel_scheduler.c
+   47      arch/all-pc/kernel/kernel_spinlock.h
+    0      arch/all-pc/kernel/smp_exec.c
+  896 new  arch/all-unix/bootstrap/h1_worker.c
+   94 new  arch/all-unix/bootstrap/host_cpu_affinity.h
+   10      arch/all-unix/bootstrap/hostinterface.c
+    7      arch/all-unix/bootstrap/hostlib.c
+   10      arch/all-unix/devs/networks/eth/command.c
+   19      arch/all-unix/devs/networks/eth/eth.h
+   35      arch/all-unix/devs/networks/eth/init.c
+   18      arch/all-unix/devs/networks/eth/iotask.c
+   18      arch/all-unix/devs/networks/tap/command.c
+   47      arch/all-unix/devs/networks/tap/init.c
+   48      arch/all-unix/devs/networks/tap/iotask.c
+   18      arch/all-unix/devs/networks/tap/tap.h
+   59      arch/all-unix/exec/exec_platform.h
+    0      arch/all-unix/hidd/unixio/unixio.h
+   47      arch/all-unix/hidd/unixio/unixio_class.c
+   39 new  arch/all-unix/kernel/alloccpumask.c
+   35 new  arch/all-unix/kernel/clearcpumask.c
+   41 new  arch/all-unix/kernel/cpuinmask.c
+   34 new  arch/all-unix/kernel/freecpumask.c
+   34 new  arch/all-unix/kernel/getcpucount.c
+   38 new  arch/all-unix/kernel/getcpumask.c
+   35 new  arch/all-unix/kernel/getcpunumber.c
+   28 new  arch/all-unix/kernel/hosted_exec_state.h
+   41      arch/all-unix/kernel/hostinterface.h
+    2      arch/all-unix/kernel/issuper.c
+    5      arch/all-unix/kernel/kernel.c
+   37      arch/all-unix/kernel/kernel_cpu.c
+    5      arch/all-unix/kernel/kernel_cpusupport.c
+    0      arch/all-unix/kernel/kernel_intern.h
+   15      arch/all-unix/kernel/kernel_intr.c
+   11      arch/all-unix/kernel/kernel_unix.h
+   26 new  arch/all-unix/kernel/schedulecpu.c
+    5      arch/all-unix/kernel/sti.c
+    7      arch/all-unix/timer/timer_init.c
+   11      arch/x86_64-all/exec/preparecontext.c
+    0      rom/exec/exec_util.c
+grep: (standard input): binary file matches
+grep: (standard input): binary file matches
+    0      rom/exec/exec_util.h
+   57 new  rom/exec/exec_x86_affinity.inc
+   69 new  rom/exec/exec_x86_resched.inc
+    0      rom/exec/remtask.c
+    0      rom/exec/signal.c
+   20 new  rom/kernel/kernel_cpumask.h
+    4 new  rom/kernel/kernel_evict.inc
+    2      rom/kernel/kernel_intr.c
+grep: (standard input): binary file matches
+grep: (standard input): binary file matches
+    0      rom/kernel/kernel_intr.h
+  129      rom/kernel/kernel_ipicall.c
+   13      rom/kernel/kernel_ipicall.h
+    0      rom/kernel/kernel_scheduler.c
+   96 new  rom/kernel/kernel_x86_bootstrap.inc
+  279 new  rom/kernel/kernel_x86_scheduler.inc
+   50 new  rom/kernel/kernel_x86_spinlock.inc
+    6      rom/kernel/spinlock.c
+    6      rom/kernel/spintrylock.c
+    4      rom/kernel/spinunlock.c
+    0      rom/task/SetTaskAffinity.c

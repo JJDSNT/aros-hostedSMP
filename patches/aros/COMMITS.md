@@ -654,3 +654,129 @@ Kind: platform adaptation (file placement).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
 
+
+## ba006d99e4 hosted: bring every eligible Linux CPU online as a guest CPU
+
+Author: Jaime Dias, 2026-12-21
+
+The bootstrap ran one secondary vCPU thread and the kernel brought guest
+CPU 1 online; milestone 3 asks for one guest CPU per logical CPU the Linux
+process may run on at boot.
+
+The bootstrap now starts one worker per further CPU of the process's
+affinity mask, guest CPU k on the k-th Linux CPU in ascending order, so
+sparse masks give dense guest numbers. The per-worker state (request,
+leaving, released, stop, abandonment) moves into the worker entry, and
+senders are admitted per target CPU, so that withdrawing one CPU no longer
+closes the IPI port of the CPUs that stay online. A worker that cannot
+start ends the list, and the bootstrap says how many of the available
+Linux CPUs are in use.
+
+The kernel sizes the CPU masks and the IPI call table from the guest CPUs
+the bootstrap runs and brings them online in order; CPU n's idle entry
+publishes n + 1 online CPUs, so the online CPUs stay 0..count-1. A CPU
+that does not come online is withdrawn as before, the bootstrap gives up
+every CPU above it, and the boot continues with the CPUs already online.
+At exit the secondaries leave from the highest number down. The host
+interface (private to the port) goes to version 24 and the SMP kernel
+accepts only its own version.
+
+Kind: platform adaptation (hosted); the Exec and kernel contracts are
+unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+
+## 08b9c7e51b hosted: run the queued IPI calls of a CPU that cannot take its IPI
+
+Author: Jaime Dias, 2026-12-21
+
+kernel_ipicall.h asks the port's krnIPIPortCanServe() to say whether the
+calling CPU cannot take its IPI, so that a sender waiting for a free call
+entry, or for a synchronous call, runs its own queued calls meanwhile; the
+native ports answer from the interrupt flag. The hosted port answered
+FALSE (in milestone 2 TRUE only while the boot self-tests polled), so two
+CPUs that sent each other more calls than a pool holds while both were in
+Disable() waited for each other for ever.
+
+Two CPUs never met it in our runs. With eight, the upstream SMP-SigRace
+phase 3 (two Disable()d CPUs storming 200 Signal()s at each other, which
+runs only with three CPUs or more) failed every time, IPI pool exhaustion
+deadlock, 3 of 3; with this change it passes 3 of 3.
+
+The bootstrap tells whether the calling thread has the IPI signal blocked
+(Disable(), supervisor mode), the hosted counterpart of interrupts off.
+
+Kind: contract fix in the hosted port (krnIPIPortCanServe as specified).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+
+## 5009a601f8 hosted: change task states in supervisor mode, as the native system call does
+
+Author: Jaime Dias, 2026-12-21
+
+A native x86 port changes a task's state in the SC_X86RESCHEDTASK system
+call, in supervisor mode, where KrnSpinLock() records no owner of the
+task list locks and never changes a priority. The hosted Exec runs the
+same Exec_X86RescheduleTask() as a task inside Disable(). There
+KrnSpinLock() treats the caller as a task: a task that waited for
+TaskReadySpinLock and lowered its priority to the owner's gets it back
+with SetTaskPri() once it has the lock, and SetTaskPri() of a running
+task takes TaskRunningSpinLock. That is TaskReady before TaskRunning,
+against the scheduler's order (core_Dispatch(): TaskRunning, then
+TaskReady). With four CPUs or more SMP-SoftInt part 4 hung so 5 times in
+6: CPU 0 in Signal() held TaskReady and waited for TaskRunning, CPU 2 in
+core_Dispatch() held TaskRunning and waited for TaskReady, the other
+CPUs waited for TaskRunning. With this change it passes 8 times in 8.
+
+The kernel lets the hosted Exec mark its CPU as in supervisor mode for
+the time of the change.
+
+Kind: platform adaptation (the hosted counterpart of the native system
+call); the shared lock order and KrnSpinLock() are unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+
+## c927d5e812 kernel: complete the eviction of a task marked while it switched away
+
+Author: Jaime Dias, 2026-12-21
+
+RemTask() of a task running on another CPU marks it (TS_REMOVED and
+iet_Evict, under the TaskRunning lock) and waits until that CPU makes it
+TS_INVALID (f70ea3aa5e). The CPU does that in core_EvictTask(), when it
+enters the kernel and when it is about to return to the task. A task can
+be marked after the entry check, while it is already switching away by
+itself - in Wait(), or preempted. core_Switch() then takes it off
+TaskRunning as TS_TOMBSTONED, the CPU never returns to it, nothing makes
+it TS_INVALID, and RemTask() waits for ever.
+
+Seen on hosted SMP: the boot CPU spinning in RemTask()'s wait for
+TS_INVALID while the target's CPU sat idle, 4 times in about 45 boots of
+the milestone 3 qualification. A guest test that removes a task as it
+enters Wait() on another CPU (3000 times per boot) hung 4 boots of 4
+before this change and passes 6 of 6 after it (2 and 4 CPUs).
+
+core_Switch() now completes the eviction of a task it tombstones that
+carries the mark, as its last step, after everything it reads of the
+task. The steps are the ones core_EvictTask() took, moved to one helper
+(core_EvictComplete(), kernel_evict.h): the CPU's Forbid() count is
+dropped, FLAG_SCHEDEVICT is set and TS_INVALID is published last with
+release order. core_EvictTask() does them only if cpu_Switch() has not,
+which it tells from FLAG_SCHEDEVICT (clear on entry, set by the helper),
+so they are done once. A task that removes itself is never marked, and
+other tasks take the same path as before.
+
+The x86 scheduler is shared with the native pc port, where by reading
+the same window exists (an SC_SWITCH entered just before the mark); that
+is not tested. Ports with their own core_Switch() are unchanged.
+
+Kind: contract fix in shared code (the eviction contract of f70ea3aa5e).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+

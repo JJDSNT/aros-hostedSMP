@@ -1,0 +1,8 @@
+[Bootstrap] RAM memory block allocated: 0x4041c000 - 0x5041c000 (268435456 bytes)
+[Bootstrap] Entering kernel at 0x5041c000...
+[KRN] Protecting host process stack (0x00007ffff14cb490 - 0x00007ffff14d5490)
+[SMP] available host logical CPUs=2
+[SMP] guest CPU 1 pinned to Linux CPU 1
+[SMP] boot CPU 0 pinned to Linux CPU 0
+[SMP] Exec scheduler active on 2 online CPUs
+Xlib:  extension "XFree86-VidModeExtension" missing on display ":101".

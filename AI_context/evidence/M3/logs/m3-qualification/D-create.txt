@@ -1,0 +1,6 @@
+# d5 2026-12-21T21:30:33-03:00 fault=create delays=create repeat=1 load=none cpu=7 of 8
+38eebbbbccbda5bb226c210528e27fc1e0ecb399e0369a5ac7df5ebe3b7ea5f5  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m3/AROSBootstrap
+0a0984a43e640a3769413552a39d6d8642ffcbc21c193128a921c60444adbac3  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m3/kernel-smp
+179731e39b0f2260118b711e9a5b2c46cd85fa11cf4095168d5392a0f1038a76  /home/jaime/aros-hostedsmp-runs-claude/artifacts-m3/fault-online.so
+PASS delay=create #1 load=none threads=7 [guest CPU 7 not started] /home/jaime/aros-hostedsmp-runs-claude/up.E20Qo6
+# total pass=1 fail=0

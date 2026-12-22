@@ -1,0 +1,100 @@
+From 08b9c7e51b923ea351ae6dfd9efb477a0edffbb3 Mon Sep 17 00:00:00 2001
+From: Jaime Dias <jaimejosediasnt@gmail.com>
+Date: Mon, 21 Dec 2026 20:13:43 -0300
+Subject: [PATCH 65/67] hosted: run the queued IPI calls of a CPU that cannot
+ take its IPI
+
+kernel_ipicall.h asks the port's krnIPIPortCanServe() to say whether the
+calling CPU cannot take its IPI, so that a sender waiting for a free call
+entry, or for a synchronous call, runs its own queued calls meanwhile; the
+native ports answer from the interrupt flag. The hosted port answered
+FALSE (in milestone 2 TRUE only while the boot self-tests polled), so two
+CPUs that sent each other more calls than a pool holds while both were in
+Disable() waited for each other for ever.
+
+Two CPUs never met it in our runs. With eight, the upstream SMP-SigRace
+phase 3 (two Disable()d CPUs storming 200 Signal()s at each other, which
+runs only with three CPUs or more) failed every time, IPI pool exhaustion
+deadlock, 3 of 3; with this change it passes 3 of 3.
+
+The bootstrap tells whether the calling thread has the IPI signal blocked
+(Disable(), supervisor mode), the hosted counterpart of interrupts off.
+
+Kind: contract fix in the hosted port (krnIPIPortCanServe as specified).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+---
+ arch/all-unix/bootstrap/h1_worker.c  |  9 +++++++++
+ arch/all-unix/kernel/hostinterface.h |  2 ++
+ arch/all-unix/kernel/kernel.c        | 12 ++++++++++--
+ 3 files changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/arch/all-unix/bootstrap/h1_worker.c b/arch/all-unix/bootstrap/h1_worker.c
+index e6ca89a77b..26e68ed705 100644
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -935,6 +935,14 @@ static int h2_start_with_return(void (*drain)(void), void (*on_return)(void *))
+     return 1;
+ }
+ 
++/* A thread with its IPI blocked cannot take the calls queued for it */
++static int h2_ipi_masked(void)
++{
++    sigset_t current;
++    return ipi_signal && host_mask(SIG_BLOCK, NULL, &current) == 0 &&
++        sigismember(&current, ipi_signal) == 1;
++}
++
+ static void h2_on_exit(void (*deactivate)(void))
+ {
+     deactivate_boot_cpu = deactivate;
+@@ -970,6 +978,7 @@ const struct HostedIPI Host_H2_IPI =
+     .disarm_quantum = h2_disarm_quantum,
+     .start_online = h2_start_online,
+     .wait_online = h2_wait_online,
++    .ipi_masked = h2_ipi_masked,
+     .stop_online = h2_stop_online,
+ };
+ #endif
+diff --git a/arch/all-unix/kernel/hostinterface.h b/arch/all-unix/kernel/hostinterface.h
+index 189c4bc9b8..d5f49900bc 100644
+--- a/arch/all-unix/kernel/hostinterface.h
++++ b/arch/all-unix/kernel/hostinterface.h
+@@ -40,6 +40,8 @@ struct HostedIPI
+     int (*disarm_quantum)(void);
+     int (*start_online)(unsigned int cpu, void (*entry)(void *), void *arg);
+     int (*wait_online)(void);
++    /* TRUE if the calling thread has the IPI signal blocked */
++    int (*ipi_masked)(void);
+     /* Withdraws the CPU and gives up every CPU above it */
+     int (*stop_online)(unsigned int cpu);
+ };
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index f8f0be5d20..af4d4cd604 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -332,10 +332,18 @@ void krnIPIPortIntrRestore(ULONG flags)
+     hosted_ipi->restore(flags);
+ }
+ 
++/*
++ * As a native CPU with interrupts off cannot take its IPI, a thread with
++ * the IPI signal blocked (Disable(), supervisor mode) cannot take the calls
++ * queued for it: a sender that waits for a free call entry or for a
++ * synchronous call runs them itself, or two such CPUs calling each other
++ * would wait for each other for ever (kernel_ipicall.h).
++ */
+ BOOL krnIPIPortCanServe(void)
+ {
+-    /* The IPI is only taken by its signal, never polled */
+-    return FALSE;
++    int masked = hosted_ipi->ipi_masked();
++    AROS_HOST_BARRIER
++    return masked;
+ }
+ 
+ void krnIPIPortServe(void)
+-- 
+2.43.0
+

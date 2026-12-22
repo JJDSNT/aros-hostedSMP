@@ -1,0 +1,100 @@
+From 5009a601f8acd794502557857620206def02b94e Mon Sep 17 00:00:00 2001
+From: Jaime Dias <jaimejosediasnt@gmail.com>
+Date: Mon, 21 Dec 2026 20:40:46 -0300
+Subject: [PATCH 66/67] hosted: change task states in supervisor mode, as the
+ native system call does
+
+A native x86 port changes a task's state in the SC_X86RESCHEDTASK system
+call, in supervisor mode, where KrnSpinLock() records no owner of the
+task list locks and never changes a priority. The hosted Exec runs the
+same Exec_X86RescheduleTask() as a task inside Disable(). There
+KrnSpinLock() treats the caller as a task: a task that waited for
+TaskReadySpinLock and lowered its priority to the owner's gets it back
+with SetTaskPri() once it has the lock, and SetTaskPri() of a running
+task takes TaskRunningSpinLock. That is TaskReady before TaskRunning,
+against the scheduler's order (core_Dispatch(): TaskRunning, then
+TaskReady). With four CPUs or more SMP-SoftInt part 4 hung so 5 times in
+6: CPU 0 in Signal() held TaskReady and waited for TaskRunning, CPU 2 in
+core_Dispatch() held TaskRunning and waited for TaskReady, the other
+CPUs waited for TaskRunning. With this change it passes 8 times in 8.
+
+The kernel lets the hosted Exec mark its CPU as in supervisor mode for
+the time of the change.
+
+Kind: platform adaptation (the hosted counterpart of the native system
+call); the shared lock order and KrnSpinLock() are unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+---
+ arch/all-unix/exec/exec_platform.h |  2 ++
+ arch/all-unix/kernel/kernel.c      | 21 +++++++++++++++++++++
+ rom/exec/exec_util.c               |  3 +++
+ 3 files changed, 26 insertions(+)
+
+diff --git a/arch/all-unix/exec/exec_platform.h b/arch/all-unix/exec/exec_platform.h
+index a97a4c66fb..f4193c8143 100644
+--- a/arch/all-unix/exec/exec_platform.h
++++ b/arch/all-unix/exec/exec_platform.h
+@@ -202,6 +202,8 @@ struct Hook;
+ #define TS_UNSPIN 0x10
+ #define EXEC_REMTASK_NEEDSSWITCH
+ void Exec_HostedRescheduleTask(struct Task *, ULONG, struct ExecBase *);
++void core_HostedSupervisorEnter(void);
++void core_HostedSupervisorLeave(void);
+ #define krnSysCallReschedTask(task, state) Exec_HostedRescheduleTask((task), (state), SysBase)
+ 
+ extern void Kernel_49_KrnSpinInit(spinlock_t *, void *);
+diff --git a/arch/all-unix/kernel/kernel.c b/arch/all-unix/kernel/kernel.c
+index af4d4cd604..8bc6acff14 100644
+--- a/arch/all-unix/kernel/kernel.c
++++ b/arch/all-unix/kernel/kernel.c
+@@ -409,6 +409,27 @@ struct Task *core_HostedSpinThisTask(void)
+     return GET_THIS_TASK;
+ }
+ 
++/*
++ * A native port changes a task's state in a system call, in supervisor
++ * mode (SC_X86RESCHEDTASK), where KrnSpinLock() records no owner of the
++ * task list locks and changes no priority. The hosted Exec runs the same
++ * code as a task inside Disable(); it marks the CPU as in supervisor mode
++ * for that time so that the locks are taken as they are natively.
++ */
++void core_HostedSupervisorEnter(void)
++{
++    struct KernelBase *KernelBase = getKernelBase();
++
++    SUPERVISOR_ENTER;
++}
++
++void core_HostedSupervisorLeave(void)
++{
++    struct KernelBase *KernelBase = getKernelBase();
++
++    SUPERVISOR_LEAVE;
++}
++
+ /* A reschedule IPI that finds a task running here switches it at once */
+ static void hosted_ipi_signal_return(void *frame)
+ {
+diff --git a/rom/exec/exec_util.c b/rom/exec/exec_util.c
+index fd1b5b5ee0..6be4eebfdd 100644
+--- a/rom/exec/exec_util.c
++++ b/rom/exec/exec_util.c
+@@ -28,10 +28,13 @@ BOOL Exec_HostedPrepareAffinity(struct ExecBase *SysBase)
+     return Exec_X86PrepareAffinity(SysBase);
+ }
+ 
++/* In supervisor mode, as the native system call runs it */
+ void Exec_HostedRescheduleTask(struct Task *task, ULONG state, struct ExecBase *SysBase)
+ {
+     Disable();
++    core_HostedSupervisorEnter();
+     Exec_X86RescheduleTask(task, state, SysBase);
++    core_HostedSupervisorLeave();
+     Enable();
+ }
+ #endif
+-- 
+2.43.0
+
