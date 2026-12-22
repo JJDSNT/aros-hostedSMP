@@ -19,6 +19,21 @@ Architectural rule (owner, 2026-12-22):
   `rom/`.
 - pc and the other ports stay unchanged.
 
+**Approved by the owner on 2026-12-22, with these rules:**
+- **Hosted fixes stay in hosted's copies.** Defects already found and
+  reproduced on hosted stay fixed in the hosted port's own copies even
+  when the generic contribution is postponed. This covers:
+  - the eviction race (0067);
+  - `core_Dispatch()` `newtask`;
+  - the wake-up comparison and migration notice of the affinity fix;
+  - the bootstrap and CPU-mask robustness fixes.
+- **E-1 checks correctness as well as latency.** The periodic tick does
+  not necessarily close every affinity race.
+- **Native validation of X-1 is desirable,** as long as it does not delay
+  the Roadmap Express disproportionately.
+- **Complementary contributions stay planned** and do not compete with the
+  main delivery.
+
 ## 1. What hosted SMP needs from outside its own `arch/` directories
 
 **Method.** For every shared change of the M4 series, the question is:
@@ -51,7 +66,7 @@ separate PRs:
 
 | # | PR | Scope | Depends on | Evidence in hand | Still to run |
 |---|---|---|---|---|---|
-| X-1 | x86_64: keep the floating-point argument registers across a stack-call entry | `arch/x86_64-all/include/aros/genmodule.h`, one hunk | nothing | hosted SMP reproducer `guest-fpmath` fails before and passes after; decorator/input.device crash and its fix ([stackcall-fp](../AI_context/evidence/M4/stackcall-fp/README.md)); hosted UP unaffected by construction (shown) | rebase onto master; PR text. A pc-x86_64 SMP run under QEMU is useful but **not blocking**: offered if the maintainer asks, or added when QEMU is available |
+| X-1 | x86_64: keep the floating-point argument registers across a stack-call entry | `arch/x86_64-all/include/aros/genmodule.h`, one hunk | nothing | hosted SMP reproducer `guest-fpmath` fails before and passes after; decorator/input.device crash and its fix ([stackcall-fp](../AI_context/evidence/M4/stackcall-fp/README.md)); hosted UP unaffected by construction (shown) | rebased onto `d02e9b6ff6` (branch `claude/x86_64-stackcall-fp`, clean); build and re-run on hosted; PR text. Native pc-x86_64 SMP under QEMU is desirable: attempted alongside the re-organisation, and dropped if setting it up costs more than about a day |
 | X-2 | Linux hosted x86_64: SMP | `arch/all-unix`, `arch/all-linux`, `configure.in`/`configure`. Commits by subsystem: hosted driver SMP safety (4 commits); vCPU threads and IPI transport; CPU-local state; Exec integration with the port's own scheduler copy; N-CPU bring-up and fallback; timers, idle tick and per-CPU load; the build variant | X-1 (merged, or the PR states it needs X-1) | M2, C2, M3 and M4 reports; frozen binaries; negative controls | the C4 re-organisation and its qualification (§2 work items) |
 | X-0 (conditional) | task.resource: affinity contract | `rom/task/SetTaskAffinity.c` (+ pc's wake-up comparison, kept in pc's layout) | nothing | [d4](../AI_context/research/d4-affinity-mask-paths.md), [m2f](../AI_context/evidence/H3/m2f-migration-races.md) | only if E-1 shows hosted SMP needs it |
 
@@ -85,12 +100,20 @@ separate PRs:
      - the limits: global time and devices on CPU 0; the CPU set fixed
        at boot;
      - how to build and run.
-5. **E-1: is the shared affinity fix needed?**
-   - Run `guest-affmove` on the re-organised hosted SMP with `rom/task`
-     at upstream.
-   - Pass when no moved task waits more than about two idle ticks
-     (40 ms).
-   - Decides X-0.
+5. **E-1: is the shared affinity fix needed?** Run on the re-organised
+   hosted SMP with `rom/task` at upstream. Both conditions must hold:
+   - **correctness:**
+     - every affinity change is honoured: a task never runs on a CPU
+       outside its new mask once `SetTaskAffinity()` has returned;
+     - no task is lost or left unrunnable;
+     - the affinity tests of the upstream SMP suite pass;
+     - this is checked by reading the M2 race analysis
+       ([d4](../AI_context/research/d4-affinity-mask-paths.md)) against
+       the code paths that stay in shared code, as well as by test;
+   - **latency:** in `guest-affmove`, no moved task waits more than about
+     two idle ticks (40 ms).
+
+   If either fails, X-0 joins the critical path.
 6. **Qualification of the re-organised binary.**
    - **Configurations:**
      - smoke on full, lane, sparse, pair, fallback, smp-one and up;
