@@ -53,3 +53,28 @@ qualification, not by this test.
   latency columns above.
 - The pc `SC_SWITCH` self-removal concern stays recorded, unverified and off
   the critical path.
+
+## Revision (2026-12-22, later the same day): the conclusion above was premature
+
+- **What failed.** In the smoke of the renamed WIP (`c4b-smoke`, sparse),
+  M2's D4 check failed: "no wake-up stranded by an in-place affinity
+  rewrite", `stalls=1` in 3000 rewrites. It passed in `c4-smoke-3`.
+- **The race (D4/G1).** It was reproduced on hosted in M2/M3 and fixed in
+  M4 (0060, `rom/task/SetTaskAffinity.c`).
+  - Upstream `SetTaskAffinity()` rewrites the mask in place (clear, then
+    set), and the scheduler reads it without the lock.
+  - A CPU that reads it mid-rewrite as empty skips the ready task and goes
+    idle. Nothing asks it again, because upstream asks only for a *running*
+    task outside the mask.
+- **Why this test missed it.** `guest-affmove` moves tasks between
+  different masks; it does not rewrite a mask while a wake-up reads it.
+- **Consequence.**
+  - With upstream `rom/task`, the hosted SMP variant does not meet the "no
+    races" condition of the E-1 criterion.
+  - Under the owner's rule (2026-12-22), a defect already reproduced on
+    hosted must stay fixed in the hosted specialised implementation, even
+    when the generic contribution is postponed.
+  - The decision "X-0 off the critical path" is suspended until the hosted
+    fix is in place and requalified.
+- **Where the fix can go: an owner decision.** task.resource is built with
+  `archspecific=no`, so it has no arch override. See the tracker.

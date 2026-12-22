@@ -586,7 +586,7 @@ static void check_affinity_signal_race(void)
         Delay(1);
     ok = ok && __atomic_load_n(&race_rounds, __ATOMIC_ACQUIRE);
 
-    unsigned int stalls = 0, rewrites = 0, worst = 0;
+    unsigned int stalls = 0, rewrites = 0, worst = 0, stall_ticks = 0;
     for (unsigned int i = 0; ok && i < RACE_REWRITES; i++) {
         unsigned int before = __atomic_load_n(&race_rounds, __ATOMIC_ACQUIRE);
         if (!SetTaskAffinity(race_w, one)) {
@@ -601,8 +601,18 @@ static void check_affinity_signal_race(void)
         }
         if (spin > worst)
             worst = spin;
-        if (spin == RACE_WINDOW)
-            stalls++; /* the next rewrite wakes CPU 1 again */
+        if (spin == RACE_WINDOW) {
+            /* How long the wake-up stays stranded with nothing else to
+             * wake CPU 1: up to 50 ticks, before the next rewrite would */
+            unsigned int t = 0;
+            while (__atomic_load_n(&race_rounds, __ATOMIC_ACQUIRE) == before && t < 50) {
+                Delay(1);
+                t++;
+            }
+            if (t > stall_ticks)
+                stall_ticks = t;
+            stalls++;
+        }
         spin_delay(i % 97 * 31);
     }
     __atomic_store_n(&race_stop, 1, __ATOMIC_RELEASE);
@@ -616,8 +626,9 @@ static void check_affinity_signal_race(void)
     }
     BOOL finished = reap_workers(200);
     KrnFreeCPUMask(one);
-    printf("affinity/signal race: rewrites=%u rounds=%u stalls=%u worst_spin=%u\n",
-           rewrites, race_rounds, stalls, worst);
+    printf("affinity/signal race: rewrites=%u rounds=%u stalls=%u worst_spin=%u"
+           " worst_stall_ticks=%u (50: not woken within 1 s)\n",
+           rewrites, race_rounds, stalls, worst, stall_ticks);
     report(ok && finished && rewrites == RACE_REWRITES && !stalls,
            "no wake-up stranded by an in-place affinity rewrite");
 }

@@ -435,7 +435,11 @@ research and development staging repository for Linux hosted SMP.
     - **E-1 done** (`evidence/C4/e1-affinity.md`):
       - the upstream contract holds in 3 runs (no lost task, no failed
         move); latency is within one quantum (worst 80 ms);
-      - X-0 is off the critical path by the owner's rule;
+      - X-0 off the critical path by the owner's rule, **suspended the same
+        day**: M2's D4 check (in-place affinity rewrite against
+        `Signal()`) fails intermittently with upstream `rom/task`. The
+        hosted fix (M4 0060) must be restored; where it goes is an owner
+        decision (`e1-affinity.md`, revision);
       - `guest-remwait` PASS.
     - **X-1 submitted** ahead of X-2 (owner): upstream PR #2871
       (`evidence/C4/x1-stackcall-fp-pr.md`). Native pc-x86_64 is not

@@ -30,7 +30,11 @@ find "$build/bin" -type f -name '*.d' -print0 2>/dev/null | while IFS= read -r -
         fi
     done
 done
-(cd "$build" && make -j"${JOBS:-4}" $targets) >> "$log" 2>&1 || { echo "build failed, see $log" >&2; exit 1; }
+# One target at a time: top-level targets made in parallel run several
+# mmake instances that regenerate the same makefiles at once.
+for t in $targets; do
+    (cd "$build" && make -j"${JOBS:-4}" "$t") >> "$log" 2>&1 || { echo "build of $t failed, see $log" >&2; exit 1; }
+done
 bin=$build/bin/linux-x86_64
 {
     # Module objects (rom/ and arch/ copies, kickstart objects)
