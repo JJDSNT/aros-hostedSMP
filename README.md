@@ -11,7 +11,7 @@ runtime or a second Exec implementation.
 
 ## Status
 
-**Milestone 3 done, awaiting the owner's acceptance (2026-12-21).** On
+**Milestone 3 closed by the owner (2026-12-21), tag `hostedsmp-m3`.** On
 Linux hosted x86_64 the SMP build brings one AROS CPU online per logical
 CPU the Linux process may run on at boot (8 on the development host;
 sparse affinity masks give dense guest IDs), and ordinary Exec tasks run
@@ -24,8 +24,8 @@ ordinary uniprocessor build is unchanged.
 | M1: CPU 1 in the Exec scheduler | done | [H3](AI_context/evidence/H3/guest-online-secondary.md) |
 | M2: Exec and hosted services on two CPUs | closed by the owner, tag `hostedsmp-m2` | [M2 report](AI_context/evidence/H3/m2-acceptance-report.md) |
 | C2: consolidation before M3 | closed by the owner, tag `hostedsmp-c2` | [C2 report](AI_context/evidence/C2/c2-report.md) |
-| M3: every eligible Linux CPU | done, awaiting acceptance | [M3 report](AI_context/evidence/M3/m3-report.md) |
-| M4: applications and regressions | not started | [roadmap](docs/roadmap.md) |
+| M3: every eligible Linux CPU | closed by the owner, tag `hostedsmp-m3` | [M3 report](AI_context/evidence/M3/m3-report.md) |
+| M4: applications and regressions | in planning | [roadmap](docs/roadmap.md) |
 
 - **AROS side.** 67 patches against upstream `4bdb4827f9` in
   [patches/aros/](patches/aros/README.md); `experiments/verify-aros-series.sh`

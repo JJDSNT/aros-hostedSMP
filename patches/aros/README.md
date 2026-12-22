@@ -35,14 +35,14 @@ base below and these patches, the tree is rebuilt without any fork.
 | Binaries | bootstrap `526605353026ca34`, SMP kernel `813e7de41c427879`, UP kernel `37a5e11fa67cb97b`; full digests in `AI_context/evidence/C2/logs/c2-requalification/artifacts-SHA256SUMS` |
 | Report | `AI_context/evidence/C2/c2-report.md` |
 
-## Milestone 3 (every eligible Linux CPU)
+## Milestone 3 (every eligible Linux CPU; owner approval 2026-12-21)
 
 | Item | Reference |
 |---|---|
-| Patches | `0064`-`0067` on top of the C2 baseline |
+| Patches | `0064`-`0067` on top of the C2 baseline, project tag `hostedsmp-m3` |
 | Kinds | 0064 platform adaptation (N-CPU bring-up, partial fallback); 0065 contract fix in the hosted port (`krnIPIPortCanServe()`); 0066 platform adaptation (task state changes in supervisor mode, as the native system call); 0067 contract fix in shared code (`core_Switch()` completes the eviction of a task marked while it switched away; the eviction contract of upstream f70ea3aa5e; hosted-tested, native pc by reading only) |
 | Cumulative diff from the base | sha256 `0fca4a6c875467be17c35f3a8ff66cae5151f53a41f059756806d655d09d31ce` (70 files) |
-| Resulting tree | fork branch `claude/hosted-smp-m3` at `c927d5e812`, git tree `ddbdadea95c85f61398db8635ca6d5879f61d437` |
+| Resulting tree | fork branch `claude/hosted-smp-m3` at `c927d5e812` (tag `hostedsmp-m3` in JJDSNT/AROS), git tree `ddbdadea95c85f61398db8635ca6d5879f61d437` |
 | Binaries | bootstrap `38eebbbbccbda5bb`, SMP kernel `58745269782e9e8f`, UP kernel `37a5e11fa67cb97b` (rebuilt from the M3 tree: bit for bit the C2 one); full digests in `AI_context/evidence/M3/logs/m3-requalification/artifacts-SHA256SUMS` |
 | Report | `AI_context/evidence/M3/m3-report.md` |
 

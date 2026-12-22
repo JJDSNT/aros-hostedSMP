@@ -28,7 +28,7 @@ The owner controls gate acceptance.
    dense guest IDs even for sparse Linux affinity masks. Verify counts
    and active scheduling with one, two and more eligible CPUs where
    available, including the full allocation.
-   **Done 2026-12-21, awaiting the owner's acceptance**: one guest CPU per
+   **Closed 2026-12-21** (owner), baseline tag `hostedsmp-m3`: one guest CPU per
    eligible Linux CPU (8 on this host; sparse masks give dense IDs),
    patches 0064-0067; see the
    [M3 report](../AI_context/evidence/M3/m3-report.md).

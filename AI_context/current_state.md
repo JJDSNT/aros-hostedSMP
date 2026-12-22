@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Admit CPU 1 to the Exec scheduler | Validated on Linux hosted x86_64 | Two CPUs remained online after DOS startup. Ordinary tasks preempted on both CPUs and overlapped on distinct Linux CPUs. [Evidence](evidence/H3/guest-online-secondary.md) |
 | Qualify two-CPU Exec and hosted services | Closed by the owner (2026-12-21) | [Cross-CPU Wait/Signal, parked and running-task migration, and remote removal](evidence/H3/guest-running-task-migration.md) passed on full and sparse Linux affinity masks. [Exec Forbid/Disable contracts, spinlock and semaphore contention, message ports, priority inversion, DOS host I/O and UP fallback](evidence/H3/guest-m2-contracts.md) passed 200/200 with and without host load after fixing five inherited defects (0046–0049). Open: global timer rate, other hosted drivers, blocking host calls, upstream SMP suite, owner approval of the criteria. |
-| Match the Linux process's eligible CPU count | Done, awaiting owner acceptance (2026-12-21) | One guest CPU per eligible Linux CPU (8 here; sparse masks dense), patches 0064-0067, qualified on frozen binaries: [M3 report](evidence/M3/m3-report.md). |
+| Match the Linux process's eligible CPU count | Closed by the owner (2026-12-21), tag `hostedsmp-m3` | One guest CPU per eligible Linux CPU (8 here; sparse masks dense), patches 0064-0067, qualified on frozen binaries: [M3 report](evidence/M3/m3-report.md). |
 | Qualify applications and regressions | Pending | Per-CPU load, a distributed C-Ray render and the ordinary UP regression suite pass. |
 
 See the [roadmap](../docs/roadmap.md#remaining-milestones) for the four
@@ -279,7 +279,7 @@ research and development staging repository for Linux hosted SMP.
 - **C2 closed by the owner and published (2026-12-21)**: project main and
   tag `hostedsmp-c2` at 7fee1a8; AROS `claude/hosted-smp-c2` with tag
   `hostedsmp-c2`. M3 authorized and in progress.
-- **M3 done (2026-12-21), awaiting the owner's acceptance**, AROS branch `claude/hosted-smp-m3`
+- **M3 closed by the owner (2026-12-21)**, tag `hostedsmp-m3` (project and AROS), AROS branch `claude/hosted-smp-m3`
   (local only), [plan](evidence/M3/m3-plan.md):
   - `ba006d99e4` (0064) brings every eligible Linux CPU online (guest CPU k on
     the k-th eligible Linux CPU). Smoke PASS on full 8, lane, sparse,
@@ -308,8 +308,8 @@ research and development staging repository for Linux hosted SMP.
   - Qualification: `artifacts-m3` (43 min) and the complement on
     `artifacts-m3r` (20 min), all PASS except SMP-MMap (known limit).
     Series 0001-0067 reproduces the tree (digest 0fca4a6c...).
-    [M3 report](evidence/M3/m3-report.md), awaiting the owner. M4 not
-    started. Nothing pushed since C2.
+    [M3 report](evidence/M3/m3-report.md). Published with the tag;
+    M4 authorized and in planning.
     qualification (~30-40 min), patches 0064+, docs. Nothing pushed.
 - **Owner's sequence (2026-12-21):** formal M3 acceptance; M4; definitive
   consolidation of the patch series; technical independence and

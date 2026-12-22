@@ -10,6 +10,8 @@ masks, respecting the host affinity. "Completion requires the guest to
 expose and use the same number of logical CPUs available to the Linux
 process at boot."
 
+**Accepted by the owner on 2026-12-21** (baseline tag `hostedsmp-m3`).
+
 **Verdict proposed to the owner.** Every M3 criterion passes on the frozen
 binaries `artifacts-m3r`, with full 8, lane 4, sparse 4, pair 2, fallback 1,
 smp-one and up. Three defects that only more than two CPUs expose were
