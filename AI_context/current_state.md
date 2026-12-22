@@ -316,3 +316,8 @@ research and development staging repository for Linux hosted SMP.
   dependencies between contributions; further qualification for upstream;
   definitive PRs. Which fixes go upstream independently is decided after
   M4. No PR or maintainer contact without the owner.
+- **M4 planning (2026-12-21)**: [plan and criteria](evidence/M4/m4-plan.md),
+  awaiting the owner's review before any change. Findings: hosted
+  `KATTR_CPULoad` is not implemented (SysMon reads 0 % on every CPU);
+  the Contrib C-Ray revision caps workers at 2 on AROS (`getSysCores()`
+  falls back to 1 outside Linux/macOS/Windows).
