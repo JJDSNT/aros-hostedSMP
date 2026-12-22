@@ -1,0 +1,2 @@
+RunOn: give ANY or CPUS=n,n,... (not both)
+rc=20

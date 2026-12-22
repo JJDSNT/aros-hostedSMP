@@ -1,0 +1,5 @@
+# First design (SetTaskAffinity on the calling process, not restored), run up.eEvkxG
+p8 Finished render in 2.33s
+r1 Finished render in 5.87s
+r8 Finished render in 2.33s
+(p8 ran plain after RunOn and was as fast as RunOn: the startup Shell kept ANY)

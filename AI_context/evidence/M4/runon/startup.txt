@@ -1,0 +1,12 @@
+C:RunOn ANY C:anyspread expect-cpus 8 >SYS:out/any.log
+C:anyspread expect-cpus 8 >SYS:out/plain.log
+C:RunOn CPUS=2,3 C:anyspread expect-cpus 8 >SYS:out/cpus23.log
+C:RunOn ANY Quit 7 >SYS:out/rc.log
+Echo >>SYS:out/rc.log "rc=$RC"
+C:RunOn CPUS=9 C:anyspread >SYS:out/bad1.log
+Echo >>SYS:out/bad1.log "rc=$RC"
+C:RunOn C:anyspread >SYS:out/bad2.log
+Echo >>SYS:out/bad2.log "rc=$RC"
+MakeDir SYS:out/cray/p8 SYS:out/cray/r8
+C:RunOn ANY C:c-ray SYS:out/cray/scene.json -j 8 -s 128 -d 256x256 -t 32x32 -c 0 -o SYS:out/cray/r8/sphere.png >SYS:out/cray/r8.log
+C:c-ray SYS:out/cray/scene.json -j 8 -s 128 -d 256x256 -t 32x32 -c 0 -o SYS:out/cray/p8/sphere.png >SYS:out/cray/p8.log

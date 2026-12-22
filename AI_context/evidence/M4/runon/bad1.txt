@@ -1,0 +1,2 @@
+RunOn: CPUS must list CPUs 0 to 7
+rc=20

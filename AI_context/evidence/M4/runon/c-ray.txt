@@ -1,0 +1,2 @@
+r8 Finished render in 2.37s
+p8 Finished render in 5.75s
