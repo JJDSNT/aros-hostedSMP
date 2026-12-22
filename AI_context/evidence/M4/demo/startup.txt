@@ -1,0 +1,13 @@
+Copy SYS:C SYS:out/copy0/C ALL QUIET
+Copy SYS:Locale SYS:out/copy0/Locale ALL QUIET
+Echo >SYS:out/files.log "copy0 $RC"
+Run >NIL: SYS:System/SysMon
+Wait 6
+Run >NIL: NewShell "CON:10/300/400/280/Shell during the render"
+Run >NIL: C:RunOn ANY C:c-ray SYS:out/cray/scene.json -j 8 -s 2048 -d 256x256 -t 32x32 -c 0 -o SYS:out/cray/demo/sphere.png >SYS:out/cray/demo.log
+Run >NIL: Execute SYS:out/files.script
+Echo >SYS:out/marks.log "resp start"
+Date >>SYS:out/marks.log
+C:resp seconds 30 pri 1 check >SYS:out/resp1.log
+C:resp seconds 10 pri 0 >SYS:out/resp0.log
+Wait 60

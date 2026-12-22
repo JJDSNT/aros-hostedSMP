@@ -319,17 +319,17 @@ research and development staging repository for Linux hosted SMP.
 - **M4 in progress (2026-12-21)**, AROS branch `claude/hosted-smp-m4` (from
   `hostedsmp-m3`), [plan](evidence/M4/m4-plan.md) approved by the owner
   (goal: the end user can use hosted SMP normally):
-  - `4e45b0fcec` P1 hosted `KATTR_CPULoad`: idle = waiting in
+  - `67499b2638` P1 hosted `KATTR_CPULoad`: idle = waiting in
     `cpu_Dispatch()` or running the CPU's idle (bootstrap) task. The
     `guest-cpuload` development run on 8 CPUs passes: 0-2 % idle, 100 %
     with work pinned to one CPU, all fall back after. SysMon shows the
     8 graphs. The UP kernel is still `37a5e11f`.
-  - `91b1601d7a` stack-call thunk keeps `%xmm0-7`: an upstream x86_64 ABI
+  - `8fc7da19bb` stack-call thunk keeps `%xmm0-7`: an upstream x86_64 ABI
     defect. On the SMP build any drawn window stopped input.device
     (decorator gradient, SIGFPE), and had since M2. Negative and positive
     controls recorded:
     [evidence](evidence/M4/stackcall-fp/README.md).
-  - `b0541e07e9` and `2cee493ad8`: an idle secondary never took work made
+  - `52af27ae36` and `0468d43a6d`: an idle secondary never took work made
     ready for any CPU: its one-shot slice timer left it with no interrupt.
     The timer now repeats, and the idle task looks once a tick. Default
     placement (a new task inherits its parent's CPUs, which are CPU 0 for
@@ -338,7 +338,7 @@ research and development staging repository for Linux hosted SMP.
     [evidence](evidence/M4/placement/README.md).
   - Candidate independent contributions recorded during M4, all for after
     M4, none prepared:
-    - x86_64 stack-call thunk (`91b1601d7a`);
+    - x86_64 stack-call thunk (`8fc7da19bb`);
     - `RunOn` command (`workbench/c`, [runon](evidence/M4/runon/README.md));
     - dos.library `NP_Affinity` mask-ownership contract on failure paths
       (prerequisite of RunOn's `NP_Affinity` form);

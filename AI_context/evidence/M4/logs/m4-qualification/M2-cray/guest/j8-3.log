@@ -1,0 +1,23 @@
+[32mINFO[0m [2026-12-21 23:35:37] c-ray v0.6.3 [93210e5b], © 2015-2023 Valtteri Koskivuori
+[32mINFO[0m [2026-12-21 23:35:37] 1133 bytes of input JSON loaded from file, parsing.
+[32mINFO[0m [2026-12-21 23:35:37] Overriding thread count to 8
+[32mINFO[0m [2026-12-21 23:35:37] Overriding sample count to 128
+[32mINFO[0m [2026-12-21 23:35:37] Overriding image dimensions to 256x256
+[32mINFO[0m [2026-12-21 23:35:37] Overriding tile  dimensions to 32x32
+[32mINFO[0m [2026-12-21 23:35:37] Overriding output path to SYS:out/cray/j8-3/sphere.png
+[32mINFO[0m [2026-12-21 23:35:37] Computing BVHs: 0ms
+[32mINFO[0m [2026-12-21 23:35:37] Computing top-level BVH: 0ms
+[32mINFO[0m [2026-12-21 23:35:37] Scene construction completed in 14ms
+[32mINFO[0m [2026-12-21 23:35:37] Totals: 0V, 0N, 1I, 0P, 1S, 0M
+[32mINFO[0m [2026-12-21 23:35:37] Quantizing render plane
+[32mINFO[0m [2026-12-21 23:35:37] Quantized image into 64 tiles. (8x8)
+[33mWARN[0m [2026-12-21 23:35:37] Render preview is disabled. (No SDL2)
+[32mINFO[0m [2026-12-21 23:35:37] Starting c-ray renderer for frame 0
+[32mINFO[0m [2026-12-21 23:35:37] Rendering at [37m256[0m x [37m256[0m
+[32mINFO[0m [2026-12-21 23:35:37] Rendering [34m128[0m samples with [32m25[0m bounces.
+[32mINFO[0m [2026-12-21 23:35:37] Rendering with [31m8[0m local threads.
+[32mINFO[0m [2026-12-21 23:35:37] Pathtracing...
+[32mINFO[0m [2026-12-21 23:35:37] [[34m25%[0m] μs/path: 2.20, etf: 1.96s, 3.63Ms/s         [32mINFO[0m [2026-12-21 23:35:38] [[34m38%[0m] μs/path: 2.21, etf: 1.71s, 3.62Ms/s         [32mINFO[0m [2026-12-21 23:35:38] [[34m42%[0m] μs/path: 2.21, etf: 1.44s, 3.63Ms/s         [32mINFO[0m [2026-12-21 23:35:38] [[34m52%[0m] μs/path: 2.24, etf: 1.22s, 3.58Ms/s         [32mINFO[0m [2026-12-21 23:35:39] [[34m64%[0m] μs/path: 2.22, etf: 941ms, 3.60Ms/s         [32mINFO[0m [2026-12-21 23:35:39] [[34m75%[0m] μs/path: 2.20, etf: 668ms, 3.64Ms/s         [32mINFO[0m [2026-12-21 23:35:39] [[34m88%[0m] μs/path: 2.16, etf: 387ms, 3.71Ms/s         [32mINFO[0m [2026-12-21 23:35:40] [[34m100%[0m] μs/path: 2.15, etf: 113ms, 3.72Ms/s         [32mINFO[0m [2026-12-21 23:35:40] Finished render in 3.16s                     
+[32mINFO[0m [2026-12-21 23:35:40] Saving result in [32m'SYS:out/cray/j8-3/sphere.png'[0m
+[32mINFO[0m [2026-12-21 23:35:40] Wrote 19.02kB to file.
+[32mINFO[0m [2026-12-21 23:35:40] Render finished, exiting.

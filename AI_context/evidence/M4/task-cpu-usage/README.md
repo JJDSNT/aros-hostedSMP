@@ -64,7 +64,7 @@ pc and riscv each have their own.
      (`iet_private2 += now - iet_private1; iet_private1 = now`), in its
      own clock. The boot CPU does this in its SIGALRM tick; a secondary
      does it in its slice and idle timers, which are now periodic
-     (b0541e07e9). The sweep then reads committed busy time only, at
+     (52af27ae36). The sweep then reads committed busy time only, at
      most one tick old.
 2. **Generalise instead of a third copy.** Move `core_TaskUsageWindow()`
    and the list sweep into a shared kernel include (for example

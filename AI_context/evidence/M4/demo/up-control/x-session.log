@@ -1,0 +1,11 @@
+16 click 400 176
+19 shot start 
+22 dclick 44 130
+27 shot drawer 
+29 click 200 450
+30 type dir SYS:
+34 type list RAM:
+37 shot shell 
+45 shot mid 
+57 shot late 
+75 shot end 

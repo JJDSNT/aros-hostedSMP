@@ -1,7 +1,7 @@
 # M4: a window drawn on the SMP build stops input.device (stack-call thunk)
 
 Found 2026-12-21, at the start of M4, the first time SysMon was opened on
-the SMP build. AROS fix: `91b1601d7a` "x86_64: keep the floating-point
+the SMP build. AROS fix: `8fc7da19bb` "x86_64: keep the floating-point
 argument registers across a stack-call entry", branch
 `claude/hosted-smp-m4`.
 

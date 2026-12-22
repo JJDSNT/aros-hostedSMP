@@ -1,0 +1,3 @@
+resp: cpus=1 pri=1 seconds=30 period=20 ms
+resp: CPU 0 samples 1359 late median 0.0 p99 5.0 max 55.1 ms
+resp: failures=0

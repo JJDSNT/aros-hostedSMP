@@ -12,7 +12,8 @@
  * input and GUI tasks - still does.
  *
  * Reported per CPU: samples, median, 99th percentile and maximum lateness
- * in milliseconds. With "check", criteria written before the measurement
+ * in milliseconds, and when (seconds from the start) up to eight delays
+ * over 50 ms happened. With "check", criteria written before the measurement
  * (milestone 4 plan, M4-5): every CPU's 99th percentile at most 25 ms and
  * maximum at most 100 ms. At a priority equal to the load's, a probe
  * waits for its turn (a slice is four ticks, 80 ms), which is ordinary
@@ -41,6 +42,7 @@ struct Device *TimerBase;
 struct probe {
     unsigned int cpu, count, ok;
     unsigned int late_us[MAXSAMPLES];
+    unsigned int spikes, spike_at_ms[8], spike_us[8];
 };
 
 static struct probe *probes;
@@ -75,6 +77,11 @@ static void prober(void)
             long long late = us_of(&after) - us_of(&before) - PERIOD_US;
             if (p->count < MAXSAMPLES)
                 p->late_us[p->count++] = late < 0 ? 0 : (unsigned int)late;
+            /* When the long delays happened, to match them with other work */
+            if (late > 50000 && p->spikes < 8) {
+                p->spike_at_ms[p->spikes] = (unsigned int)((us_of(&before) - us_of(&start)) / 1000);
+                p->spike_us[p->spikes++] = (unsigned int)late;
+            }
         }
         CloseDevice(&tr->tr_node);
     }
@@ -128,16 +135,20 @@ int main(int argc, char **argv)
 
     unsigned int started = 0;
     for (unsigned int c = 0; c < cpus; c++) {
-        void *mask = KrnAllocCPUMask();
+        /* Without SMP there are no masks: the one probe needs none */
+        void *mask = cpus > 1 ? KrnAllocCPUMask() : NULL;
         probes[c].cpu = c;
-        if (!mask)
+        if (cpus > 1 && !mask)
             break;
-        KrnClearCPUMask(mask);
-        KrnGetCPUMask(c, mask);
+        if (mask) {
+            KrnClearCPUMask(mask);
+            KrnGetCPUMask(c, mask);
+        }
         /* TASKTAG_AFFINITY transfers the mask to the new task */
         if (!NewCreateTask(TASKTAG_NAME, "resp probe", TASKTAG_PC, prober,
                 TASKTAG_STACKSIZE, 16384, TASKTAG_PRI, pri,
-                TASKTAG_USERDATA, &probes[c], TASKTAG_AFFINITY, mask, TAG_DONE))
+                TASKTAG_USERDATA, &probes[c],
+                mask ? TASKTAG_AFFINITY : TAG_IGNORE, mask, TAG_DONE))
             break;
         started++;
     }
@@ -161,6 +172,8 @@ int main(int argc, char **argv)
         unsigned int max = p->late_us[p->count - 1];
         printf("resp: CPU %u samples %u late median %.1f p99 %.1f max %.1f ms\n",
                c, p->count, med / 1000.0, p99 / 1000.0, max / 1000.0);
+        for (unsigned int k = 0; k < p->spikes; k++)
+            printf("resp: CPU %u late %.1f ms at %.2f s\n", c, p->spike_us[k] / 1000.0, p->spike_at_ms[k] / 1000.0);
         if (check && (p99 > 25000 || max > 100000)) {
             printf("FAIL: CPU %u lateness p99 %.1f max %.1f ms\n", c, p99 / 1000.0, max / 1000.0);
             failures++;

@@ -41,9 +41,9 @@ all threads stayed on CPU 0.
   run sends no IPI (`Exec_X86RescheduleTask` signals other CPUs only
   when the task cannot run here). The boot CPU's SIGALRM and a native
   local APIC timer are periodic.
-- **Fix `b0541e07e9`** (bootstrap `h1_worker.c`): the slice timer
+- **Fix `52af27ae36`** (bootstrap `h1_worker.c`): the slice timer
   repeats until disarmed. This is a platform adaptation.
-- **Fix `2cee493ad8`** (kernel): the idle task looks at the ready list
+- **Fix `0468d43a6d`** (kernel): the idle task looks at the ready list
   once a tick (1/VBlankFrequency = 20 ms) instead of once a slice
   (80 ms). A woken task is handed to the first CPU of its mask (CPU 0),
   so idle CPUs find work only by looking. This is a platform adaptation.

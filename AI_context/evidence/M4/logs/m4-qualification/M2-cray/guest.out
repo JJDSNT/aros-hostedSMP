@@ -1,0 +1,38 @@
+du: cannot read directory '/home/jaime/aros-hostedsmp-runs-claude/up.33UNEV/work/work': Permission denied
+du: cannot read directory '/home/jaime/aros-hostedsmp-runs-claude/up.HVHRhl/work/work': Permission denied
+Run directory: /home/jaime/aros-hostedsmp-runs-claude/up.ulvrV5
+0
+[SMP] available host logical CPUs=8
+[SMP] guest CPU 1 pinned to Linux CPU 1
+[SMP] CPU 1 left the scheduler before shutdown
+[SMP] guest CPU 2 pinned to Linux CPU 2
+[SMP] CPU 2 left the scheduler before shutdown
+[SMP] guest CPU 3 pinned to Linux CPU 3
+[SMP] CPU 3 left the scheduler before shutdown
+[SMP] guest CPU 4 pinned to Linux CPU 4
+[SMP] CPU 4 left the scheduler before shutdown
+[SMP] guest CPU 5 pinned to Linux CPU 5
+[SMP] CPU 5 left the scheduler before shutdown
+[SMP] guest CPU 6 pinned to Linux CPU 6
+[SMP] CPU 6 left the scheduler before shutdown
+[SMP] guest CPU 7 pinned to Linux CPU 7
+[SMP] CPU 7 left the scheduler before shutdown
+[SMP] boot CPU 0 pinned to Linux CPU 0
+[SMP] secondary vCPU threads joined: 7
+count=8 cpu=0 expected=8
+[SMP] Exec scheduler active on 8 online CPUs
+PASS: tasks pinned to each of the 8 CPUs ran at the same time
+PASS: ordinary CPU 1 tasks preempted and overlapped CPU 0 after DOS startup
+PASS: cross-CPU Wait/Signal completed 256 round trips
+PASS: parked Exec task migrated 64 times between CPUs 0 and 1
+PASS: running Exec task migrated between CPUs 1 and 0
+PASS: CPU 0 removed a running CPU 1 task inside Forbid
+PASS: Exec SMP affinity accepted CPU 0 and rejected offline CPUs
+processor.resource count=8, cpu 0 load=0
+PASS: guest CPU query and DOS Delay
+accepted
+count=8 cpu=0 expected=9
+rejected
+Exec preemption, XMM15 and errno: worker A=1 worker B=1
+accepted
+alerts=0 traps=0 unexpected=0

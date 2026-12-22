@@ -30,8 +30,13 @@ while read -r at action a b; do
         click) xdotool mousemove "$a" "$b" click 1 2>>"$run/x-session.log" ;;
         dclick) xdotool mousemove "$a" "$b" click --repeat 2 --delay 120 1 2>>"$run/x-session.log" ;;
         key) xdotool key "$a" 2>>"$run/x-session.log" ;;
-        type) xdotool type --delay 60 "$a${b:+ $b}" key Return 2>>"$run/x-session.log" ;;
+        type)
+            # Without a window manager nothing gives the AROS window the
+            # keyboard focus: give it, then type
+            w=$(xdotool getmouselocation --shell 2>/dev/null | sed -n 's/^WINDOW=//p')
+            [[ -n $w ]] && xdotool windowfocus --sync "$w" 2>>"$run/x-session.log"
+            xdotool type --delay 60 "$a${b:+ $b}" key Return 2>>"$run/x-session.log" ;;
     esac
-    printf '%s %s %s %s\n' "$at" "$action" "$a" "${b:-}" >> "$run/x-session.log"
+    printf '%s %s %s %s %s\n' "$(date +%T.%N)" "$at" "$action" "$a" "${b:-}" >> "$run/x-session.log"
 done < "$schedule"
 wait "$pid"

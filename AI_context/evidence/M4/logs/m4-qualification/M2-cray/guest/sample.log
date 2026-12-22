@@ -1,0 +1,32 @@
+cpuload: cpus=8 processors=8 expected=0 KATTR_CPULoad(0)=1155956961
+cpuload: sample          27   0   0   0   0   0   0   0
+cpuload: sample          27   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample          96  76  67  74  68  73  71  75
+cpuload: sample          92  61  76  70  66  68  77  77
+cpuload: sample          92  48  51  55  48  37  55  42
+cpuload: sample          83  51  46  44  55  46  51  58
+cpuload: sample          84  54  42  42  38  38  47  45
+cpuload: sample          81  32  39  43  35  46  42  46
+cpuload: sample          82  55  43  51  43  40  42  37
+cpuload: sample          83  38  31  37  38  40  40  40
+cpuload: sample          79  38  41  34  30  36  34  40
+cpuload: sample          90   8   3   8   8   4  10   6
+cpuload: sample         100   0   0   0   0   0   0   0
+cpuload: sample         100   0   0   0   0   0   0   0
+cpuload: sample          90   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: sample           2   0   0   0   0   0   0   0
+cpuload: failures=0

@@ -1,0 +1,57 @@
+From 52af27ae36dfd90bd20c57e5e69ad6bcc9acace9 Mon Sep 17 00:00:00 2001
+From: Jaime Dias <jaimejosediasnt@gmail.com>
+Date: Mon, 21 Dec 2026 23:07:23 -0300
+Subject: [PATCH 70/71] hosted: repeat a secondary's slice timer until it is disarmed
+
+The slice of a hosted secondary CPU was a one-shot timer. Once it had
+run out while nothing else was ready for that CPU, the CPU had no
+interrupt left: it slept in the host until an IPI came. A task made
+ready on another CPU that this one could also run (TASKAFFINITY_ANY)
+does not send it one, so an idle secondary never took such work, and
+a busy one never gave its task's turn to it. Every such task ran on
+the CPU that made it ready.
+
+The boot CPU's SIGALRM and a native CPU's local timer are periodic, and
+that is what the scheduler relies on to look at the ready list again.
+The secondary's timer now fires once a slice until it is disarmed.
+
+Measured with guest-anyspread (8 compute tasks created with
+TASKAFFINITY_ANY, 8 CPUs): before, all ran on CPU 0 and took 7.9 times
+one task's time; after, they ran on all 8 CPUs and took 1.35 times.
+The uniprocessor kernel does not use the timer.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+---
+ arch/all-unix/bootstrap/h1_worker.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/arch/all-unix/bootstrap/h1_worker.c b/arch/all-unix/bootstrap/h1_worker.c
+index 26e68ed705..a812316389 100644
+--- a/arch/all-unix/bootstrap/h1_worker.c
++++ b/arch/all-unix/bootstrap/h1_worker.c
+@@ -261,6 +261,7 @@ static int h2_arm_quantum(unsigned int ns, void (*expire)(void))
+     };
+     const struct itimerspec quantum = {
+         .it_value = { .tv_sec = ns / 1000000000U, .tv_nsec = ns % 1000000000U },
++        .it_interval = { .tv_sec = ns / 1000000000U, .tv_nsec = ns % 1000000000U },
+     };
+ 
+     /*
+@@ -271,6 +272,13 @@ static int h2_arm_quantum(unsigned int ns, void (*expire)(void))
+      * priority for as long as the call lasted, and an idle vCPU could
+      * never time out at all.
+      *
++     * It fires once a slice until disarmed, as those periodic interrupts
++     * do. A one-shot slice that ran out while nothing else was ready left
++     * the vCPU with no interrupt at all: a task made ready later that this
++     * vCPU could run (TASKAFFINITY_ANY, made ready on another CPU, which
++     * does not signal it) then waited for an unrelated IPI, and an idle
++     * vCPU never took such work.
++     *
+      * Raw Linux timer IDs avoid a bootstrap dependency on librt.
+      */
+     if (syscall(SYS_timer_create, CLOCK_MONOTONIC, &event, &cpu->quantum_timer) != 0)
+-- 
+2.43.0
+

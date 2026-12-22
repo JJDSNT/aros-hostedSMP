@@ -6,13 +6,14 @@ base below and these patches, the tree is rebuilt without any fork.
 - **Upstream base**: `aros-development-team/AROS` commit
   `4bdb4827f9d4103be334f62381a2b6b618a5a711`
   ("m68kemu: Recognise a new process at the first task's address (#2779)").
-- **Series**: `0001`-`0067`, applied in name order with `git apply`. Most
+- **Series**: `0001`-`0071`, applied in name order with `git apply`. Most
   files are plain diffs; their rationale is in the commit text of the
   branch below and, durably, in `AI_context/` (each patch number is cited
   there). `drafts/` holds unapplied drafts.
 - **Check**: `experiments/verify-aros-series.sh AROS_GIT_DIR` applies the
   series to the base in a scratch directory and compares the cumulative
-  diff with the recorded digest (`m3`, the default; `c2` for
+  diff with the recorded digest (`m4`, the default; `m3` for
+  `0001`-`0067`; `c2` for
   `0001`-`0063`; `m2` for `0001`-`0060`). It needs only a clone that has the base commit.
 
 ## Milestone 2 qualified baseline (owner approval 2026-12-21)
@@ -45,6 +46,17 @@ base below and these patches, the tree is rebuilt without any fork.
 | Resulting tree | fork branch `claude/hosted-smp-m3` at `c927d5e812` (tag `hostedsmp-m3` in JJDSNT/AROS), git tree `ddbdadea95c85f61398db8635ca6d5879f61d437` |
 | Binaries | bootstrap `38eebbbbccbda5bb`, SMP kernel `58745269782e9e8f`, UP kernel `37a5e11fa67cb97b` (rebuilt from the M3 tree: bit for bit the C2 one); full digests in `AI_context/evidence/M3/logs/m3-requalification/artifacts-SHA256SUMS` |
 | Report | `AI_context/evidence/M3/m3-report.md` |
+
+## Milestone 4 (practical use; awaiting the owner's acceptance)
+
+| Item | Reference |
+|---|---|
+| Patches | `0068`-`0071` on top of the M3 baseline |
+| Kinds | 0068 platform adaptation (hosted `KrnGetCPUAttr(KATTR_CPULoad)`, Linux SMP port only); 0069 contract (ABI) fix in shared x86_64 code (the stack-call thunk keeps `%xmm0-7`; upstream latent defect, independent candidate); 0070 platform adaptation (a secondary's slice timer repeats); 0071 platform adaptation (an idle secondary looks for ready work once a tick) |
+| Cumulative diff from the base | sha256 `57a0d7cfb3860295d3604144790adf525b74b368efe659c15b399ec1ff2a0677` (72 files) |
+| Resulting tree | branch `claude/hosted-smp-m4` at `0468d43a6d` (local, not published), git tree `22c125d5b667be5ac1f5465637bd2bfbe1a54e3d` |
+| Binaries | bootstrap `3a65d01e2770e642`, SMP kernel `aa75f1a3193d913a`, UP kernel `37a5e11fa67cb97b` (bit for bit the M3 and C2 one); guest layer `smp-m4` (manifest `6385a4dcbda9f826`); full digests in `AI_context/evidence/M4/logs/artifacts-SHA256SUMS` |
+| Report | `AI_context/evidence/M4/m4-report.md` |
 
 The fork branch is a convenience copy; this directory is authoritative.
 

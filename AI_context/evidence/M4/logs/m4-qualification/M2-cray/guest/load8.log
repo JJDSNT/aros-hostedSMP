@@ -1,0 +1,23 @@
+[32mINFO[0m [2026-12-21 23:35:42] c-ray v0.6.3 [93210e5b], © 2015-2023 Valtteri Koskivuori
+[32mINFO[0m [2026-12-21 23:35:42] 1133 bytes of input JSON loaded from file, parsing.
+[32mINFO[0m [2026-12-21 23:35:42] Overriding thread count to 8
+[32mINFO[0m [2026-12-21 23:35:42] Overriding sample count to 512
+[32mINFO[0m [2026-12-21 23:35:42] Overriding image dimensions to 256x256
+[32mINFO[0m [2026-12-21 23:35:42] Overriding tile  dimensions to 32x32
+[32mINFO[0m [2026-12-21 23:35:42] Overriding output path to SYS:out/cray/load8/sphere.png
+[32mINFO[0m [2026-12-21 23:35:42] Computing BVHs: 0ms
+[32mINFO[0m [2026-12-21 23:35:42] Computing top-level BVH: 0ms
+[32mINFO[0m [2026-12-21 23:35:42] Scene construction completed in 29ms
+[32mINFO[0m [2026-12-21 23:35:42] Totals: 0V, 0N, 1I, 0P, 1S, 0M
+[32mINFO[0m [2026-12-21 23:35:42] Quantizing render plane
+[32mINFO[0m [2026-12-21 23:35:42] Quantized image into 64 tiles. (8x8)
+[33mWARN[0m [2026-12-21 23:35:42] Render preview is disabled. (No SDL2)
+[32mINFO[0m [2026-12-21 23:35:42] Starting c-ray renderer for frame 0
+[32mINFO[0m [2026-12-21 23:35:42] Rendering at [37m256[0m x [37m256[0m
+[32mINFO[0m [2026-12-21 23:35:42] Rendering [34m512[0m samples with [32m25[0m bounces.
+[32mINFO[0m [2026-12-21 23:35:42] Rendering with [31m8[0m local threads.
+[32mINFO[0m [2026-12-21 23:35:42] Pathtracing...
+[32mINFO[0m [2026-12-21 23:35:43] [[34m12%[0m] μs/path: 2.15, etf: 8.70s, 3.72Ms/s         [32mINFO[0m [2026-12-21 23:35:43] [[34m12%[0m] μs/path: 2.17, etf: 8.24s, 3.68Ms/s         [32mINFO[0m [2026-12-21 23:35:44] [[34m25%[0m] μs/path: 2.17, etf: 7.92s, 3.69Ms/s         [32mINFO[0m [2026-12-21 23:35:44] [[34m25%[0m] μs/path: 2.16, etf: 7.48s, 3.71Ms/s         [32mINFO[0m [2026-12-21 23:35:45] [[34m38%[0m] μs/path: 2.06, etf: 6.45s, 3.88Ms/s         [32mINFO[0m [2026-12-21 23:35:45] [[34m38%[0m] μs/path: 1.97, etf: 5.84s, 4.05Ms/s         [32mINFO[0m [2026-12-21 23:35:45] [[34m38%[0m] μs/path: 1.92, etf: 5.35s, 4.18Ms/s         [32mINFO[0m [2026-12-21 23:35:46] [[34m45%[0m] μs/path: 1.87, etf: 4.88s, 4.27Ms/s         [32mINFO[0m [2026-12-21 23:35:46] [[34m50%[0m] μs/path: 1.83, etf: 4.48s, 4.36Ms/s         [32mINFO[0m [2026-12-21 23:35:46] [[34m50%[0m] μs/path: 1.81, etf: 4.14s, 4.42Ms/s         [32mINFO[0m [2026-12-21 23:35:47] [[34m52%[0m] μs/path: 1.79, etf: 3.79s, 4.47Ms/s         [32mINFO[0m [2026-12-21 23:35:47] [[34m62%[0m] μs/path: 1.76, etf: 3.45s, 4.54Ms/s         [32mINFO[0m [2026-12-21 23:35:48] [[34m62%[0m] μs/path: 1.74, etf: 3.13s, 4.59Ms/s         [32mINFO[0m [2026-12-21 23:35:48] [[34m64%[0m] μs/path: 1.73, etf: 2.84s, 4.62Ms/s         [32mINFO[0m [2026-12-21 23:35:48] [[34m75%[0m] μs/path: 1.71, etf: 2.52s, 4.68Ms/s         [32mINFO[0m [2026-12-21 23:35:49] [[34m75%[0m] μs/path: 1.70, etf: 2.22s, 4.72Ms/s         [32mINFO[0m [2026-12-21 23:35:49] [[34m75%[0m] μs/path: 1.69, etf: 1.93s, 4.75Ms/s         [32mINFO[0m [2026-12-21 23:35:49] [[34m88%[0m] μs/path: 1.66, etf: 1.55s, 4.81Ms/s         [32mINFO[0m [2026-12-21 23:35:50] [[34m88%[0m] μs/path: 1.65, etf: 1.25s, 4.85Ms/s         [32mINFO[0m [2026-12-21 23:35:50] [[34m88%[0m] μs/path: 1.64, etf: 988ms, 4.88Ms/s         [32mINFO[0m [2026-12-21 23:35:50] [[34m100%[0m] μs/path: 1.63, etf: 724ms, 4.90Ms/s         [32mINFO[0m [2026-12-21 23:35:51] [[34m100%[0m] μs/path: 1.62, etf: 455ms, 4.93Ms/s         [32mINFO[0m [2026-12-21 23:35:51] [[34m100%[0m] μs/path: 1.62, etf: 194ms, 4.94Ms/s         [32mINFO[0m [2026-12-21 23:35:51] Finished render in 9.31s                     
+[32mINFO[0m [2026-12-21 23:35:51] Saving result in [32m'SYS:out/cray/load8/sphere.png'[0m
+[32mINFO[0m [2026-12-21 23:35:51] Wrote 12.27kB to file.
+[32mINFO[0m [2026-12-21 23:35:51] Render finished, exiting.

@@ -1,0 +1,23 @@
+[32mINFO[0m [2026-12-21 23:35:35] c-ray v0.6.3 [93210e5b], © 2015-2023 Valtteri Koskivuori
+[32mINFO[0m [2026-12-21 23:35:35] 1133 bytes of input JSON loaded from file, parsing.
+[32mINFO[0m [2026-12-21 23:35:35] Overriding thread count to 4
+[32mINFO[0m [2026-12-21 23:35:35] Overriding sample count to 128
+[32mINFO[0m [2026-12-21 23:35:35] Overriding image dimensions to 256x256
+[32mINFO[0m [2026-12-21 23:35:35] Overriding tile  dimensions to 32x32
+[32mINFO[0m [2026-12-21 23:35:35] Overriding output path to SYS:out/cray/j4-3/sphere.png
+[32mINFO[0m [2026-12-21 23:35:35] Computing BVHs: 0ms
+[32mINFO[0m [2026-12-21 23:35:35] Computing top-level BVH: 0ms
+[32mINFO[0m [2026-12-21 23:35:35] Scene construction completed in 29ms
+[32mINFO[0m [2026-12-21 23:35:35] Totals: 0V, 0N, 1I, 0P, 1S, 0M
+[32mINFO[0m [2026-12-21 23:35:35] Quantizing render plane
+[32mINFO[0m [2026-12-21 23:35:35] Quantized image into 64 tiles. (8x8)
+[33mWARN[0m [2026-12-21 23:35:35] Render preview is disabled. (No SDL2)
+[32mINFO[0m [2026-12-21 23:35:35] Starting c-ray renderer for frame 0
+[32mINFO[0m [2026-12-21 23:35:35] Rendering at [37m256[0m x [37m256[0m
+[32mINFO[0m [2026-12-21 23:35:35] Rendering [34m128[0m samples with [32m25[0m bounces.
+[32mINFO[0m [2026-12-21 23:35:35] Rendering with [31m4[0m local threads.
+[32mINFO[0m [2026-12-21 23:35:35] Pathtracing...
+[32mINFO[0m [2026-12-21 23:35:35] [[34m17%[0m] μs/path: 1.30, etf: 2.37s, 3.08Ms/s         [32mINFO[0m [2026-12-21 23:35:35] [[34m33%[0m] μs/path: 1.06, etf: 1.54s, 3.79Ms/s         [32mINFO[0m [2026-12-21 23:35:36] [[34m50%[0m] μs/path: 0.98, etf: 1.07s, 4.06Ms/s         [32mINFO[0m [2026-12-21 23:35:36] [[34m69%[0m] μs/path: 0.95, etf: 672ms, 4.21Ms/s         [32mINFO[0m [2026-12-21 23:35:36] [[34m88%[0m] μs/path: 0.92, etf: 296ms, 4.35Ms/s         [32mINFO[0m [2026-12-21 23:35:37] Finished render in 2.06s                     
+[32mINFO[0m [2026-12-21 23:35:37] Saving result in [32m'SYS:out/cray/j4-3/sphere.png'[0m
+[32mINFO[0m [2026-12-21 23:35:37] Wrote 19.02kB to file.
+[32mINFO[0m [2026-12-21 23:35:37] Render finished, exiting.

@@ -1,0 +1,23 @@
+[32mINFO[0m [2026-12-21 23:34:46] c-ray v0.6.3 [93210e5b], © 2015-2023 Valtteri Koskivuori
+[32mINFO[0m [2026-12-21 23:34:46] 1133 bytes of input JSON loaded from file, parsing.
+[32mINFO[0m [2026-12-21 23:34:46] Overriding thread count to 8
+[32mINFO[0m [2026-12-21 23:34:46] Overriding sample count to 16
+[32mINFO[0m [2026-12-21 23:34:46] Overriding image dimensions to 128x128
+[32mINFO[0m [2026-12-21 23:34:46] Overriding tile  dimensions to 32x32
+[32mINFO[0m [2026-12-21 23:34:46] Overriding output path to SYS:out/cray/h6/sphere.png
+[32mINFO[0m [2026-12-21 23:34:46] Computing BVHs: 0ms
+[32mINFO[0m [2026-12-21 23:34:46] Computing top-level BVH: 0ms
+[32mINFO[0m [2026-12-21 23:34:46] Scene construction completed in 14ms
+[32mINFO[0m [2026-12-21 23:34:46] Totals: 0V, 0N, 1I, 0P, 1S, 0M
+[32mINFO[0m [2026-12-21 23:34:46] Quantizing render plane
+[32mINFO[0m [2026-12-21 23:34:46] Quantized image into 16 tiles. (4x4)
+[33mWARN[0m [2026-12-21 23:34:46] Render preview is disabled. (No SDL2)
+[32mINFO[0m [2026-12-21 23:34:46] Starting c-ray renderer for frame 0
+[32mINFO[0m [2026-12-21 23:34:46] Rendering at [37m128[0m x [37m128[0m
+[32mINFO[0m [2026-12-21 23:34:46] Rendering [34m16[0m samples with [32m25[0m bounces.
+[32mINFO[0m [2026-12-21 23:34:46] Rendering with [31m8[0m local threads.
+[32mINFO[0m [2026-12-21 23:34:46] Pathtracing...
+[32mINFO[0m [2026-12-21 23:34:46] Finished render in 105ms                     
+[32mINFO[0m [2026-12-21 23:34:46] Saving result in [32m'SYS:out/cray/h6/sphere.png'[0m
+[32mINFO[0m [2026-12-21 23:34:46] Wrote 10.08kB to file.
+[32mINFO[0m [2026-12-21 23:34:46] Render finished, exiting.

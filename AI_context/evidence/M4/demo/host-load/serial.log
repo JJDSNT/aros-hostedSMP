@@ -1,0 +1,154 @@
+[Bootstrap] RAM memory block allocated: 0x40590000 - 0x50590000 (268435456 bytes)
+[Bootstrap] Entering kernel at 0x50590000...
+[KRN] Protecting host process stack (0x00007ffc3f1795f0 - 0x00007ffc3f1835f0)
+[SMP] available host logical CPUs=8
+[SMP] guest CPU 1 pinned to Linux CPU 1
+[SMP] guest CPU 2 pinned to Linux CPU 2
+[SMP] guest CPU 3 pinned to Linux CPU 3
+[SMP] guest CPU 4 pinned to Linux CPU 4
+[SMP] guest CPU 5 pinned to Linux CPU 5
+[SMP] guest CPU 6 pinned to Linux CPU 6
+[SMP] guest CPU 7 pinned to Linux CPU 7
+[SMP] boot CPU 0 pinned to Linux CPU 0
+[SMP] Exec scheduler active on 8 online CPUs
+Xlib:  extension "XFree86-VidModeExtension" missing on display ":101".
+[Kernel:000] ERROR! Task (EMU) went out of stack limits
+[Kernel:000]  - Lower Bound = 0x00000000416a3830, Upper Bound = 0x00000000416ad830
+[Kernel:000]  - SP = 0x00007763b14e0990
+ObtainSemaphore called in supervisor mode!!!
+sem = 0x00000000416ae740 task = 0x000000004163af90 (Exec Guru Task)
+
+
+################################################################################
+#                              Recoverable Alert!                              #
+#                  Task : 0x000000004163AF90 - Exec Guru Task                  #
+#                 Error: 0x00000008 - Privilege violation error                #
+################################################################################
+PC   : 0x00000000505AA9EC
+Module kernel Segment 1 .text (0x0000000050590000) Offset 0x000000000001A9EC
+Function InternalObtainSemaphore (0x00000000505AA980) Offset 0x000000000000006C
+################################################################################
+ReleaseSemaphore called in supervisor mode!!!
+sem = 0x00000000416ae740 task = 0x000000004163af90 (Exec Guru Task)
+
+
+################################################################################
+#                              Recoverable Alert!                              #
+#                  Task : 0x000000004163AF90 - Exec Guru Task                  #
+#                 Error: 0x00000008 - Privilege violation error                #
+################################################################################
+PC   : 0x00000000505A2AD1
+Module kernel Segment 1 .text (0x0000000050590000) Offset 0x0000000000012AD1
+Function _Exec_95_ReleaseSemaphore (0x00000000505A2A50) Offset 0x0000000000000081
+################################################################################
+ObtainSemaphore called in supervisor mode!!!
+sem = 0x000000004a468c70 task = 0x000000004163af90 (Exec Guru Task)
+
+
+################################################################################
+#                              Recoverable Alert!                              #
+#                  Task : 0x000000004163AF90 - Exec Guru Task                  #
+#                 Error: 0x00000008 - Privilege violation error                #
+################################################################################
+PC   : 0x00000000505AA9EC
+Module kernel Segment 1 .text (0x0000000050590000) Offset 0x000000000001A9EC
+Function InternalObtainSemaphore (0x00000000505AA980) Offset 0x000000000000006C
+################################################################################
+ObtainSemaphore called in supervisor mode!!!
+sem = 0x00000000416ae740 task = 0x000000004163af90 (Exec Guru Task)
+
+
+################################################################################
+#                              Recoverable Alert!                              #
+#                  Task : 0x000000004163AF90 - Exec Guru Task                  #
+#                 Error: 0x00000008 - Privilege violation error                #
+################################################################################
+PC   : 0x00000000505AA9EC
+Module kernel Segment 1 .text (0x0000000050590000) Offset 0x000000000001A9EC
+Function InternalObtainSemaphore (0x00000000505AA980) Offset 0x000000000000006C
+################################################################################
+ReleaseSemaphore called in supervisor mode!!!
+sem = 0x00000000416ae740 task = 0x000000004163af90 (Exec Guru Task)
+
+
+################################################################################
+#                              Recoverable Alert!                              #
+#                  Task : 0x000000004163AF90 - Exec Guru Task                  #
+#                 Error: 0x00000008 - Privilege violation error                #
+################################################################################
+PC   : 0x00000000505A2AD1
+Module kernel Segment 1 .text (0x0000000050590000) Offset 0x0000000000012AD1
+Function _Exec_95_ReleaseSemaphore (0x00000000505A2A50) Offset 0x0000000000000081
+################################################################################
+[KRN] Trap signal 11, SysBase 00000000415928f0, KernelBase 0000000041594748
+    RSP=0000000041644f50  RBP=0000000041644fd0  RIP=00000000505a5956
+    RAX=00000000ffffffff  RBX=00000000415928f0  RCX=0000000000000006  RDX=0000000000000001
+    RDI=00000000416ae740  RSI=00000000415928f0  RFLAGS=0000000000010206
+    R8 =0000000041590118  R9 =0000000000000006  R10=0000000000000001  R11=000000004a468d70
+    R12=0000000041645850  R13=000000004166c910  R14=0000000000000000  R15=000000004166c910
+
+################################################################################
+#                               Software Failure!                              #
+#                  Task : 0x000000004163AF90 - Exec Guru Task                  #
+#             Error: 0x80000002 - Hardware bus fault/address error             #
+################################################################################
+PC   : 0x00000000505A5956
+Module kernel Segment 1 .text (0x0000000050590000) Offset 0x0000000000015956
+Function Alert_AskSuspend (0x00000000505A58B0) Offset 0x00000000000000A6
+CPU context:
+RAX=00000000FFFFFFFF  RBX=00000000415928F0  RCX=0000000000000006  RDX=0000000000000001
+RSI=00000000415928F0  RDI=00000000416AE740  RSP=0000000041644F50  RBP=0000000041644FD0
+R8 =0000000041590118  R9 =0000000000000006  R10=0000000000000001  R11=000000004A468D70
+R12=0000000041645850  R13=000000004166C910  R14=0000000000000000  R15=000000004166C910
+RIP=00000000505A5956  RSP=0000000041644F50  RFLAGS=0000000000010206
+
+Disassembly:
+
+00000000505a58b0 <Alert_AskSuspend>:
+<skipping 146 bytes>
+
+00000000505a5942:
+ -20 : 0f84f8020000                    - jz Alert_AskSuspend+714
+ -14 : b8ffffffff                      - mov $0xffffffff, %eax
+  -9 : 4d85e4                          - test %r12, %r12
+  -6 : 0f8419020000                    - jz Alert_AskSuspend+505
+   0*: 41f6462008                      - test $0x8, 0x20(%r14)
+   5 : 0f842f020000                    - jz Alert_AskSuspend+538
+  11 : 4d8b7e38                        - mov 0x38(%r14), %r15
+  15 : 4c89e7                          - mov %r12, %rdi
+  18 : 4c8965c0                        - mov %r12, -0x40(%rbp)
+
+Stack trace:
+0x00000000505AE681 kernel Function SupervisorAlertTask + 0x0000000000000081
+0x000000005059BDE0 kernel Function TaskExitStub + 0x0000000000000000
+################################################################################
+[SMP] CPU 7 left the scheduler before shutdown
+[SMP] CPU 6 left the scheduler before shutdown
+[SMP] CPU 5 left the scheduler before shutdown
+[SMP] CPU 4 left the scheduler before shutdown
+[SMP] CPU 3 left the scheduler before shutdown
+[SMP] CPU 2 left the scheduler before shutdown
+[SMP] CPU 1 left the scheduler before shutdown
+[SMP] secondary vCPU threads joined: 7
+[Bootstrap] RAM memory block allocated: 0x40c8a000 - 0x50c8a000 (268435456 bytes)
+[Bootstrap] Entering kernel at 0x50c8a000...
+[KRN] Protecting host process stack (0x00007fffc9ffbff0 - 0x00007fffca005ff0)
+[SMP] available host logical CPUs=8
+[SMP] guest CPU 1 pinned to Linux CPU 1
+[SMP] guest CPU 2 pinned to Linux CPU 2
+[SMP] guest CPU 3 pinned to Linux CPU 3
+[SMP] guest CPU 4 pinned to Linux CPU 4
+[SMP] guest CPU 5 pinned to Linux CPU 5
+[SMP] guest CPU 6 pinned to Linux CPU 6
+[SMP] guest CPU 7 pinned to Linux CPU 7
+[SMP] boot CPU 0 pinned to Linux CPU 0
+[SMP] Exec scheduler active on 8 online CPUs
+Xlib:  extension "XFree86-VidModeExtension" missing on display ":101".
+[SMP] CPU 7 left the scheduler before shutdown
+[SMP] CPU 6 left the scheduler before shutdown
+[SMP] CPU 5 left the scheduler before shutdown
+[SMP] CPU 4 left the scheduler before shutdown
+[SMP] CPU 3 left the scheduler before shutdown
+[SMP] CPU 2 left the scheduler before shutdown
+[SMP] CPU 1 left the scheduler before shutdown
+[SMP] secondary vCPU threads joined: 7

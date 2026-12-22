@@ -1,0 +1,76 @@
+From 8fc7da19bbe4dd0b210b8a3229e75d2095a5c226 Mon Sep 17 00:00:00 2001
+From: Jaime Dias <jaimejosediasnt@gmail.com>
+Date: Mon, 21 Dec 2026 22:55:25 -0300
+Subject: [PATCH 69/71] x86_64: keep the floating-point argument registers across a
+ stack-call entry
+
+A library function with a stack-call interface (stdc, stdcio, posixc,
+z1, png, bz2, tiff) is entered through a thunk that calls
+__aros_setoffsettable() before it jumps to the function. The thunk kept
+the integer argument registers and %rax, but not %xmm0-%xmm7, which
+carry floating-point arguments and which the callee may change: they are
+caller-saved. The first call a task makes sets up its task storage
+(SetTaskStorageSlot()), and where that path uses a vector register the
+argument is lost: cos(x) then computes cos() of what was left in %xmm0.
+
+Seen on Linux hosted x86_64 with the SMP build, where the first cos() of
+a new task returned NaN, and decorator.library's gradient, which divides
+by a value made from cos() and sin() of the angle, stopped input.device
+with a division by zero whenever a window was drawn. The thunk now saves
+%xmm0-%xmm7 too; the stack stays 16-byte aligned for the call.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+---
+ arch/x86_64-all/include/aros/genmodule.h | 25 ++++++++++++++++++++++++
+ 1 file changed, 25 insertions(+)
+
+diff --git a/arch/x86_64-all/include/aros/genmodule.h b/arch/x86_64-all/include/aros/genmodule.h
+index c50db819bf..799d8ce010 100644
+--- a/arch/x86_64-all/include/aros/genmodule.h
++++ b/arch/x86_64-all/include/aros/genmodule.h
+@@ -90,6 +90,13 @@
+  * caller to a stack function will have passed in
+  * the base in %r11, since the caller will
+  * have used the AROS_LIBFUNCSTUB() macro.
++ *
++ * Every argument register is kept across the call to
++ * __aros_setoffsettable(): the integer ones, %rax (the vector register
++ * count of a variadic call) and %xmm0-%xmm7, which carry floating-point
++ * arguments. The callee may change any of them (they are caller-saved),
++ * and does when it sets up the caller's task storage (task.resource).
++ * After the seven pushes the stack is 16-byte aligned, as the call needs.
+  */
+ 
+ #define __GM_STRINGIZE(x) #x
+@@ -106,9 +113,27 @@
+             "\tpushq %%rcx\n"     \
+             "\tpushq %%r8\n"      \
+             "\tpushq %%r9\n"      \
++            "\tsubq  $128,%%rsp\n" \
++            "\tmovdqu %%xmm0,0(%%rsp)\n" \
++            "\tmovdqu %%xmm1,16(%%rsp)\n" \
++            "\tmovdqu %%xmm2,32(%%rsp)\n" \
++            "\tmovdqu %%xmm3,48(%%rsp)\n" \
++            "\tmovdqu %%xmm4,64(%%rsp)\n" \
++            "\tmovdqu %%xmm5,80(%%rsp)\n" \
++            "\tmovdqu %%xmm6,96(%%rsp)\n" \
++            "\tmovdqu %%xmm7,112(%%rsp)\n" \
+             "\tmovq  %%r11,%%rdi\n" \
+             "\tmovabsq $__aros_setoffsettable,%%r11\n" \
+             "\tcall *%%r11\n" \
++            "\tmovdqu 0(%%rsp),%%xmm0\n" \
++            "\tmovdqu 16(%%rsp),%%xmm1\n" \
++            "\tmovdqu 32(%%rsp),%%xmm2\n" \
++            "\tmovdqu 48(%%rsp),%%xmm3\n" \
++            "\tmovdqu 64(%%rsp),%%xmm4\n" \
++            "\tmovdqu 80(%%rsp),%%xmm5\n" \
++            "\tmovdqu 96(%%rsp),%%xmm6\n" \
++            "\tmovdqu 112(%%rsp),%%xmm7\n" \
++            "\taddq  $128,%%rsp\n" \
+             "\tpopq %%r9\n"      \
+             "\tpopq %%r8\n"      \
+             "\tpopq %%rcx\n"     \
+-- 
+2.43.0
+

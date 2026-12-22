@@ -1,0 +1,11 @@
+Copy SYS:C SYS:out/copy1/C ALL QUIET
+Copy SYS:Locale SYS:out/copy1/Locale ALL QUIET
+Echo >>SYS:out/files.log "copy1 $RC"
+Copy SYS:C SYS:out/copy2/C ALL QUIET
+Copy SYS:Locale SYS:out/copy2/Locale ALL QUIET
+Echo >>SYS:out/files.log "copy2 $RC"
+List SYS:out/copy2 ALL FILES >SYS:out/list2.txt
+Echo >>SYS:out/files.log "list2 $RC"
+Copy SYS:C SYS:out/copy3/C ALL QUIET
+Copy SYS:Locale SYS:out/copy3/Locale ALL QUIET
+Echo >>SYS:out/files.log "copy3 $RC"

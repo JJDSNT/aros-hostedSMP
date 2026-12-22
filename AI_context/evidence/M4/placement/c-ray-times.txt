@@ -4,7 +4,7 @@ a1 5.49s
 a2 5.50s
 a4 5.47s
 a8 5.51s
-## anycpu, kernel bf0b4c65, bootstrap 3a65d01e (periodic slice, b0541e07e9) - up.YwRKDP
+## anycpu, kernel bf0b4c65, bootstrap 3a65d01e (periodic slice, 52af27ae36) - up.YwRKDP
 h6 135ms
 j1-1 5.58s
 j1-2 5.93s
@@ -37,7 +37,7 @@ j1-1 6.15s
 j1-2 6.16s
 j8-1 2.33s
 j8-2 2.31s
-## anycpu, idle tick one VBlank (commit 2cee493ad8, kernel aa75f1a3) - up.o2quVa
+## anycpu, idle tick one VBlank (commit 0468d43a6d, kernel aa75f1a3) - up.o2quVa
 j1-1 5.95s
 j1-2 6.07s
 j8-1 2.37s

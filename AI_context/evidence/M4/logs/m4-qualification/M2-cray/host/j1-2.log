@@ -1,0 +1,23 @@
+[32mINFO[0m [2026-12-21 23:37:13] c-ray v0.6.3 [93210e5b], © 2015-2023 Valtteri Koskivuori
+[32mINFO[0m [2026-12-21 23:37:13] 1133 bytes of input JSON loaded from file, parsing.
+[32mINFO[0m [2026-12-21 23:37:13] Overriding thread count to 1
+[32mINFO[0m [2026-12-21 23:37:13] Overriding sample count to 128
+[32mINFO[0m [2026-12-21 23:37:13] Overriding image dimensions to 256x256
+[32mINFO[0m [2026-12-21 23:37:13] Overriding tile  dimensions to 32x32
+[32mINFO[0m [2026-12-21 23:37:13] Overriding output path to /home/jaime/aros-hostedsmp-runs-claude/m4-qualification/M2-cray/host/j1-2.png
+[32mINFO[0m [2026-12-21 23:37:13] Computing BVHs: 0ms
+[32mINFO[0m [2026-12-21 23:37:13] Computing top-level BVH: 0ms
+[32mINFO[0m [2026-12-21 23:37:13] Scene construction completed in 0ms
+[32mINFO[0m [2026-12-21 23:37:13] Totals: 0V, 0N, 1I, 0P, 1S, 0M
+[32mINFO[0m [2026-12-21 23:37:13] Quantizing render plane
+[32mINFO[0m [2026-12-21 23:37:13] Quantized image into 64 tiles. (8x8)
+[33mWARN[0m [2026-12-21 23:37:13] Render preview is disabled. (No SDL2)
+[32mINFO[0m [2026-12-21 23:37:13] Starting c-ray renderer for frame 0
+[32mINFO[0m [2026-12-21 23:37:13] Rendering at [37m256[0m x [37m256[0m
+[32mINFO[0m [2026-12-21 23:37:13] Rendering [34m128[0m samples with [32m25[0m bounces.
+[32mINFO[0m [2026-12-21 23:37:13] Rendering with [31m1[0m local thread.
+[32mINFO[0m [2026-12-21 23:37:13] Pathtracing...
+[32mINFO[0m [2026-12-21 23:37:13] [[34m8%[0m] μs/path: 0.51, etf: 4.00s, 1.96Ms/s         [32mINFO[0m [2026-12-21 23:37:13] [[34m12%[0m] μs/path: 0.53, etf: 3.87s, 1.90Ms/s         [32mINFO[0m [2026-12-21 23:37:14] [[34m19%[0m] μs/path: 0.53, etf: 3.63s, 1.89Ms/s         [32mINFO[0m [2026-12-21 23:37:14] [[34m25%[0m] μs/path: 0.52, etf: 3.30s, 1.92Ms/s         [32mINFO[0m [2026-12-21 23:37:14] [[34m31%[0m] μs/path: 0.51, etf: 2.97s, 1.95Ms/s         [32mINFO[0m [2026-12-21 23:37:15] [[34m38%[0m] μs/path: 0.51, etf: 2.71s, 1.95Ms/s         [32mINFO[0m [2026-12-21 23:37:15] [[34m44%[0m] μs/path: 0.51, etf: 2.45s, 1.94Ms/s         [32mINFO[0m [2026-12-21 23:37:15] [[34m50%[0m] μs/path: 0.51, etf: 2.14s, 1.97Ms/s         [32mINFO[0m [2026-12-21 23:37:15] [[34m58%[0m] μs/path: 0.50, etf: 1.80s, 2.00Ms/s         [32mINFO[0m [2026-12-21 23:37:16] [[34m64%[0m] μs/path: 0.50, etf: 1.55s, 1.98Ms/s         [32mINFO[0m [2026-12-21 23:37:16] [[34m70%[0m] μs/path: 0.51, etf: 1.31s, 1.97Ms/s         [32mINFO[0m [2026-12-21 23:37:16] [[34m78%[0m] μs/path: 0.50, etf: 962ms, 2.01Ms/s         [32mINFO[0m [2026-12-21 23:37:16] [[34m86%[0m] μs/path: 0.49, etf: 600ms, 2.04Ms/s         [32mINFO[0m [2026-12-21 23:37:17] [[34m92%[0m] μs/path: 0.49, etf: 342ms, 2.03Ms/s         [32mINFO[0m [2026-12-21 23:37:17] Finished render in 4.12s                     
+[32mINFO[0m [2026-12-21 23:37:17] Saving result in [32m'/home/jaime/aros-hostedsmp-runs-claude/m4-qualification/M2-cray/host/j1-2.png'[0m
+[32mINFO[0m [2026-12-21 23:37:17] Wrote 19.07kB to file.
+[32mINFO[0m [2026-12-21 23:37:17] Render finished, exiting.

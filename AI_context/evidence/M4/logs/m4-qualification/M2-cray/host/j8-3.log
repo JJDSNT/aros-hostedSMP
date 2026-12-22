@@ -1,0 +1,23 @@
+[32mINFO[0m [2026-12-21 23:37:33] c-ray v0.6.3 [93210e5b], © 2015-2023 Valtteri Koskivuori
+[32mINFO[0m [2026-12-21 23:37:33] 1133 bytes of input JSON loaded from file, parsing.
+[32mINFO[0m [2026-12-21 23:37:33] Overriding thread count to 8
+[32mINFO[0m [2026-12-21 23:37:33] Overriding sample count to 128
+[32mINFO[0m [2026-12-21 23:37:33] Overriding image dimensions to 256x256
+[32mINFO[0m [2026-12-21 23:37:33] Overriding tile  dimensions to 32x32
+[32mINFO[0m [2026-12-21 23:37:33] Overriding output path to /home/jaime/aros-hostedsmp-runs-claude/m4-qualification/M2-cray/host/j8-3.png
+[32mINFO[0m [2026-12-21 23:37:33] Computing BVHs: 0ms
+[32mINFO[0m [2026-12-21 23:37:33] Computing top-level BVH: 0ms
+[32mINFO[0m [2026-12-21 23:37:33] Scene construction completed in 0ms
+[32mINFO[0m [2026-12-21 23:37:33] Totals: 0V, 0N, 1I, 0P, 1S, 0M
+[32mINFO[0m [2026-12-21 23:37:33] Quantizing render plane
+[32mINFO[0m [2026-12-21 23:37:33] Quantized image into 64 tiles. (8x8)
+[33mWARN[0m [2026-12-21 23:37:33] Render preview is disabled. (No SDL2)
+[32mINFO[0m [2026-12-21 23:37:33] Starting c-ray renderer for frame 0
+[32mINFO[0m [2026-12-21 23:37:33] Rendering at [37m256[0m x [37m256[0m
+[32mINFO[0m [2026-12-21 23:37:33] Rendering [34m128[0m samples with [32m25[0m bounces.
+[32mINFO[0m [2026-12-21 23:37:33] Rendering with [31m8[0m local threads.
+[32mINFO[0m [2026-12-21 23:37:33] Pathtracing...
+[32mINFO[0m [2026-12-21 23:37:33] [[34m38%[0m] μs/path: 0.91, etf: 688ms, 8.75Ms/s         [32mINFO[0m [2026-12-21 23:37:33] [[34m62%[0m] μs/path: 0.91, etf: 415ms, 8.76Ms/s         [32mINFO[0m [2026-12-21 23:37:33] [[34m94%[0m] μs/path: 0.89, etf: 119ms, 8.97Ms/s         [32mINFO[0m [2026-12-21 23:37:34] Finished render in 971ms                     
+[32mINFO[0m [2026-12-21 23:37:34] Saving result in [32m'/home/jaime/aros-hostedsmp-runs-claude/m4-qualification/M2-cray/host/j8-3.png'[0m
+[32mINFO[0m [2026-12-21 23:37:34] Wrote 19.07kB to file.
+[32mINFO[0m [2026-12-21 23:37:34] Render finished, exiting.

@@ -1,0 +1,1 @@
+INFO [2026-12-22 00:13:04] Rendering with 8 local threads.

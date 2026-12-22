@@ -780,3 +780,107 @@ Kind: contract fix in shared code (the eviction contract of f70ea3aa5e).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
 
+
+## 67499b2638 hosted: report each CPU's load through KrnGetCPUAttr(KATTR_CPULoad)
+
+Author: Jaime Dias, 2026-12-21
+
+hosted: report each CPU's load through KrnGetCPUAttr(KATTR_CPULoad)
+
+SysMon and processor.resource read a CPU's load from
+KrnGetCPUAttr(KATTR_CPULoad, cpu), which the hosted kernel did not
+implement: every CPU read 0 %. Each CPU now counts the time it is idle,
+waiting in cpu_Dispatch() for a task (the boot CPU) or running its idle
+task (a secondary's bootstrap task, which waits for work in the host),
+and the load is the share of wall time it was not idle, over a window of
+at least a second, as pc (time not halted) and aarch64 (time not in the
+idle task) report it.
+
+Each CPU writes only its own counters, with interrupts off; readers copy
+them through a sequence count and close the window, one at a time, with
+an atomic flag. Nothing in the scheduler changes. The new
+KrnGetCPUAttr() is built only with the Linux SMP port; the ordinary build
+keeps the generic one and its kernel is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+## 8fc7da19bb x86_64: keep the floating-point argument registers across a stack-call entry
+
+Author: Jaime Dias, 2026-12-21
+
+x86_64: keep the floating-point argument registers across a stack-call entry
+
+A library function with a stack-call interface (stdc, stdcio, posixc,
+z1, png, bz2, tiff) is entered through a thunk that calls
+__aros_setoffsettable() before it jumps to the function. The thunk kept
+the integer argument registers and %rax, but not %xmm0-%xmm7, which
+carry floating-point arguments and which the callee may change: they are
+caller-saved. The first call a task makes sets up its task storage
+(SetTaskStorageSlot()), and where that path uses a vector register the
+argument is lost: cos(x) then computes cos() of what was left in %xmm0.
+
+Seen on Linux hosted x86_64 with the SMP build, where the first cos() of
+a new task returned NaN, and decorator.library's gradient, which divides
+by a value made from cos() and sin() of the angle, stopped input.device
+with a division by zero whenever a window was drawn. The thunk now saves
+%xmm0-%xmm7 too; the stack stays 16-byte aligned for the call.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+## 52af27ae36 hosted: repeat a secondary's slice timer until it is disarmed
+
+Author: Jaime Dias, 2026-12-21
+
+hosted: repeat a secondary's slice timer until it is disarmed
+
+The slice of a hosted secondary CPU was a one-shot timer. Once it had
+run out while nothing else was ready for that CPU, the CPU had no
+interrupt left: it slept in the host until an IPI came. A task made
+ready on another CPU that this one could also run (TASKAFFINITY_ANY)
+does not send it one, so an idle secondary never took such work, and
+a busy one never gave its task's turn to it. Every such task ran on
+the CPU that made it ready.
+
+The boot CPU's SIGALRM and a native CPU's local timer are periodic, and
+that is what the scheduler relies on to look at the ready list again.
+The secondary's timer now fires once a slice until it is disarmed.
+
+Measured with guest-anyspread (8 compute tasks created with
+TASKAFFINITY_ANY, 8 CPUs): before, all ran on CPU 0 and took 7.9 times
+one task's time; after, they ran on all 8 CPUs and took 1.35 times.
+The uniprocessor kernel does not use the timer.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw
+
+## 0468d43a6d hosted: an idle secondary looks for ready work once a tick
+
+Author: Jaime Dias, 2026-12-21
+
+hosted: an idle secondary looks for ready work once a tick
+
+A secondary CPU idles in its bootstrap task, waiting in the host for an
+IPI. A task made ready on another CPU that this one may also run
+(TASKAFFINITY_ANY) sends none, and a woken task is handed to the first
+CPU of its mask: the idle CPU finds such work only when its timer next
+makes it look at the ready list. With the slice timer that was every
+80 ms (four ticks), and a render with 8 threads, which wake each other
+often, ran slower than with 4.
+
+The boot CPU looks at the ready list on each timer tick, and a native
+CPU on each local timer interrupt. The idle task now arms a timer of one
+tick (1/VBlankFrequency, 20 ms) before it waits; each expiry is a
+scheduling point. While a task runs the slice timer is as before.
+
+C-Ray 256x256, 128 samples, on 8 CPUs (Linux host: 4 cores, 8 threads):
+-j 1 about 6.0 s; -j 8 2.9 s with the slice timer, 2.3 s with the tick.
+A 1 ms tick, a native heartbeat's rate, gave 1.8 s but made -j 1 20 %
+slower: the idle CPUs' looks contend with the busy ones. Offering a
+newly ready task to an idle CPU directly would need a decision in the
+shared scheduler; that is left to later work. guest-cpuload still reads
+0-2 % on idle CPUs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_017akNWuDLMHkkmU2UbZQGWw

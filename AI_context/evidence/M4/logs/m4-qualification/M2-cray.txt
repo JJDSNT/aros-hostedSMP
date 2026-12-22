@@ -1,0 +1,13 @@
+| -j | AROS hosted SMP (s) | speedup | efficiency | Linux host (s) | speedup | efficiency |
+|---|---|---|---|---|---|---|
+| 1 | 6.53 / 8.09 / 7.54 | 1.00 | 100% | 5.64 / 4.12 / 4.33 | 1.00 | 100% |
+| 2 | 4.74 / 4.68 / 4.77 | 1.59 | 80% | 3.41 / 3.12 / 3.49 | 1.27 | 63% |
+| 4 | 3.10 / 2.76 / 2.06 | 2.73 | 68% | 1.70 / 1.63 / 1.75 | 2.55 | 64% |
+| 8 | 3.06 / 2.18 / 3.16 | 2.46 | 31% | 0.95 / 1.01 / 0.97 | 4.46 | 56% |
+guest -j 8 speedup 2.46 (criterion >= 2.0)
+256x256 image data: 1 distinct over 13 renders
+host image data equal to the guest's: False
+H6 128x128 image data 81c4cf879c5fd399
+most CPUs at 50 % or more in one sample during -j 8: 8
+-j 8 with RunOn (512 samples) 9.31 s; -j 8 without RunOn (128 samples, default placement) 7.32 s
+m4-cray: failures=0
