@@ -332,7 +332,10 @@ research and development staging repository for Linux hosted SMP.
   - Next: C-Ray (P2), the simultaneous-use demonstration (M4-5), the
     harness check for unexpected alerts, and a new layer and frozen
     `artifacts-m4`.
-  - Earlier note: the plan was Findings: hosted
-  `KATTR_CPULoad` is not implemented (SysMon reads 0 % on every CPU);
-  the Contrib C-Ray revision caps workers at 2 on AROS (`getSysCores()`
-  falls back to 1 outside Linux/macOS/Windows).
+  - Planning findings: hosted `KATTR_CPULoad` was not implemented
+    (SysMon read 0 % on every CPU; fixed by P1). The Contrib C-Ray
+    revision caps workers at 2 on AROS (`getSysCores()` falls back to 1
+    outside Linux, macOS and Windows; P2, pending).
+  - SysMon's per-task "CPU %" column reads 0 on hosted. pc computes it
+    in its heartbeat (`iet_CpuUsage`); hosted does not. To be assessed
+    against the M4 goal.
