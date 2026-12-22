@@ -432,8 +432,13 @@ research and development staging repository for Linux hosted SMP.
       PASS (unixio, M2).
     - **Packaging:** the installed SMP tree boots on its own to the
       Wanderer desktop, without the harness (roadmap-express).
-    - **Pending:** UP rebuild and identity, E-1, qualification, the split
-      into a bisectable series.
+    - **E-1 done** (`evidence/C4/e1-affinity.md`):
+      - the upstream contract holds in 3 runs (no lost task, no failed
+        move); latency is within one quantum (worst 80 ms);
+      - X-0 is off the critical path by the owner's rule;
+      - `guest-remwait` PASS.
+    - **Pending:** split into a bisectable series; UP identity per commit;
+      qualification of the final tip.
   - **Next:**
     1. fetch upstream (owner authorisation);
     2. rebase;
