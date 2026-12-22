@@ -114,6 +114,26 @@ separate PRs:
      two idle ticks (40 ms).
 
    If either fails, X-0 joins the critical path.
+
+   **Revised by the owner (2026-12-22).** The upstream contract
+   (`SetTaskAffinity()` autodoc) is: *"A task running on an excluded CPU
+   moves at that CPU's next scheduling point."* E-1 therefore reports two
+   things separately:
+   - **contract conformance, which decides X-0:**
+     - the move happens at the CPU's next scheduling point, which can be up
+       to a quantum later;
+     - no race, no abandoned or unrunnable task;
+     - no task dispatched outside its mask after the call returns;
+   - **latency, which is measured but does not decide X-0:**
+     - `guest-affmove` phases A and B;
+     - delays up to a quantum are accepted if the contract holds;
+     - reducing them is a complementary improvement (the affinity
+       contract PR), not a prerequisite.
+
+   The 40 ms bound above no longer decides X-0 on its own.
+   - Possible pc defect, recorded off the critical path: a self-removing
+     task uses `SC_SWITCH`, which also dispatches another task (arm uses
+     `SC_REMSWITCH`). Unverified.
 6. **Qualification of the re-organised binary.**
    - **Configurations:**
      - smoke on full, lane, sparse, pair, fallback, smp-one and up;
