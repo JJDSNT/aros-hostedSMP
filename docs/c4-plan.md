@@ -1,8 +1,30 @@
 # C4: final consolidation and upstream strategy
 
-Claude, 2026-12-22. Plan for the owner's evaluation. **No external
-submission or contact starts before the owner approves this plan, and then
-each PR separately.**
+Claude, 2026-12-22. **M4 accepted and C4 approved by the owner on
+2026-12-22.** Each contribution is shown to the owner when it is ready and
+qualified, and is submitted only with the owner's approval.
+
+**Owner's adjustments (2026-12-22):**
+- The M4 reference is kept before the rebase. Done:
+  - AROS tag `hostedsmp-m4` = `0468d43a6d` (local);
+  - `artifacts-m4` and layer `smp-m4` are read-only and verified against
+    their SHA256SUMS.
+- The audit of the 71 patches, the first 45 especially, comes before the
+  PR composition is fixed. Done: [AUDIT.md](../patches/aros/AUDIT.md).
+- The number of commits is not forced to 10-14 where that hurts
+  coherence, traceability or independence.
+- The timer.device and other driver fixes are assessed as independent
+  PRs (AUDIT §7).
+- The maintainer's SMP architecture is kept.
+- The keyboard gets a short UP control. Done: the same behaviour on UP,
+  so not SMP; see [keyboard](../AI_context/evidence/M4/keyboard/README.md).
+- The EMU Guru stays a residual risk. Its investigation resumes if it
+  recurs in the final qualification.
+- Per-task CPU usage becomes a concrete contribution
+  ([plan](task-cpu-usage-plan.md)), independent of the core.
+- The C-Ray fix is submitted to Contrib (PR-9 below).
+- BUG-0002, event-driven placement and the global timer stay separate
+  initiatives.
 
 **Owner's direction (2026-12-22):**
 - Close the hosted SMP project: conclude, consolidate and deliver.
@@ -45,7 +67,23 @@ each PR separately.**
 
 ## 2. Work items
 
-### C4-1 Audit of the series and its dependencies
+### C4-1 Audit of the series and its dependencies (done, see AUDIT.md)
+
+The audit's main results, which revise the PRs below:
+- **Hosted-only `#ifdef AROS_LINUX_HOSTED_IPI` blocks in shared `rom/`
+  files.** They are in `signal.c`, `exec_util.*`, `remtask.c`,
+  `kernel_scheduler.c`, `kernel_intr.h` and `kernel_cpumask.h`. They move
+  to `arch/all-unix` overrides or to named port hooks before any PR,
+  checked by rebuilding the same hosted binary and the `pc` build
+  (AUDIT §3).
+- **Five small upstream fixes inside the code motion.** The most
+  important is `core_Dispatch()` testing `task` where it means `newtask`.
+  It becomes its own PR (AUDIT §4).
+- **Three patches are net zero** (0024, 0030, 0036).
+- **The four driver fixes can be independent PRs.** Each is checked by
+  building UP with and without it (AUDIT §7).
+
+The original plan follows.
 
 - **Per patch** `0001`-`0071`, record:
   - files;
@@ -62,6 +100,14 @@ each PR separately.**
   a target commit of the final series (§4).
 
 ### C4-2 Rebase onto current upstream
+
+- **Prerequisite.** The local AROS clone is shared, and its
+  `upstream/master` is `f487f4c934` (2026-12-20). The current master is
+  `d02e9b6ff6` (2026-12-22). Updating it needs a `git fetch upstream` in
+  the shared repository, which until now was not done without the owner.
+- **Bases.** The rebase uses a new branch `claude/hosted-smp-c4` in
+  Claude's worktree. Each independent PR gets its own branch from the same
+  master.
 
 - Rebase the series onto the current `master` before the final build,
   because 61 upstream commits overlap three areas we touch.
@@ -139,8 +185,10 @@ as a finding.
 
 ### C4-8 Final integration series
 
-The final series is about 10-14 focused commits instead of 71: our own
-repairs are folded, the diagnostics are gone, and the order matches §3. It
+The final series has one commit per reviewable reason. Our own repairs
+are folded and the diagnostics are gone. The count is not forced: the
+audit suggests about 15-20 commits across the PRs, but coherence,
+traceability and independence decide (AUDIT §6). It
 is rebuilt from scratch on the new base and gets one final compact
 qualification on frozen binaries (`artifacts-c4`):
 - **SMP:**
@@ -253,7 +301,26 @@ run.
   - `pc-x86_64` SMP under QEMU with `guest-affmove`;
   - check against `master`'s new task-list locking.
 
+### PR-1b kernel: `core_Dispatch()` checks the task it is dispatching
+
+- **Scope:** one line in the shared x86 scheduler. It is in
+  `arch/all-pc/kernel/kernel_scheduler.c` on master, where the finalising
+  check reads `task->tc_State` and should read `newtask->tc_State`.
+- **Evidence:** reading only (AUDIT §4).
+- **Pending:**
+  - a `pc` SMP QEMU smoke;
+  - a short rationale.
+- **Order:** with PR-1 and PR-2.
+
 ### PR-6 hosted drivers: SMP-safe lists in unixio, tap, eth and timer.device
+
+**Revised:** four PRs, PR-6a timer.device, PR-6b unixio, PR-6c tap.device
+and PR-6d eth.device, each with a UP build comparison and a UP smoke
+(AUDIT §7):
+- **6a and 6b:** if UP stays bit-identical, they are submitted as
+  "prepares hosted SMP", next to PR-8.
+- **6c and 6d:** they change UP and carry their own UP rationale; they can
+  go early.
 
 - **Scope:**
   - `0050` timer.device locks;
@@ -295,6 +362,9 @@ run.
     maintainer's preference.
 - **Discussion first** (upstream guidance for significant changes): an
   issue or a message to the maintainer, with the owner's approval.
+- **Revised by the audit:** PR-7a IPI generalisation, PR-7b x86 SMP code
+  shared between pc and hosted, PR-7c Exec port hooks that replace the
+  hosted `#ifdef` blocks in `rom/` (AUDIT §3, §6).
 
 ### PR-8 Linux hosted x86_64 SMP
 
@@ -322,37 +392,73 @@ run.
   - its build is opt-in (`--enable-target-variant=smp`), so the normal
     build is not affected.
 
-### Outside the core and not conditioning completion
+### PR-9 Contrib: C-Ray finds the CPU count on AROS
 
-| Item | Where | State |
-|---|---|---|
-| PR-9 C-Ray `getSysCores()` on AROS | Contrib repository | patch ready (`experiments/c-ray-aros-cores.patch`); C-Ray upstream may be the better target |
-| PR-10 BUG-0002 emul-handler `O_RDWR` open, overlayfs copy-up, 5 ms timer | `arch/all-unix/filesys/emul_handler` | candidate `509de0b` unqualified ([analysis](../AI_context/evidence/M4/bug-0002-overlay/README.md)); not SMP; owner to decide |
-| PR-11 tests | upstream SMP test suite | `guest-remwait`, `guest-affmove`, `guest-fpmath` as test programs, with the suite's own SMP-MMap/IRQ findings |
-| Findings without a patch | issue text | `KrnSpinLock()` priority restore, unbounded `krnIPICallAlloc()`, `SetTaskPri()` unlocked mask, O2 vectors, eth.device `CHECKSUM_PARTIAL` (see [upstream.md](upstream.md)) |
-| Later improvements | — | per-task CPU usage for hosted (shared cumulative model); event-driven offer of ready tasks to idle CPUs; global timer off CPU 0 |
+- **Scope:** `gfx/c-ray/src/utils/platform/capabilities.c` in
+  [aros-development-team/contrib](https://github.com/aros-development-team/contrib).
+  `getSysCores()` uses `sysconf(_SC_NPROCESSORS_ONLN)` on `__AROS__` as on
+  Linux ([patch](../experiments/c-ray-aros-cores.patch), two hunks).
+- **Justification:** without it C-Ray falls back to 1 core (2 workers) on
+  AROS, whatever the CPU count. `sysconf()` answers from
+  processor.resource since AROS `39486f585d` (2026-10-09, in the base).
+- **Depends on:** nothing in AROS. It helps on native SMP too.
+- **Evidence:** hosted SMP, where C-Ray chooses 8 threads by itself; M4-2
+  renders.
+- **Pending:**
+  - refresh against contrib master (local clone at `3ad0e5cb1`; the patch
+    was made on `918b13c7`, and `gfx/c-ray` has not changed since);
+  - a UP run (C-Ray must choose 1 core and render the same image).
+- **Upstream of C-Ray itself** (vkoskiv/c-ray): offer the same hunk after
+  the Contrib PR, if the owner wishes.
+- **Order:** any time; a good first submission (small, no AROS core
+  dependency).
 
-## 4. Recommended order
+### PR-10 to PR-14 Per-task CPU usage (TCU-1 to TCU-5)
 
-1. **PR-1 stack-call thunk:** small, independent, affects every x86_64
-   target.
-2. **PR-2 eviction race:** small, independent, already prepared.
-3. **PR-6 hosted drivers:** independent and harmless on UP.
-4. **PR-5 affinity contract:** independent after the split, with a
-   fuller rationale.
-5. **PR-3 then PR-4:** dos.library ownership, then RunOn.
-6. **PR-7 shared prerequisites:** after the discussion with the
-   maintainer.
-7. **PR-8 hosted SMP**, after PR-7.
+See [task-cpu-usage-plan.md](task-cpu-usage-plan.md):
+- the shared cumulative core for arm and aarch64 first;
+- then hosted UP;
+- then pc and riscv64;
+- the hosted SMP part after PR-8.
 
-PR-9 to PR-11 at any time, by the owner's choice.
+This stream is independent of the core and does not block it.
 
-**Batching.** PR-1, PR-2 and PR-6 need no new code beyond their split,
-plus their native checks. They can be submitted as soon as C4-7 has run
-them. The core (PR-7, PR-8) waits for the audit, the rebase and the
-maintainer's view.
+### Outside C4 (separate initiatives, by the owner's decision)
 
-## 5. Shared-code patches to classify (C4-1)
+| Item | State |
+|---|---|
+| BUG-0002, emul-handler `O_RDWR` open, overlayfs copy-up, 5 ms timer | candidate `509de0b` unqualified ([analysis](../AI_context/evidence/M4/bug-0002-overlay/README.md)) |
+| event-driven offer of ready tasks to idle CPUs | future, needs grounding and the maintainer's view |
+| global timer off CPU 0 | future ([research](../AI_context/research/global-timer-cpu0.md)) |
+| tests for the upstream SMP suite (`guest-remwait`, `guest-affmove`, `guest-fpmath`, `guest-taskusage`) | offered with the PRs they test, or as one tests PR |
+| findings without a patch | issue text: `KrnSpinLock()` priority restore, unbounded `krnIPICallAlloc()`, `SetTaskPri()` unlocked mask, O2 vectors, eth.device `CHECKSUM_PARTIAL` (see [upstream.md](upstream.md)) |
+
+## 4. Recommended order (revised)
+
+1. **First wave, small and independent:**
+   - PR-9 C-Ray (Contrib);
+   - PR-1 stack-call thunk;
+   - PR-1b `core_Dispatch()`;
+   - PR-2 eviction race.
+2. **Second wave:**
+   - PR-6c and PR-6d tap and eth (UP rationale);
+   - PR-5 affinity contract;
+   - PR-10 (TCU-1) shared task-usage core.
+3. **Third wave:**
+   - PR-3 then PR-4: dos.library `NP_Affinity` ownership, then RunOn;
+   - PR-11 (TCU-2) hosted UP task usage;
+   - PR-12 (TCU-3) pc task usage.
+4. **Core (after the discussion with the maintainer):**
+   - PR-7a, then PR-7b, then PR-7c;
+   - PR-6a and PR-6b;
+   - PR-8 hosted SMP;
+   - then PR-14 (TCU-5).
+
+Each PR is shown to the owner when its pending checks have run, and is
+submitted only on approval. A PR waits for the ones it depends on to be
+merged (no stacked PRs).
+
+## 5. Shared-code patches (classified in AUDIT.md)
 
 Patches of the current series that touch code outside
 `arch/all-unix`/`arch/all-linux`:
@@ -385,7 +491,22 @@ C4 keeps it as a **watch**: the final qualification includes boots under
 host load. If it recurs, the run's state is kept and the investigation
 resumes with its data. It does not block C4 unless it recurs.
 
-## 7. Effort and sequence (estimate)
+## 7. Prerequisites that need the owner
+
+- **Fetching upstream.** A `git fetch upstream` in the shared AROS clone
+  (`~/AROS`) brings master to `d02e9b6ff6` for the rebase and the PR
+  branches. It only updates remote-tracking refs.
+- **QEMU for x86_64.** `qemu-system-x86_64` is not installed. The
+  `qemu-system-x86` package needs `sudo`; `/dev/kvm` exists.
+- **A `pc-x86_64` build.** The aros-sdk has no pc pair. Following
+  WORKFLOW ("Quando algo ainda não existe"), Claude creates a registered
+  `pc-x86_64` build from the same base with the hosted pair's crosstools,
+  UP and SMP variants, for the native checks.
+- **Publishing the M4 references.** The project tag `hostedsmp-m4`, and
+  the AROS branch `claude/hosted-smp-m4` with its tag on the fork, as was
+  done for M3.
+
+## 8. Effort and sequence (estimate)
 
 | Step | Size |
 |---|---|

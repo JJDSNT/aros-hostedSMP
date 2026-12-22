@@ -36,12 +36,12 @@ The owner controls gate acceptance.
    or an equivalent monitor. Run C-Ray with multiple workers, verify the
    rendered output and confirm work runs across vCPUs. Repeat the normal
    hosted uniprocessor boot and its regression checks.
-   **Complete 2026-12-22, awaiting the owner's acceptance.** See the
+   **Accepted 2026-12-22** (owner), tag `hostedsmp-m4`. See the
    [M4 report](../AI_context/evidence/M4/m4-report.md): patches 0068-0071,
    RunOn, C-Ray at 2.5× with 8 threads, the simultaneous-use demo, and one
    boot crash under extreme host load recorded as a risk.
 5. **C4: final consolidation and upstream contributions.** See the
-   [plan](c4-plan.md), awaiting the owner's approval.
+   [plan](c4-plan.md), approved 2026-12-22 and in progress.
 
 Completion requires the guest to expose and use the same number of
 logical CPUs available to the Linux process at boot.

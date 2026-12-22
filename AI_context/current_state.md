@@ -363,10 +363,31 @@ research and development staging repository for Linux hosted SMP.
         process-directed `SIGALRM` taken by a non-CPU thread) not proven.
     - M4-5 completed with run 4: renders identical across five runs.
       Synthetic keyboard input does not reach the Shell (not qualified).
-- **Next (owner, 2026-12-22): close the project.** The [C4
-  plan](../docs/c4-plan.md) (audit, rebase, generic-fix segregation, QEMU
-  native checks, final series, PR order) awaits the owner's approval. No
-  submission before it.
+- **M4 accepted by the owner, 2026-12-22**, with its limitations and
+  residual risks. References:
+  - AROS tag `hostedsmp-m4` = `0468d43a6d` (local);
+  - project commit `85a72a6`;
+  - `artifacts-m4` and `layers/smp-m4`, read-only and verified.
+- **C4 approved and in progress (2026-12-22)**, [plan](../docs/c4-plan.md):
+  - **Done:**
+    - the audit of 0001-0071 ([AUDIT.md](../patches/aros/AUDIT.md)).
+      Hosted `#ifdef` blocks in `rom/` must move to arch overrides or
+      hooks; there are five small upstream fixes inside the code motion;
+      the four driver fixes can be independent PRs;
+    - the keyboard UP control: same on UP, not SMP
+      ([keyboard](evidence/M4/keyboard/README.md));
+    - the per-task CPU usage plan
+      ([task-cpu-usage-plan](../docs/task-cpu-usage-plan.md));
+    - the C-Ray Contrib PR ready, with UP, SMP and a negative control
+      ([contrib-c-ray-cores](../upstream/contrib-c-ray-cores/README.md)).
+  - **Waiting on the owner:**
+    - `git fetch upstream` in the shared `~/AROS` (for the rebase);
+    - installing `qemu-system-x86` (sudo) for the native checks;
+    - publishing the M4 tags;
+    - approving the C-Ray submission.
+  - **Next:** the PR-1, PR-1b and PR-2 branches, and the relocation of
+    the `rom/` hosted blocks.
+  - The EMU Guru is watched in the final qualification.
     - **Large-file read hang identified as BUG-0002** (see
       [bug-0002-overlay](evidence/M4/bug-0002-overlay/README.md)). Not SMP.
       - Cause: the emul-handler's `O_RDWR` open, overlayfs copy-up and

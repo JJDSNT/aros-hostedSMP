@@ -11,6 +11,11 @@ formal run: [m4-plan.md](m4-plan.md).
 Earlier milestones qualified the infrastructure; M4 qualifies practical
 use with real applications.
 
+**Accepted by the owner on 2026-12-22**, with the limitations and
+residual risks recorded here. Reference: AROS tag `hostedsmp-m4` =
+`0468d43a6d`; project commit `85a72a6` (tag `hostedsmp-m4`); frozen
+`artifacts-m4`.
+
 **Verdict proposed to the owner.** M4-1 to M4-5 pass on the frozen
 binaries `artifacts-m4`. One boot crash under extreme host load remains a
 recorded risk (see "Open item"). Synthetic keyboard input did not reach

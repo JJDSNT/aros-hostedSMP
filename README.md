@@ -11,7 +11,8 @@ runtime or a second Exec implementation.
 
 ## Status
 
-**Milestone 4 complete, awaiting the owner's acceptance (2026-12-22).**
+**Milestone 4 accepted by the owner (2026-12-22), tag `hostedsmp-m4`.
+C4, the final consolidation and the upstream contributions, is under way.**
 - **What runs.** On Linux hosted x86_64 the SMP build brings one AROS CPU
   online per logical CPU the Linux process may run on at boot: 8 on the
   development host, and sparse masks give dense guest IDs. Ordinary Exec
@@ -24,8 +25,12 @@ runtime or a second Exec implementation.
   - Workbench and file work stay responsive during the render.
 - **The ordinary uniprocessor build is unchanged:** its kernel is bit for
   bit the M3 one.
-- **Next.** The final consolidation (C4) and the upstream contributions
-  are [planned](docs/c4-plan.md), pending the owner's approval.
+- **Next.** C4 consolidates the series and submits the contributions
+  one by one, each on the owner's approval; see the
+  [plan](docs/c4-plan.md). The first one ready is the Contrib C-Ray fix
+  ([upstream/contrib-c-ray-cores](upstream/contrib-c-ray-cores/README.md)).
+  Per-task CPU usage is planned as its own contribution
+  ([plan](docs/task-cpu-usage-plan.md)).
 
 | Stage | State | Evidence |
 |---|---|---|
@@ -34,8 +39,8 @@ runtime or a second Exec implementation.
 | M2: Exec and hosted services on two CPUs | closed by the owner, tag `hostedsmp-m2` | [M2 report](AI_context/evidence/H3/m2-acceptance-report.md) |
 | C2: consolidation before M3 | closed by the owner, tag `hostedsmp-c2` | [C2 report](AI_context/evidence/C2/c2-report.md) |
 | M3: every eligible Linux CPU | closed by the owner, tag `hostedsmp-m3` | [M3 report](AI_context/evidence/M3/m3-report.md) |
-| M4: applications and regressions | done, awaiting acceptance | [M4 report](AI_context/evidence/M4/m4-report.md) |
-| C4: final consolidation and upstream | planned, awaiting approval | [C4 plan](docs/c4-plan.md) |
+| M4: applications and regressions | accepted by the owner, tag `hostedsmp-m4` | [M4 report](AI_context/evidence/M4/m4-report.md) |
+| C4: final consolidation and upstream | approved, in progress: [audit](patches/aros/AUDIT.md) done | [C4 plan](docs/c4-plan.md) |
 
 - **AROS side.** 71 patches against upstream `4bdb4827f9` in
   [patches/aros/](patches/aros/README.md); `experiments/verify-aros-series.sh`

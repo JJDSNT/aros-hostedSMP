@@ -1,0 +1,22 @@
+INFO [2026-12-22 01:02:07] c-ray v0.6.3 [93210e5b], © 2015-2023 Valtteri Koskivuori
+INFO [2026-12-22 01:02:07] 1133 bytes of input JSON loaded from file, parsing.
+INFO [2026-12-22 01:02:07] Overriding sample count to 16
+INFO [2026-12-22 01:02:07] Overriding image dimensions to 128x128
+INFO [2026-12-22 01:02:07] Overriding tile  dimensions to 32x32
+INFO [2026-12-22 01:02:07] Overriding output path to SYS:out/cray/auto/sphere.png
+INFO [2026-12-22 01:02:07] Computing BVHs: 0ms
+INFO [2026-12-22 01:02:07] Computing top-level BVH: 0ms
+INFO [2026-12-22 01:02:07] Scene construction completed in 14ms
+INFO [2026-12-22 01:02:07] Totals: 0V, 0N, 1I, 0P, 1S, 0M
+INFO [2026-12-22 01:02:07] Quantizing render plane
+INFO [2026-12-22 01:02:07] Quantized image into 16 tiles. (4x4)
+WARN [2026-12-22 01:02:07] Render preview is disabled. (No SDL2)
+INFO [2026-12-22 01:02:07] Starting c-ray renderer for frame 0
+INFO [2026-12-22 01:02:07] Rendering at 128 x 128
+INFO [2026-12-22 01:02:07] Rendering 16 samples with 25 bounces.
+INFO [2026-12-22 01:02:07] Rendering with 8+2 local threads.
+INFO [2026-12-22 01:02:07] Pathtracing...
+INFO [2026-12-22 01:02:07] Finished render in 95ms                     
+INFO [2026-12-22 01:02:07] Saving result in 'SYS:out/cray/auto/sphere.png'
+INFO [2026-12-22 01:02:07] Wrote 10.08kB to file.
+INFO [2026-12-22 01:02:07] Render finished, exiting.
