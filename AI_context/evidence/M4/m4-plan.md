@@ -163,6 +163,48 @@ Alternatives rejected for P1:
 - A lateness that would be noticeable to a user (over about 100 ms
   outside the documented `Disable()` case) is investigated to its cause.
 
+## Revisions during M4 (recorded before the formal run, 2026-12-21)
+
+- **Findings and fixes, all approved by the owner (2026-12-21):**
+  - stack-call thunk (`evidence/M4/stackcall-fp`);
+  - one-shot secondary timer and the 20 ms idle tick
+    (`evidence/M4/placement`);
+  - C-Ray core detection.
+- **Placement.** The maintainer's placement policy is kept. Programs use
+  several CPUs only when they ask, or when the user starts them with
+  `RunOn` (`evidence/M4/runon`, public calls only). C-Ray is measured
+  with the plain build (cores patch only) started by `RunOn ANY`, and
+  once without it (default placement).
+- **M4-2 scaling threshold: 3× becomes 2.0×** at `-j 8` (median of
+  three).
+  - Why: the host has 4 cores and 8 threads, and Linux itself reaches
+    4.2×.
+  - The guest's remaining gap is known: a woken task goes to the first
+    CPU of its mask, and idle CPUs find work on a 20 ms tick. Offering
+    ready work to idle CPUs directly is future work by the owner's
+    decision.
+  - The figures, efficiency and the Linux baseline are reported whatever
+    the threshold.
+- **M4-2 UP control.** Running C-Ray on the UP kernel with the pair's
+  modules shows integrity against UP. It is run once, as is one `-j 8`
+  render under host load (integrity only).
+- **M4-4.** The changes are now P1, the periodic slice timer, the idle
+  tick and the libraries. The smoke on 7 configurations, the suite,
+  `guest-remwait` and `guest-affmove` cover them, together with the new
+  `guest-anyspread` and `guest-fpmath`.
+- **M4-5 probe: `guest-resp`.**
+  - One probe per CPU, pinned, wakes every 20 ms on timer.device.
+  - At priority 1, above the render's 0, which is where interactive
+    tasks sit: pass is p99 ≤ 25 ms and max ≤ 100 ms on every CPU.
+  - At priority 0 it is recorded only: equal priority waits for the
+    80 ms round-robin slice by design.
+- **M4-5 file work.** A reference copy of `SYS:Libs` is made before the
+  load, then three copies under load. The host compares them (`diff -r`).
+- **M4-5 GUI.** Workbench's System drawer is opened, and a Shell types
+  commands, while C-Ray, SysMon and the probes run.
+- **The harness** fails any run with an alert or trap the test did not
+  ask for (SMP-Crash: only its own victims).
+
 ## Cost
 
 - Development smoke runs as usual.

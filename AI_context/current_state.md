@@ -336,6 +336,17 @@ research and development staging repository for Linux hosted SMP.
     programs) is the maintainer's design, also on pc: an owner decision,
     not changed. C-Ray asks for any CPU through an app-side patch.
     [evidence](evidence/M4/placement/README.md).
+  - Candidate independent contributions recorded during M4, all for after
+    M4, none prepared:
+    - x86_64 stack-call thunk (`91b1601d7a`);
+    - `RunOn` command (`workbench/c`, [runon](evidence/M4/runon/README.md));
+    - dos.library `NP_Affinity` mask-ownership contract on failure paths
+      (prerequisite of RunOn's `NP_Affinity` form);
+    - per-task CPU usage via a shared cumulative model, hosted UP/SMP and
+      other ports ([survey](evidence/M4/task-cpu-usage/README.md));
+    - C-Ray `getSysCores()` on AROS (Contrib);
+    - event-driven offer of ready tasks to idle CPUs (scheduler; needs
+      technical grounding and the maintainer's view).
   - Next: C-Ray (P2), the simultaneous-use demonstration (M4-5), the
     harness check for unexpected alerts, and a new layer and frozen
     `artifacts-m4`.

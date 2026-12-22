@@ -4,7 +4,9 @@
 # AROS_HOSTEDSMP_XSCHED). Schedule lines, times in seconds from the start:
 #   T shot NAME        capture the whole display to RUN/shot-NAME.png
 #   T click X Y        move the pointer to X,Y and press button 1
+#   T dclick X Y       the same with a double click (opens an icon)
 #   T key KEYSYM       press a key (xdotool key syntax)
+#   T type TEXT        type the rest of the line, then Return
 # Lines starting with # are ignored. The command's exit status is returned;
 # the schedule stops when the command ends.
 #   x-session.sh RUN SCHEDULE COMMAND [ARGS...]
@@ -15,6 +17,7 @@ shift 2
 pid=$!
 start=$(date +%s.%N)
 while read -r at action a b; do
+    # type keeps the rest of the line in a and b
     [[ -z $at || $at == \#* ]] && continue
     while kill -0 "$pid" 2>/dev/null; do
         now=$(date +%s.%N)
@@ -25,7 +28,9 @@ while read -r at action a b; do
     case $action in
         shot) import -window root "$run/shot-$a.png" 2>>"$run/x-session.log" ;;
         click) xdotool mousemove "$a" "$b" click 1 2>>"$run/x-session.log" ;;
+        dclick) xdotool mousemove "$a" "$b" click --repeat 2 --delay 120 1 2>>"$run/x-session.log" ;;
         key) xdotool key "$a" 2>>"$run/x-session.log" ;;
+        type) xdotool type --delay 60 "$a${b:+ $b}" key Return 2>>"$run/x-session.log" ;;
     esac
     printf '%s %s %s %s\n' "$at" "$action" "$a" "${b:-}" >> "$run/x-session.log"
 done < "$schedule"
